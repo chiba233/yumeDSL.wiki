@@ -36,7 +36,7 @@ Parser scans
 
 ```ts
 interface TextToken {
-    type: string;                // "text" or tag name
+    type: string;                // "text" or the type returned by your handler
     value: string | TextToken[]; // text content or child token array
     id: string;                  // unique within a parse
     position?: SourceSpan;       // source coordinates (only with trackPositions)
@@ -48,7 +48,7 @@ interface TextToken {
 
 | Field | What it is |
 |-------|-----------|
-| `type` | `"text"` for plain text, tag name for tag nodes (`"bold"` `"link"` `"code"` etc.) |
+| `type` | `"text"` for plain text, or the `type` your handler returned (usually the tag name like `"bold"`, but can be any string like `"version-note"`) |
 | `value` | Text node → `string`; inline/block tag → `TextToken[]` (children); raw tag → `string` (raw content) |
 | `id` | Sequential by default `rt-0, rt-1, ...`. For stable IDs → [Stable Token IDs](en-Stable-Token-IDs) |
 | `position` | Only when `trackPositions: true`. See [Source Position Tracking](en-Source-Position-Tracking) |

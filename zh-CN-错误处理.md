@@ -60,12 +60,12 @@ interface ParseError {
 }
 ```
 
-| 字段 | 什么意思 |
-|------|---------|
-| `code` | 错误码（ErrorCode 联合类型），可以穷举 switch |
-| `message` | 人类可读的错误描述，带 `(L1:C1)` 前缀和 `>>>`...`<<<` 标记 |
-| `line` / `column` | 从 1 开始。开了 `trackPositions` 时复用同一张行偏移表 |
-| `snippet` | 错误周围的上下文片段，`>>>` `<<<` 标出问题范围 |
+| 字段                | 什么意思                                                                   |
+|-------------------|------------------------------------------------------------------------|
+| `code`            | 错误码（ErrorCode 联合类型）。**程序逻辑应该基于 `code` 分支**，适合穷举 switch                 |
+| `message`         | 人类可读的错误描述，带 `(L1:C1)` 前缀和 `>>>`...`<<<` 标记。**主要给人看，格式可能在未来版本调整，不要解析它** |
+| `line` / `column` | 从 1 开始。开了 `trackPositions` 时复用同一张行偏移表                                  |
+| `snippet`         | 错误周围的上下文片段，`>>>` `<<<` 标出问题范围                                          |
 
 ---
 
@@ -82,48 +82,53 @@ type ErrorCode =
     | "RAW_CLOSE_MALFORMED";
 ```
 
-| 错误码 | 什么情况 | 触发示例 |
-|-------|---------|---------|
-| `DEPTH_LIMIT` | 嵌套太深，超过 depthLimit | 51 层 `$$a($$b(...` |
-| `UNEXPECTED_CLOSE` | 游离的关闭标签，找不到匹配的开标签 | 单独出现的 `)$$` |
-| `INLINE_NOT_CLOSED` | inline 标签开了但没关 | `$$bold(unclosed` |
-| `BLOCK_NOT_CLOSED` | block 标签缺少关闭标记 | `$$info()*` 有内容但没有 `*end$$` |
-| `BLOCK_CLOSE_MALFORMED` | block 关闭标记在但格式不对 | `*end$$` 没有独占一行 |
-| `RAW_NOT_CLOSED` | raw 标签缺少关闭标记 | `$$code()%` 有内容但没有 `%end$$` |
-| `RAW_CLOSE_MALFORMED` | raw 关闭标记在但格式不对 | `%end$$` 没有独占一行 |
+| 错误码                     | 什么情况               | 触发示例                        |
+|-------------------------|--------------------|-----------------------------|
+| `DEPTH_LIMIT`           | 嵌套太深，超过 depthLimit | 51 层 `$$a($$b(...`          |
+| `UNEXPECTED_CLOSE`      | 游离的关闭标签，找不到匹配的开标签  | 单独出现的 `)$$`                 |
+| `INLINE_NOT_CLOSED`     | inline 标签开了但没关     | `$$bold(unclosed`           |
+| `BLOCK_NOT_CLOSED`      | block 标签缺少关闭标记     | `$$info()*` 有内容但没有 `*end$$` |
+| `BLOCK_CLOSE_MALFORMED` | block 关闭标记在但格式不对   | `*end$$` 没有独占一行             |
+| `RAW_NOT_CLOSED`        | raw 标签缺少关闭标记       | `$$code()%` 有内容但没有 `%end$$` |
+| `RAW_CLOSE_MALFORMED`   | raw 关闭标记在但格式不对     | `%end$$` 没有独占一行             |
 
 ---
 
 ## 优雅降级
 
-解析器**永远不会**在格式错误的输入上抛异常。所有错误场景都走降级路径：
+解析器**永远不会**在格式错误的输入上抛异常。不同场景的降级方式不同：
 
-```
-错误类型                    降级结果
-─────────────────────────────────────────
-未注册标签                  → 内容展开为纯文本
-不支持的形式                → 整段标记变纯文本
-allowForms 限制             → 被禁的形式当不支持处理
-未关闭标签                  → 开标记恢复为纯文本
-```
+### 未注册标签
 
-### 未注册标签 -> 纯文本
+降级行为取决于标签形式：
 
-不在 handlers 中的标签：内容作为纯文本展开。
+- **Inline** `$$unknown(hi)$$` → 只输出内部内容 `hi`（标签定界符被去掉，内容作为纯文本保留）
+- **Raw/Block** `$$unknown()%\nstuff\n%end$$` → 整段原始标记作为字面文本输出（解析器根本不识别这个标签，所以所有定界符原样保留）
 
 ```ts
-dsl.parse("$$italic(goodbye)$$");
-// italic not registered -> [{type: "text", value: "goodbye"}]
+// inline：内容被展开
+dsl.parse("$$unknown(hello)$$");
+// → [{ type: "text", value: "hello" }]
+
+// raw/block：整段标记原样保留
+dsl.parse("$$unknown()%\nstuff\n%end$$");
+// → [{ type: "text", value: "$$unknown()%\nstuff\n%end$$" }]
 ```
 
-### 不支持的形式 -> 回退文本
+### 不支持的形式
 
-Handler 只有 inline，标签被用作 raw → 整个标记变为纯文本。
+Handler 存在但不支持用户写的形式时（比如 handler 只有 `inline`，用户写了 raw 形式），**整段原始标记作为字面文本输出**：
 
-### allowForms 限制 -> 形式被剥离
+```ts
+// code handler 只有 raw，用户写了 inline
+dsl.parse("$$code(ts)$$");
+// → [{ type: "text", value: "$$code(ts)$$" }]
+```
 
-被禁用的形式即使 handler 支持也被视为不支持。
+### allowForms 限制
 
-### 未关闭标签 -> 部分文本恢复
+被 `allowForms` 禁用的形式等同于不支持——**按不支持形式处理**，整段原始标记作为字面文本输出。
 
-解析器报告错误，开标记作为纯文本恢复。不抛出异常。
+### 未关闭标签
+
+解析器报告错误（通过 `onError`），开标记作为纯文本恢复。不抛出异常。

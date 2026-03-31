@@ -36,7 +36,7 @@
 
 ```ts
 interface TextToken {
-    type: string;                // "text" 或标签名
+    type: string;                // "text" 或 handler 返回的类型
     value: string | TextToken[]; // 文本内容 或 子 token 数组
     id: string;                  // 解析内唯一标识
     position?: SourceSpan;       // 源码坐标（开了 trackPositions 才有）
@@ -46,13 +46,13 @@ interface TextToken {
 
 ### 各字段说明
 
-| 字段         | 什么意思                                                                         |
-|------------|------------------------------------------------------------------------------|
-| `type`     | 纯文本是 `"text"`，标签节点是标签名（`"bold"` `"link"` `"code"` 等）                         |
-| `value`    | 文本节点 → `string`；inline/block 标签 → `TextToken[]`（子节点）；raw 标签 → `string`（原始内容） |
-| `id`       | 默认顺序编号 `rt-0, rt-1, ...`。想要稳定 ID → [稳定 Token ID](zh-CN-稳定-Token-ID)          |
-| `position` | `trackPositions: true` 时才有。详见 [源码位置追踪](zh-CN-源码位置追踪)                         |
-| `[key]`    | handler 返回什么额外字段就保留什么。比如 link 的 `url`、code 的 `lang`                          |
+| 字段         | 什么意思                                                                                  |
+|------------|---------------------------------------------------------------------------------------|
+| `type`     | 纯文本是 `"text"`，标签节点是 handler 返回的 `type`（通常是标签名如 `"bold"`，但也可以是自定义类型如 `"version-note"`） |
+| `value`    | 文本节点 → `string`；inline/block 标签 → `TextToken[]`（子节点）；raw 标签 → `string`（原始内容）          |
+| `id`       | 默认顺序编号 `rt-0, rt-1, ...`。想要稳定 ID → [稳定 Token ID](zh-CN-稳定-Token-ID)                   |
+| `position` | `trackPositions: true` 时才有。详见 [源码位置追踪](zh-CN-源码位置追踪)                                  |
+| `[key]`    | handler 返回什么额外字段就保留什么。比如 link 的 `url`、code 的 `lang`                                   |
 
 **判断 value 类型：** `typeof token.value === "string"` → 文本/raw；否则 → 子 token 数组。
 

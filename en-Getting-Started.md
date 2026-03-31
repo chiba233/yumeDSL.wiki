@@ -58,7 +58,7 @@ Result:
 ```
 
 Each token has:
-- `type` — `"text"` for plain text, or the tag name
+- `type` — `"text"` for plain text, or the type returned by your handler (usually the tag name)
 - `value` — string for text tokens, child token array for inline/block tags
 - `id` — unique within a parse
 

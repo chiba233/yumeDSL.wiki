@@ -5,6 +5,8 @@
 Most tags should use [Handler Helpers](en-Handler-Helpers) for bulk registration.
 Only write a manual `TagHandler` when helpers can't express your logic — conditional output, validation, side effects.
 
+> **Signature note:** This page covers the **raw `TagHandler` interface**, where the first parameter is raw `tokens` (inline) or `arg` (raw/block). If you use `createPipeHandlers`, it pre-parses pipe arguments so the callback signature is different — the first parameter becomes `PipeArgs`. See the comparison table below.
+
 ---
 
 ## What a TagHandler looks like
@@ -25,7 +27,17 @@ interface TagHandler {
 }
 ```
 
-Only implement the forms your tag supports. User writes an unimplemented form → graceful degradation to plain text, no error.
+Only implement the forms your tag supports. User writes an unimplemented form → entire markup degrades to literal text, no error.
+
+### Two signature systems compared
+
+| Form | Raw `TagHandler` (this page) | `createPipeHandlers` wrapper |
+|------|------------------------------|------------------------------|
+| inline | `(tokens: TextToken[], ctx?) => TokenDraft` | `(args: PipeArgs, ctx?) => TokenDraft` |
+| raw | `(arg: string｜undefined, content: string, ctx?) => TokenDraft` | `(args: PipeArgs, content: string, ctx?, rawArg?) => TokenDraft` |
+| block | `(arg: string｜undefined, content: TextToken[], ctx?) => TokenDraft` | `(args: PipeArgs, content: TextToken[], ctx?, rawArg?) => TokenDraft` |
+
+The raw version's first parameter is **raw data** (tokens or arg string). The wrapper pre-parses pipe arguments, so the first parameter becomes **PipeArgs**.
 
 ---
 

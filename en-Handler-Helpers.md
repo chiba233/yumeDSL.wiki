@@ -6,6 +6,8 @@ You've got a dozen tags to register (bold, link, code…) and each one needs a h
 Handler helpers let you **register tags in bulk** — one line per tag.
 
 > This page covers "how to register quickly". For lower-level control — manual pipe splitting, unescaping, character-level scanning — see [Handler Utilities](en-Handler-Utilities).
+>
+> **Signature note:** The `createPipeHandlers` callback signatures differ from the raw `TagHandler` interface. `createPipeHandlers` pre-parses pipe arguments for you, so the first parameter is `PipeArgs`, not raw `tokens` or `arg`. For the raw `TagHandler` signatures, see [Writing Tag Handlers](en-Writing-Tag-Handlers).
 
 ---
 

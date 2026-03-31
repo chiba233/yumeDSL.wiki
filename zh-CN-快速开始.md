@@ -59,7 +59,7 @@ const tokens = dsl.parse("Hello $$bold(world)$$!");
 
 每个 token：
 
-- `type` — 纯文本是 `"text"`，标签节点是标签名
+- `type` — 纯文本是 `"text"`，标签节点是 handler 返回的类型（通常就是标签名）
 - `value` — 文本 token 是字符串，inline/block 标签是子 token 数组
 - `id` — 解析内唯一标识
 

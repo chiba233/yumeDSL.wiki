@@ -62,8 +62,8 @@ interface ParseError {
 
 | Field | What it is |
 |-------|-----------|
-| `code` | Error code (ErrorCode union type), exhaustive switch possible |
-| `message` | Human-readable with `(L1:C1)` prefix and `>>>`...`<<<` markers |
+| `code` | Error code (ErrorCode union type). **Use `code` for programmatic branching** — exhaustive switch possible |
+| `message` | Human-readable error description with `(L1:C1)` prefix and `>>>`...`<<<` markers. **Intended for display, not parsing — the format may change between versions** |
 | `line` / `column` | 1-indexed. When `trackPositions` is active, reuses the same line-offset table |
 | `snippet` | Context around the error, `>>>` `<<<` mark the problematic span |
 
@@ -96,34 +96,39 @@ type ErrorCode =
 
 ## Graceful Degradation
 
-The parser **NEVER** throws on malformed input. Every error scenario takes the degradation path:
+The parser **NEVER** throws on malformed input. Different scenarios degrade differently:
 
-```
-Error type                  Degradation result
-─────────────────────────────────────────
-Unregistered tag            → content unwrapped as plain text
-Unsupported form            → entire markup becomes plain text
-allowForms restriction      → disabled forms treated as unsupported
-Unclosed tag                → opening markup recovered as plain text
-```
+### Unregistered tags
 
-### Unregistered tags -> plain text
+Degradation depends on the tag form:
 
-Tags not in handlers: content unwrapped as plain text.
+- **Inline** `$$unknown(hi)$$` → outputs only the inner content `hi` (delimiters stripped, content kept as plain text)
+- **Raw/Block** `$$unknown()%\nstuff\n%end$$` → entire raw markup output as literal text (parser doesn't recognize the tag at all, so all delimiters are preserved)
 
 ```ts
-dsl.parse("$$italic(goodbye)$$");
-// italic not registered -> [{type: "text", value: "goodbye"}]
+// inline: content unwrapped
+dsl.parse("$$unknown(hello)$$");
+// → [{ type: "text", value: "hello" }]
+
+// raw/block: entire markup preserved
+dsl.parse("$$unknown()%\nstuff\n%end$$");
+// → [{ type: "text", value: "$$unknown()%\nstuff\n%end$$" }]
 ```
 
-### Unsupported form -> fallback text
+### Unsupported form
 
-Handler only has inline, tag used as raw → entire markup becomes plain text.
+When a handler exists but doesn't support the form the user wrote (e.g., handler only has `inline`, user writes raw form), the **entire raw markup is output as literal text**:
 
-### allowForms restriction -> form stripped
+```ts
+// code handler only has raw, user writes inline
+dsl.parse("$$code(ts)$$");
+// → [{ type: "text", value: "$$code(ts)$$" }]
+```
 
-Disabled forms treated as unsupported even if handler supports them.
+### allowForms restriction
 
-### Unclosed tags -> partial text recovery
+Forms disabled by `allowForms` are treated as unsupported — **same behavior as unsupported form**, entire raw markup output as literal text.
 
-Parser reports error, opening markup recovered as plain text. No exception thrown.
+### Unclosed tags
+
+Parser reports error (via `onError`), opening markup recovered as plain text. No exception thrown.
