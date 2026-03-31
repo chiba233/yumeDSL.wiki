@@ -18,13 +18,16 @@ Four core functions, four jobs:
                                         → DSL source (lossless round-trip)
 ```
 
-**Recommended:** use `createParser` to bind config once, then call `.parse()` / `.strip()` / `.structural()` / `.print()` everywhere.
+**Recommended:** use `createParser` to bind config once, then call `.parse()` / `.strip()` / `.structural()` /
+`.print()` everywhere.
 
 ---
 
 ## `createParser(defaults)` -- recommended entry point
 
-`createParser` binds your `ParseOptions` into a reusable instance. This is the **recommended way** to use the parser -- define your tag handlers once, then call `dsl.parse()` / `dsl.strip()` / `dsl.structural()` / `dsl.print()` everywhere without repeating config.
+`createParser` binds your `ParseOptions` into a reusable instance. This is the **recommended way** to use the parser --
+define your tag handlers once, then call `dsl.parse()` / `dsl.strip()` / `dsl.structural()` / `dsl.print()` everywhere
+without repeating config.
 
 ```ts
 import {
@@ -70,39 +73,40 @@ interface Parser {
 
 Most of the time you only need to bind `handlers`. The rest tags along for convenience.
 
-| Option             | What it does when pre-bound                                                |
-|--------------------|----------------------------------------------------------------------------|
-| **`handlers`**     | **Your tag definitions -- the main reason to use `createParser`**          |
-| `syntax`           | Custom syntax tokens (if you override `$$` prefix, etc.)                   |
-| `tagName`          | Custom tag-name character rules                                            |
-| `allowForms`       | Restrict accepted tag forms (default: all forms enabled)                   |
-| `depthLimit`       | Nesting limit -- rarely changes per call                                   |
-| `createId`         | Custom token id generator (can be overridden per call)                     |
-| `blockTags`        | Tags that receive block-level line-break normalization                     |
-| `onError`          | Default error handler (can still be overridden per call)                   |
-| `trackPositions`   | Attach source positions to all output nodes (can be overridden per call)   |
+| Option           | What it does when pre-bound                                              |
+|------------------|--------------------------------------------------------------------------|
+| **`handlers`**   | **Your tag definitions -- the main reason to use `createParser`**        |
+| `syntax`         | Custom syntax tokens (if you override `$$` prefix, etc.)                 |
+| `tagName`        | Custom tag-name character rules                                          |
+| `allowForms`     | Restrict accepted tag forms (default: all forms enabled)                 |
+| `depthLimit`     | Nesting limit -- rarely changes per call                                 |
+| `createId`       | Custom token id generator (can be overridden per call)                   |
+| `blockTags`      | Tags that receive block-level line-break normalization                   |
+| `onError`        | Default error handler (can still be overridden per call)                 |
+| `trackPositions` | Attach source positions to all output nodes (can be overridden per call) |
 
 ### Methods
 
-| Method       | Input                  | Output              | Inherits from defaults                                                        |
-|--------------|------------------------|---------------------|-------------------------------------------------------------------------------|
-| `parse`      | DSL text + overrides?  | `TextToken[]`       | All `ParseOptions` -- overrides merge one level deep for `syntax`/`tagName`   |
-| `strip`      | DSL text + overrides?  | `string`            | Same as `parse`                                                               |
-| `structural` | DSL text + overrides?  | `StructuralNode[]`  | `handlers`, `allowForms`, `syntax`, `tagName`, `depthLimit`, `trackPositions` |
-| `print`      | `StructuralNode[]`     | `string`            | `syntax` only -- lossless serializer, no gating                               |
+| Method       | Input                 | Output             | Inherits from defaults                                                        |
+|--------------|-----------------------|--------------------|-------------------------------------------------------------------------------|
+| `parse`      | DSL text + overrides? | `TextToken[]`      | All `ParseOptions` -- overrides merge one level deep for `syntax`/`tagName`   |
+| `strip`      | DSL text + overrides? | `string`           | Same as `parse`                                                               |
+| `structural` | DSL text + overrides? | `StructuralNode[]` | `handlers`, `allowForms`, `syntax`, `tagName`, `depthLimit`, `trackPositions` |
+| `print`      | `StructuralNode[]`    | `string`           | `syntax` only -- lossless serializer, no gating                               |
 
 ### Per-call override merging (since 1.0.11)
 
-Per-call overrides are shallow-merged onto defaults, but `syntax` and `tagName` additionally merge **one level deep** so that partial overrides keep the rest of the defaults:
+Per-call overrides are shallow-merged onto defaults, but `syntax` and `tagName` additionally merge **one level deep** so
+that partial overrides keep the rest of the defaults:
 
 ```ts
 const dsl = createParser({
     handlers,
-    syntax: { tagPrefix: "@@" },
+    syntax: {tagPrefix: "@@"},
 });
 
 // This override merges into the existing syntax -- tagPrefix stays "@@"
-dsl.parse(text, { syntax: { tagDivider: ";" } });
+dsl.parse(text, {syntax: {tagDivider: ";"}});
 // Effective syntax: { tagPrefix: "@@", tagDivider: ";", ...rest from DEFAULT_SYNTAX }
 ```
 
@@ -110,30 +114,31 @@ Internally, `createParser` performs the merge like this:
 
 ```ts
 const merge = <T extends ParserBaseOptions>(overrides: T): ParseOptions & T => {
-    const merged = { ...defaults, ...overrides };
+    const merged = {...defaults, ...overrides};
     if (defaults.syntax && overrides.syntax) {
-        merged.syntax = { ...defaults.syntax, ...overrides.syntax };
+        merged.syntax = {...defaults.syntax, ...overrides.syntax};
     }
     if (defaults.tagName && overrides.tagName) {
-        merged.tagName = { ...defaults.tagName, ...overrides.tagName };
+        merged.tagName = {...defaults.tagName, ...overrides.tagName};
     }
     return merged;
 };
 ```
 
-Note: one-level-deep merging only happens when **both** `defaults` and `overrides` contain the field. If only the override has `syntax`, it is used as-is (no merge with defaults).
+Note: one-level-deep merging only happens when **both** `defaults` and `overrides` contain the field. If only the
+override has `syntax`, it is used as-is (no merge with defaults).
 
 ### With vs without `createParser`
 
 ```ts
 // Without createParser -- repetitive, must pass handlers everywhere
-parseRichText(text1, { handlers });
-parseRichText(text2, { handlers });
-stripRichText(text3, { handlers });
-parseStructural(text4, { handlers });
+parseRichText(text1, {handlers});
+parseRichText(text2, {handlers});
+stripRichText(text3, {handlers});
+parseStructural(text4, {handlers});
 
 // With createParser -- bind once, use everywhere
-const dsl = createParser({ handlers });
+const dsl = createParser({handlers});
 dsl.parse(text1);
 dsl.parse(text2);
 dsl.strip(text3);
@@ -149,31 +154,32 @@ dsl.print(tree);
 function parseRichText(text: string, options?: ParseOptions): TextToken[];
 ```
 
-The core parse function. Takes DSL source text and returns a `TextToken[]` tree. Unregistered or malformed tags degrade to plain text -- never throws.
+The core parse function. Takes DSL source text and returns a `TextToken[]` tree. Unregistered or malformed tags degrade
+to plain text -- never throws.
 
 ### Parameters
 
-| Parameter | Type           | Description                                                                  |
-|-----------|----------------|------------------------------------------------------------------------------|
-| `text`    | `string`       | DSL source text. If empty, returns `[]` immediately.                         |
-| `options` | `ParseOptions` | Optional. Tag handlers, syntax config, error callback, and other settings.   |
+| Parameter | Type           | Description                                                                |
+|-----------|----------------|----------------------------------------------------------------------------|
+| `text`    | `string`       | DSL source text. If empty, returns `[]` immediately.                       |
+| `options` | `ParseOptions` | Optional. Tag handlers, syntax config, error callback, and other settings. |
 
 ### `ParseOptions` fields
 
-| Field             | Type                           | Default                       | Description                                                                                          |
-|-------------------|--------------------------------|-------------------------------|------------------------------------------------------------------------------------------------------|
-| `handlers`        | `Record<string, TagHandler>`   | `{}`                          | Tag handler map. Keys are tag names, values define how each tag is parsed.                           |
-| `allowForms`      | `readonly TagForm[]`           | `["inline","raw","block"]`    | Restrict accepted tag forms. Unlisted forms degrade gracefully.                                      |
-| `depthLimit`      | `number`                       | `50`                          | Maximum nesting depth. Tags beyond this limit degrade to plain text.                                 |
-| `syntax`          | `Partial<SyntaxInput>`         | `DEFAULT_SYNTAX`              | Override DSL syntax tokens.                                                                          |
-| `tagName`         | `Partial<TagNameConfig>`       | `DEFAULT_TAG_NAME`            | Override tag-name character rules.                                                                   |
-| `createId`        | `CreateId`                     | `() => "rt-${seed++}"`       | Token id generator. Defaults to a parse-local counter: `rt-0`, `rt-1`, ...                           |
-| `blockTags`       | `readonly BlockTagInput[]`     | *(derived from handlers)*     | Tags that receive block-level line-break normalization. Defaults to every tag with a `raw`/`block` handler. Each entry is either a plain tag name (both raw and block forms) or `{ tag, forms }` to restrict to specific multiline forms. |
-| `onError`         | `(error: ParseError) => void`  | *(silent)*                    | Called for every parse error. If omitted, errors are silently discarded.                              |
-| `trackPositions`  | `boolean`                      | `false`                       | Attach `position: SourceSpan` to every `TextToken`.                                                  |
-| `baseOffset`      | `number`                       | `0`                           | Base offset added to all source positions. Use when parsing a substring from a larger document.       |
-| `tracker`         | `PositionTracker`              | *(none)*                      | Pre-built position tracker from the original full document. Build with `buildPositionTracker(text)`.  |
-| `mode`            | `"render"`                     | `"render"`                    | Parse mode. Currently only `"render"` is supported.                                                  |
+| Field            | Type                          | Default                    | Description                                                                                                                                                                                                                               |
+|------------------|-------------------------------|----------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `handlers`       | `Record<string, TagHandler>`  | `{}`                       | Tag handler map. Keys are tag names, values define how each tag is parsed.                                                                                                                                                                |
+| `allowForms`     | `readonly TagForm[]`          | `["inline","raw","block"]` | Restrict accepted tag forms. Unlisted forms degrade gracefully.                                                                                                                                                                           |
+| `depthLimit`     | `number`                      | `50`                       | Maximum nesting depth. Tags beyond this limit degrade to plain text.                                                                                                                                                                      |
+| `syntax`         | `Partial<SyntaxInput>`        | `DEFAULT_SYNTAX`           | Override DSL syntax tokens.                                                                                                                                                                                                               |
+| `tagName`        | `Partial<TagNameConfig>`      | `DEFAULT_TAG_NAME`         | Override tag-name character rules.                                                                                                                                                                                                        |
+| `createId`       | `CreateId`                    | `() => "rt-${seed++}"`     | Token id generator. Defaults to a parse-local counter: `rt-0`, `rt-1`, ...                                                                                                                                                                |
+| `blockTags`      | `readonly BlockTagInput[]`    | *(derived from handlers)*  | Tags that receive block-level line-break normalization. Defaults to every tag with a `raw`/`block` handler. Each entry is either a plain tag name (both raw and block forms) or `{ tag, forms }` to restrict to specific multiline forms. |
+| `onError`        | `(error: ParseError) => void` | *(silent)*                 | Called for every parse error. If omitted, errors are silently discarded.                                                                                                                                                                  |
+| `trackPositions` | `boolean`                     | `false`                    | Attach `position: SourceSpan` to every `TextToken`.                                                                                                                                                                                       |
+| `baseOffset`     | `number`                      | `0`                        | Base offset added to all source positions. Use when parsing a substring from a larger document.                                                                                                                                           |
+| `tracker`        | `PositionTracker`             | *(none)*                   | Pre-built position tracker from the original full document. Build with `buildPositionTracker(text)`.                                                                                                                                      |
+| `mode`           | `"render"`                    | `"render"`                 | Parse mode. Currently only `"render"` is supported.                                                                                                                                                                                       |
 
 See [ParseOptions](en-ParseOptions) for the full deep-dive.
 
@@ -203,15 +209,17 @@ Use `createParser` for application code where you reuse the same handler set. Us
 
 - **Empty string**: returns `[]` immediately (no allocation, no side effects).
 - **No handlers**: all tag-like syntax degrades to plain text.
-- **Unclosed tags**: degrade to plain text with an `onError` callback if provided (error codes: `INLINE_NOT_CLOSED`, `BLOCK_NOT_CLOSED`, `RAW_NOT_CLOSED`). Surrounding content is never corrupted.
+- **Unclosed tags**: degrade to plain text with an `onError` callback if provided (error codes: `INLINE_NOT_CLOSED`,
+  `BLOCK_NOT_CLOSED`, `RAW_NOT_CLOSED`). Surrounding content is never corrupted.
 - **Malformed close markers**: reported via `BLOCK_CLOSE_MALFORMED` or `RAW_CLOSE_MALFORMED` and degrade gracefully.
-- **Unexpected close**: a close marker without a matching open is reported via `UNEXPECTED_CLOSE` and treated as plain text.
+- **Unexpected close**: a close marker without a matching open is reported via `UNEXPECTED_CLOSE` and treated as plain
+  text.
 - **Depth limit exceeded**: the offending tag degrades to plain text with error code `DEPTH_LIMIT`.
 
 ### Example
 
 ```ts
-import { parseRichText, createSimpleInlineHandlers } from "yume-dsl-rich-text";
+import {parseRichText, createSimpleInlineHandlers} from "yume-dsl-rich-text";
 
 const tokens = parseRichText("Hello $$bold(world)$$!", {
     handlers: createSimpleInlineHandlers(["bold"]),
@@ -243,12 +251,14 @@ A plain `string` with all tag markup removed. Only the text content of tokens re
 
 ### Implementation detail
 
-Internally calls `parseRichText(text, options)` then `extractText(tokens)`. The cost is identical to `parseRichText` -- there is no cheaper "strip-only" code path. If you need both tokens and plain text, call `parseRichText` once and then `extractText` on the result to avoid parsing twice.
+Internally calls `parseRichText(text, options)` then `extractText(tokens)`. The cost is identical to `parseRichText` --
+there is no cheaper "strip-only" code path. If you need both tokens and plain text, call `parseRichText` once and then
+`extractText` on the result to avoid parsing twice.
 
 ### Examples
 
 ```ts
-import { stripRichText, createSimpleInlineHandlers } from "yume-dsl-rich-text";
+import {stripRichText, createSimpleInlineHandlers} from "yume-dsl-rich-text";
 
 stripRichText("Hello $$bold(world)$$!", {
     handlers: createSimpleInlineHandlers(["bold"]),
@@ -262,7 +272,8 @@ stripRichText("");
 ### Edge cases
 
 - **Empty string**: returns `""` immediately.
-- All other edge cases follow `parseRichText` behavior -- unregistered tags degrade to plain text, so their raw markup appears in the stripped output.
+- All other edge cases follow `parseRichText` behavior -- unregistered tags degrade to plain text, so their raw markup
+  appears in the stripped output.
 
 ### Use cases
 
@@ -273,29 +284,32 @@ stripRichText("");
 
 ---
 
-## parseStructural -- Structural Parse
+## parseStructural  structural parse
 
 ```ts
 function parseStructural(text: string, options?: StructuralParseOptions): StructuralNode[];
 ```
 
-For **structural consumers** -- highlighting, linting, editors, source inspection, or any scenario where you need to know *which tag form* was used, not just the semantic result. Preserves the tag form (inline / raw / block) explicitly in the output tree.
+For **structural consumers** -- highlighting, linting, editors, source inspection, or any scenario where you need to
+know *which tag form* was used, not just the semantic result. Preserves the tag form (inline / raw / block) explicitly
+in the output tree.
 
-It shares the same language configuration (`handlers`, `allowForms`, `syntax`, `tagName`, `depthLimit`, `trackPositions`) as `parseRichText`, so you do not maintain two separate sets of DSL rules.
+It shares the same language configuration (`handlers`, `allowForms`, `syntax`, `tagName`, `depthLimit`,
+`trackPositions`) as `parseRichText`, so you do not maintain two separate sets of DSL rules.
 
 ### Parameters
 
-| Parameter                  | Type                         | Default            | Description                                                                                                              |
-|----------------------------|------------------------------|--------------------|--------------------------------------------------------------------------------------------------------------------------|
-| `text`                     | `string`                     | --                 | DSL source. Returns `[]` for empty string.                                                                               |
-| `options.handlers`         | `Record<string, TagHandler>` | *(none)*           | Tag recognition and form gating. Omit to accept all syntactically valid tags/forms without semantic gating.               |
-| `options.allowForms`       | `readonly TagForm[]`         | *(all forms)*      | Restrict accepted forms (requires `handlers`).                                                                           |
-| `options.depthLimit`       | `number`                     | `50`               | Max nesting depth.                                                                                                       |
-| `options.syntax`           | `Partial<SyntaxInput>`       | `DEFAULT_SYNTAX`   | Override syntax tokens.                                                                                                  |
-| `options.tagName`          | `Partial<TagNameConfig>`     | `DEFAULT_TAG_NAME` | Override tag-name character rules.                                                                                       |
-| `options.trackPositions`   | `boolean`                    | `false`            | Attach `position: SourceSpan` to every `StructuralNode`.                                                                 |
-| `options.baseOffset`       | `number`                     | `0`                | Base offset for position tracking.                                                                                       |
-| `options.tracker`          | `PositionTracker`            | *(none)*           | Pre-built position tracker from the original document.                                                                   |
+| Parameter                | Type                         | Default            | Description                                                                                                 |
+|--------------------------|------------------------------|--------------------|-------------------------------------------------------------------------------------------------------------|
+| `text`                   | `string`                     | --                 | DSL source. Returns `[]` for empty string.                                                                  |
+| `options.handlers`       | `Record<string, TagHandler>` | *(none)*           | Tag recognition and form gating. Omit to accept all syntactically valid tags/forms without semantic gating. |
+| `options.allowForms`     | `readonly TagForm[]`         | *(all forms)*      | Restrict accepted forms (requires `handlers`).                                                              |
+| `options.depthLimit`     | `number`                     | `50`               | Max nesting depth.                                                                                          |
+| `options.syntax`         | `Partial<SyntaxInput>`       | `DEFAULT_SYNTAX`   | Override syntax tokens.                                                                                     |
+| `options.tagName`        | `Partial<TagNameConfig>`     | `DEFAULT_TAG_NAME` | Override tag-name character rules.                                                                          |
+| `options.trackPositions` | `boolean`                    | `false`            | Attach `position: SourceSpan` to every `StructuralNode`.                                                    |
+| `options.baseOffset`     | `number`                     | `0`                | Base offset for position tracking.                                                                          |
+| `options.tracker`        | `PositionTracker`            | *(none)*           | Pre-built position tracker from the original document.                                                      |
 
 ### `StructuralParseOptions`
 
@@ -315,25 +329,26 @@ interface ParserBaseOptions {
 }
 ```
 
-Note: `StructuralParseOptions` does **not** include `createId`, `blockTags`, `mode`, or `onError` -- those are `ParseOptions`-only fields for the render pipeline.
+Note: `StructuralParseOptions` does **not** include `createId`, `blockTags`, `mode`, or `onError` -- those are
+`ParseOptions`-only fields for the render pipeline.
 
 ### `StructuralNode` variants
 
-| Type        | Fields                                                                    | Description                       |
-|-------------|---------------------------------------------------------------------------|-----------------------------------|
-| `text`      | `value: string`                                                           | Plain text                        |
-| `escape`    | `raw: string`                                                             | Escape sequence (e.g. `\)`)       |
-| `separator` | --                                                                        | Pipe `|` divider (args only)      |
-| `inline`    | `tag: string`, `children: StructuralNode[]`                               | `$$tag(...)$$`                    |
-| `raw`       | `tag: string`, `args: StructuralNode[]`, `content: string`                | `$$tag(...)% ... %end$$`          |
-| `block`     | `tag: string`, `args: StructuralNode[]`, `children: StructuralNode[]`     | `$$tag(...)* ... *end$$`          |
+| Type        | Fields                                                                | Description                 |
+|-------------|-----------------------------------------------------------------------|-----------------------------|
+| `text`      | `value: string`                                                       | Plain text                  |
+| `escape`    | `raw: string`                                                         | Escape sequence (e.g. `\)`) |
+| `separator` | --                                                                    | Pipe `                      |` divider (args only)      |
+| `inline`    | `tag: string`, `children: StructuralNode[]`                           | `$$tag(...)$$`              |
+| `raw`       | `tag: string`, `args: StructuralNode[]`, `content: string`            | `$$tag(...)% ... %end$$`    |
+| `block`     | `tag: string`, `args: StructuralNode[]`, `children: StructuralNode[]` | `$$tag(...)* ... *end$$`    |
 
 All variants carry an optional `position?: SourceSpan` when `trackPositions` is enabled.
 
 ### Example
 
 ```ts
-import { parseStructural } from "yume-dsl-rich-text";
+import {parseStructural} from "yume-dsl-rich-text";
 
 const tree = parseStructural("$$bold(hello)$$ and $$code(ts)%\nconst x = 1;\n%end$$");
 // [
@@ -347,9 +362,13 @@ const tree = parseStructural("$$bold(hello)$$ and $$code(ts)%\nconst x = 1;\n%en
 
 ### Handler gating behavior
 
-**When `handlers` is provided:** gating is identical to `parseRichText`. The same `supportsInlineForm` decision table and `filterHandlersByForms` logic are used (shared code in `resolveOptions.ts`, not mirrored). Handler functions themselves are **never called** -- only the *presence* of `inline` / `raw` / `block` methods on the handler object matters for determining which forms a tag supports.
+**When `handlers` is provided:** gating is identical to `parseRichText`. The same `supportsInlineForm` decision table
+and `filterHandlersByForms` logic are used (shared code in `resolveOptions.ts`, not mirrored). Handler functions
+themselves are **never called** -- only the *presence* of `inline` / `raw` / `block` methods on the handler object
+matters for determining which forms a tag supports.
 
-**When `handlers` is omitted:** all syntactically valid tags in all forms are accepted. This is the typical mode for syntax highlighting and linting tools that need to see the full source structure without semantic filtering.
+**When `handlers` is omitted:** all syntactically valid tags in all forms are accepted. This is the typical mode for
+syntax highlighting and linting tools that need to see the full source structure without semantic filtering.
 
 ### Differences from `parseRichText`
 
@@ -360,7 +379,7 @@ These are features, not bugs -- the two parsers serve different audiences.
 | Tag recognition          | Same (shared `ParserBaseOptions`)                           | Same (shared `ParserBaseOptions`)                                |
 | Form gating              | Same                                                        | Same                                                             |
 | Line-break normalization | Always strips (render mode)                                 | Always preserves                                                 |
-| Pipe `|`                 | Part of text (consumed by handlers via `parsePipeArgs`)     | `separator` node in args; text elsewhere                         |
+| Pipe `                   | `                                                           | Part of text (consumed by handlers via `parsePipeArgs`)          | `separator` node in args; text elsewhere                         |
 | Error reporting          | `onError` callback                                          | Silent degradation                                               |
 | Escape handling          | Unescaped at root level (produces literal text)             | Structural `escape` nodes (preserves the raw sequence)           |
 | Position tracking        | `trackPositions` on `TextToken.position` (normalized spans) | `trackPositions` on `StructuralNode.position` (raw syntax spans) |
@@ -369,11 +388,15 @@ These are features, not bugs -- the two parsers serve different audiences.
 **Which one should I use?**
 
 - If your goal is **rendering content** (Vue component, HTML, terminal output), use `parseRichText`.
-- If your goal is **analyzing source structure** (syntax highlighting, linting, editor integration, source inspection), use `parseStructural`.
+- If your goal is **analyzing source structure** (syntax highlighting, linting, editor integration, source inspection),
+  use `parseStructural`.
 
 ### Deprecated ambient state warning
 
-> **Deprecated:** when called inside a `withSyntax()` / `withTagNameConfig()` wrapper without explicit `options.syntax` / `options.tagName`, `parseStructural` still reads the ambient state as a fallback, but this path is deprecated and emits a `console.warn`. Pass `options.syntax` / `options.tagName` explicitly instead. This ambient fallback will be removed in a future major version.
+> **Deprecated:** when called inside a `withSyntax()` / `withTagNameConfig()` wrapper without explicit
+`options.syntax` / `options.tagName`, `parseStructural` still reads the ambient state as a fallback, but this path is
+> deprecated and emits a `console.warn`. Pass `options.syntax` / `options.tagName` explicitly instead. This ambient
+> fallback will be removed in a future major version.
 
 ---
 
@@ -383,7 +406,8 @@ These are features, not bugs -- the two parsers serve different audiences.
 function printStructural(nodes: StructuralNode[], options?: PrintOptions): string;
 ```
 
-The inverse of `parseStructural` -- serializes a `StructuralNode[]` tree back to DSL source text. This is a **lossless serializer**: it prints full tag syntax with no gating or validation.
+The inverse of `parseStructural` -- serializes a `StructuralNode[]` tree back to DSL source text. This is a **lossless
+serializer**: it prints full tag syntax with no gating or validation.
 
 ### Parameters
 
@@ -400,14 +424,16 @@ interface PrintOptions {
 }
 ```
 
-The `syntax` field is the only option. Internally, `printStructural` calls `createSyntax(options?.syntax)` to resolve the full syntax config.
+The `syntax` field is the only option. Internally, `printStructural` calls `createSyntax(options?.syntax)` to resolve
+the full syntax config.
 
 ### Round-trip example
 
-When the structural tree preserves the original syntax-relevant information and the same syntax configuration is used, round-trip serialization is lossless:
+When the structural tree preserves the original syntax-relevant information and the same syntax configuration is used,
+round-trip serialization is lossless:
 
 ```ts
-import { parseStructural, printStructural } from "yume-dsl-rich-text";
+import {parseStructural, printStructural} from "yume-dsl-rich-text";
 
 const input = "Hello $$bold(world)$$!";
 const tree = parseStructural(input);
@@ -419,15 +445,15 @@ printStructural(tree);  // "Hello $$bold(world)$$!"
 You can construct `StructuralNode[]` trees programmatically and serialize them:
 
 ```ts
-import type { StructuralNode } from "yume-dsl-rich-text";
-import { printStructural } from "yume-dsl-rich-text";
+import type {StructuralNode} from "yume-dsl-rich-text";
+import {printStructural} from "yume-dsl-rich-text";
 
 const tree: StructuralNode[] = [
-    { type: "text", value: "Hello " },
+    {type: "text", value: "Hello "},
     {
         type: "inline",
         tag: "bold",
-        children: [{ type: "text", value: "world" }],
+        children: [{type: "text", value: "world"}],
     },
 ];
 
@@ -441,7 +467,7 @@ const rawTree: StructuralNode[] = [
     {
         type: "raw",
         tag: "code",
-        args: [{ type: "text", value: "ts" }],
+        args: [{type: "text", value: "ts"}],
         content: "\nconst x = 1;\n",
     },
 ];
@@ -457,11 +483,11 @@ const blockTree: StructuralNode[] = [
         type: "block",
         tag: "info",
         args: [
-            { type: "text", value: "title" },
-            { type: "separator" },
-            { type: "text", value: "subtitle" },
+            {type: "text", value: "title"},
+            {type: "separator"},
+            {type: "text", value: "subtitle"},
         ],
-        children: [{ type: "text", value: "Block content here" }],
+        children: [{type: "text", value: "Block content here"}],
     },
 ];
 
@@ -473,10 +499,10 @@ printStructural(blockTree);  // "$$info(title|subtitle)*Block content here*end$$
 `parser.print(nodes)` inherits `syntax` from the parser's defaults closure:
 
 ```ts
-import { createParser, createSimpleInlineHandlers } from "yume-dsl-rich-text";
+import {createParser, createSimpleInlineHandlers} from "yume-dsl-rich-text";
 
 const dsl = createParser({
-    syntax: { tagPrefix: "@@", tagOpen: "[", tagClose: "]", endTag: "]@@" },
+    syntax: {tagPrefix: "@@", tagOpen: "[", tagClose: "]", endTag: "]@@"},
     handlers: createSimpleInlineHandlers(["bold"]),
 });
 
@@ -494,9 +520,12 @@ The printer switches on each node's `type`:
 - **`escape`**: appends `node.raw` as-is (preserves the escape sequence).
 - **`separator`**: appends `syntax.tagDivider`.
 - **`inline`**: appends `tagPrefix + tag + tagOpen + (recurse children) + endTag`.
-- **`raw`**: appends `tagPrefix + tag + tagOpen + (recurse args) + rawOpen + content + rawClose`. The `content` field is emitted as-is with no recursive processing.
+- **`raw`**: appends `tagPrefix + tag + tagOpen + (recurse args) + rawOpen + content + rawClose`. The `content` field is
+  emitted as-is with no recursive processing.
 - **`block`**: appends `tagPrefix + tag + tagOpen + (recurse args) + blockOpen + (recurse children) + blockClose`.
 
 Position information (`position` fields) is ignored during printing.
 
-If the tree contains nodes whose form is not supported by the runtime parser, they are still printed with full syntax and will naturally degrade to plain text when re-parsed. This is intentional -- the printer is a serializer, not a validator.
+If the tree contains nodes whose form is not supported by the runtime parser, they are still printed with full syntax
+and will naturally degrade to plain text when re-parsed. This is intentional -- the printer is a serializer, not a
+validator.
