@@ -469,7 +469,7 @@ import {createPipeHandlers, type PipeArgs, type TokenDraft} from "yume-dsl-rich-
 
 const choiceTag = createPipeHandlers({
     choice: {
-        inline: (args: PipeArgs): TokenDraft => {
+        inline: (args: PipeArgs, ctx: DslContext): TokenDraft => {
             // Collect all pipe segments as plain text strings.
             // args.parts tells us how many segments exist.
             const options: string[] = [];

@@ -51,17 +51,22 @@ interface DslContext {
 
 ### ctx 到底要不要写
 
-ctx 由框架（解析器或 `createPipeHandlers`）**保证提供**，你不需要自己传——只需要决定**回调里要不要接收它**。
+**永远写。** 不管你的回调里用不用得到 ctx，都声明它：
 
-| 场景                                                                            | 要不要声明 ctx                                               |
-|-------------------------------------------------------------------------------|---------------------------------------------------------|
-| 回调里调了 `parsePipeArgs`、`materializeTextTokens`、`createTextToken` 等需要 ctx 的工具函数 | **要写** `(tokens, ctx) =>`                               |
-| 回调里只做简单透传或运算，不调任何需要 ctx 的函数                                                   | **可以省略** `(args) =>`                                    |
-| 用 `createPipeHandlers`，回调体内不需要 ctx                                            | **可以省略**——`createPipeHandlers` 在构造 PipeArgs 时已经用过 ctx 了 |
+```ts
+// 底层 TagHandler
+inline: (tokens, ctx) => ...
+raw: (arg, content, ctx) => ...
 
-TypeScript 允许省略没用到的尾参数，所以省略 ctx 不会报错也不会影响运行。未来大版本会把 ctx 改为 required，但这只表示"框架保证提供"，不是"你必须声明"。
+// createPipeHandlers 回调
+inline: (args, ctx) => ...
+raw: (args, content, ctx) => ...
+```
 
-**并发安全提示：** 如果你的应用在并发异步请求中共享同一个模块实例（例如 SSR），建议始终声明 ctx 并显式传给所有工具函数调用。这样可以避免依赖模块级环境状态，确保每个请求使用独立的语法配置和 ID 生成器。
+原因：
+- ctx 由框架保证提供，声明它没有任何额外开销
+- 未来大版本会把 ctx 改为 required，现在写了就不用改
+- 并发环境（如 SSR）下，显式传 ctx 可以避免依赖模块级环境状态，确保每个请求独立
 
 ### 写 handler 时的标准写法
 

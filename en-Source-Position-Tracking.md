@@ -46,7 +46,7 @@ Pass `trackPositions: true` to parseRichText or parseStructural. Both support it
 
 ```ts
 const tokens = parseRichText("hello $$bold(world)$$", {
-    handlers: { bold: { inline: (t) => ({ type: "bold", value: t }) } },
+    handlers: { bold: { inline: (t, ctx) => ({ type: "bold", value: t }) } },
     trackPositions: true,
 });
 
@@ -135,7 +135,7 @@ const start = 18;
 const slice = fullText.slice(start, 33);
 
 const tokens = parseRichText(slice, {
-    handlers: { bold: { inline: (t) => ({ type: "bold", value: t }) } },
+    handlers: { bold: { inline: (t, ctx) => ({ type: "bold", value: t }) } },
     trackPositions: true,
     baseOffset: start,   // tell the parser where the slice starts
     tracker,             // use the original doc's line table for line/column

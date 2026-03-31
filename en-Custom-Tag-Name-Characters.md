@@ -76,7 +76,7 @@ tagName: createTagNameConfig({
 ```ts
 const dsl = createParser({
     handlers: {
-        "ui:button": { inline: (value) => ({ type: "ui:button", value }) },
+        "ui:button": { inline: (value, ctx) => ({ type: "ui:button", value }) },
     },
     tagName: {
         isTagChar: (char) => /[A-Za-z0-9_-]/.test(char) || char === ":",
@@ -91,7 +91,7 @@ dsl.parse("Click $$ui:button(Submit)$$");
 
 ```ts
 parseRichText("$$1tag(hello)$$", {
-    handlers: { "1tag": { inline: (v) => ({ type: "1tag", value: v }) } },
+    handlers: { "1tag": { inline: (v, ctx) => ({ type: "1tag", value: v }) } },
     tagName: { isTagStartChar: (char) => /[A-Za-z0-9_]/.test(char) },
 });
 ```
@@ -101,7 +101,7 @@ parseRichText("$$1tag(hello)$$", {
 ```ts
 const dsl = createParser({
     handlers: {
-        "v2.1": { inline: (v) => ({ type: "version-note", version: "2.1", value: v }) },
+        "v2.1": { inline: (v, ctx) => ({ type: "version-note", version: "2.1", value: v }) },
     },
     tagName: createTagNameConfig({
         isTagStartChar: (char) => /[A-Za-z0-9_]/.test(char),

@@ -45,7 +45,7 @@
 
 ```ts
 const tokens = parseRichText("hello $$bold(world)$$", {
-    handlers: {bold: {inline: (t) => ({type: "bold", value: t})}},
+    handlers: {bold: {inline: (t, ctx) => ({type: "bold", value: t})}},
     trackPositions: true,
 });
 
@@ -134,7 +134,7 @@ const start = 18;
 const slice = fullText.slice(start, 33);
 
 const tokens = parseRichText(slice, {
-    handlers: {bold: {inline: (t) => ({type: "bold", value: t})}},
+    handlers: {bold: {inline: (t, ctx) => ({type: "bold", value: t})}},
     trackPositions: true,
     baseOffset: start,   // 告诉解析器切片的起点
     tracker,             // 用原文的行表来算 line/column

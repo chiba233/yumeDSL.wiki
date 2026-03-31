@@ -460,7 +460,7 @@ const dsl = createParser({
     handlers: {
         ...createPipeHandlers({
             link: {
-                inline: (args) => ({
+                inline: (args, ctx) => ({
                     type: "link",
                     url: args.text(0),
                     value: args.materializedTailTokens(1),
@@ -472,7 +472,7 @@ const dsl = createParser({
 ```
 
 **发生了什么变化：**
-- 原来写 `inline: (tokens, ctx) => { const args = parsePipeArgs(tokens, ctx); ... }`，现在只需写 `inline: (args) => { ... }`。
+- 原来写 `inline: (tokens, ctx) => { const args = parsePipeArgs(tokens, ctx); ... }`，现在只需写 `inline: (args, ctx) => { ... }`。
 - `createPipeHandlers` 替你调用 `parsePipeArgs`，并把结果作为第一个参数传入。
 - 处理器定义使用 `PipeHandlerDefinition` 接口，接受 `inline`、`raw` 和 `block` 方法，它们直接接收 `PipeArgs`。
 
@@ -483,7 +483,7 @@ const dsl = createParser({
 ```ts
 ...createPipeHandlers({
   link: {
-    inline: (args) => {
+    inline: (args, ctx) => {
       const url = args.text(0);
       const display = args.materializedTailTokens(1);
       return {
@@ -599,7 +599,7 @@ const dsl = createParser({
     ...createSimpleInlineHandlers(["bold", "italic"]),
     ...createPipeHandlers({
       link: {
-        inline: (args) => {
+        inline: (args, ctx) => {
           const url = args.text(0);
           const display = args.materializedTailTokens(1);
           return {

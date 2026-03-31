@@ -51,17 +51,22 @@ Just two fields. Very lightweight.
 
 ### Do I need to declare ctx in my callback?
 
-ctx is **guaranteed provided** by the framework (the parser or `createPipeHandlers`) — you never pass it yourself. You only decide whether to **accept it in your callback**.
+**Always declare it.** Whether or not your callback body uses ctx, include it in the parameter list:
 
-| Scenario | Declare ctx? |
-|----------|-------------|
-| Your callback calls `parsePipeArgs`, `materializeTextTokens`, `createTextToken`, or other ctx-aware utilities | **Yes** — write `(tokens, ctx) =>` |
-| Your callback only does simple passthrough or computation, no ctx-aware calls | **Can omit** — write `(args) =>` |
-| Using `createPipeHandlers` and your callback doesn't need ctx | **Can omit** — `createPipeHandlers` already used ctx when constructing PipeArgs |
+```ts
+// Raw TagHandler
+inline: (tokens, ctx) => ...
+raw: (arg, content, ctx) => ...
 
-TypeScript allows omitting unused trailing parameters, so omitting ctx won't cause errors or affect behavior. A future major version will make ctx required in the type signature, but that only means "the framework guarantees it's provided", not "you must declare it".
+// createPipeHandlers callback
+inline: (args, ctx) => ...
+raw: (args, content, ctx) => ...
+```
 
-**Concurrency note:** if your application shares a single module instance across concurrent async requests (e.g., SSR), always declare ctx and pass it explicitly to all utility calls. This avoids reliance on module-level ambient state and ensures each request uses its own syntax config and ID generator.
+Why:
+- ctx is guaranteed provided by the framework — declaring it has zero cost
+- A future major version will make ctx required; declaring it now means no migration work later
+- In concurrent environments (e.g., SSR), explicit ctx avoids reliance on module-level ambient state and ensures each request stays independent
 
 ### Standard pattern in a handler
 
