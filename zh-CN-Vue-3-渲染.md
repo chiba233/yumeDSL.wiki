@@ -70,7 +70,7 @@ export const dsl = createParser({
                 const args = parsePipeArgs(tokens, ctx);
                 return {
                     type: "link",
-                    href: args.text(0),
+                    url: args.text(0),
                     value: args.materializedTailTokens(1),
                 };
             },
@@ -120,7 +120,7 @@ const tagMap: Record<string, string | Component> = {
 /** Return extra props for specific tags. */
 function getComponentProps(token: TextToken): Record<string, unknown> {
     if (token.type === "link") {
-        const href = normalizeUrl(String(token.href ?? "#"));
+        const href = normalizeUrl(String(token.url ?? "#"));
         return {href, target: "_blank", rel: "noopener noreferrer"};
     }
     if (token.type === "info" || token.type === "warning") {

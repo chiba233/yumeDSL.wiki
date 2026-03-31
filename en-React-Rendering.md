@@ -60,7 +60,7 @@ export const dsl = createParser({
                 const args = parsePipeArgs(tokens, ctx);
                 return {
                     type: "link",
-                    href: args.text(0),
+                    url: args.text(0),
                     value: args.materializedTailTokens(1),
                 };
             },
@@ -113,7 +113,7 @@ const tagRenderers: Record<string, (token: TextToken, children: ReactNode) => Re
 
     link: (token, children) => (
         <a
-            href={normalizeUrl(String(token.href ?? "#"))}
+            href={normalizeUrl(String(token.url ?? "#"))}
             target="_blank"
             rel="noopener noreferrer"
         >

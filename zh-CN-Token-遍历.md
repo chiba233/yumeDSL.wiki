@@ -50,7 +50,7 @@ walkTokens(tokens, (token, ctx) => {
 // 写法二：按类型分发——只关心你感兴趣的类型
 walkTokens(tokens, {
     bold: (token, ctx) => console.log(`bold at depth ${ctx.depth}`),
-    link: (token) => urls.push(token.href as string),
+    link: (token) => urls.push(token.url as string),
 });
 ```
 

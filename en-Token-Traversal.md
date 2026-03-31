@@ -50,7 +50,7 @@ walkTokens(tokens, (token, ctx) => {
 // Style 2: type-based dispatch — only fires for types you care about
 walkTokens(tokens, {
     bold: (token, ctx) => console.log(`bold at depth ${ctx.depth}`),
-    link: (token) => urls.push(token.href as string),
+    link: (token) => urls.push(token.url as string),
 });
 ```
 
