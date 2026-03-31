@@ -26,7 +26,7 @@ const titledHandler = (type: string, defaultTitle: string): TagHandler => ({
         if (args.parts.length <= 1) return {type, title: defaultTitle, value: args.materializedTokens(0)};
         return {type, title: args.text(0), value: args.materializedTailTokens(1)};
     },
-    block: (arg, tokens, _ctx): TokenDraft => ({type, title: arg || defaultTitle, value: tokens}),
+    block: (arg, tokens, ctx): TokenDraft => ({type, title: arg || defaultTitle, value: tokens}),
     raw: (arg, content, ctx): TokenDraft => ({
         type, title: arg || defaultTitle,
         value: [createToken({type: "text", value: content}, undefined, ctx)],

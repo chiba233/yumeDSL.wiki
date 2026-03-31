@@ -120,7 +120,7 @@ const shakeHandler: Record<string, TagHandler> = {
 
 const waitHandler: Record<string, TagHandler> = {
   wait: {
-    inline: (tokens: TextToken[], _ctx?: DslContext): TokenDraft => {
+    inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => {
       const ms = parseInt(extractText(tokens), 10) || 0;
       return {
         type: "wait",
@@ -139,7 +139,7 @@ const waitHandler: Record<string, TagHandler> = {
 
 const speedHandler: Record<string, TagHandler> = {
   speed: {
-    inline: (tokens: TextToken[], _ctx?: DslContext): TokenDraft => {
+    inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => {
       const ms = parseInt(extractText(tokens), 10) || 0;
       return {
         type: "speed",
@@ -165,7 +165,7 @@ const speedHandler: Record<string, TagHandler> = {
 
 const speakerHandler: Record<string, TagHandler> = {
   speaker: {
-    block: (arg: string | undefined, content: TextToken[], _ctx?: DslContext): TokenDraft => ({
+    block: (arg: string | undefined, content: TextToken[], ctx?: DslContext): TokenDraft => ({
       type: "speaker",
       name: arg ?? "???",    // 作者忘记写名字时的回退值
       value: content,         // 递归解析的对话主体
