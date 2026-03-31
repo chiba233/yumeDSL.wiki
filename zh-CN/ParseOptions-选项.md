@@ -1,6 +1,6 @@
 # ParseOptions 选项
 
-[[处理器辅助函数]] | [[Token 结构]]
+[处理器辅助函数](处理器辅助函数) | [Token 结构](Token-结构)
 
 `parseRichText`、`createParser` 和 `parseStructural` 接受的配置接口。
 
@@ -28,9 +28,9 @@ interface ParserBaseOptions {
 handlers?: Record<string, TagHandler>
 ```
 
-标签名到 handler 定义的映射。键为标签名，值为 `TagHandler` 对象（参见 [[编写标签处理器]]）。不在 `handlers` 中的标签是未识别的，会优雅降级——它们在输出中保留为字面文本而非引发解析错误。
+标签名到 handler 定义的映射。键为标签名，值为 `TagHandler` 对象（参见 [编写标签处理器](编写标签处理器)）。不在 `handlers` 中的标签是未识别的，会优雅降级——它们在输出中保留为字面文本而非引发解析错误。
 
-使用 [[处理器辅助函数]]（`createPipeHandlers`、`createSimpleInlineHandlers` 等）来构建 handler 映射，无需重复样板代码。
+使用 [处理器辅助函数](处理器辅助函数)（`createPipeHandlers`、`createSimpleInlineHandlers` 等）来构建 handler 映射，无需重复样板代码。
 
 ### `allowForms`
 
@@ -81,7 +81,7 @@ depthLimit?: number
 syntax?: Partial<SyntaxInput>
 ```
 
-覆盖 DSL 语法 token。接受部分对象——只有你指定的 token 被覆盖；其余保持默认值（`$$tag(...)$$` 家族）。详见 [[自定义语法]]。
+覆盖 DSL 语法 token。接受部分对象——只有你指定的 token 被覆盖；其余保持默认值（`$$tag(...)$$` 家族）。详见 [自定义语法](自定义语法)。
 
 ```ts
 interface SyntaxInput {
@@ -104,7 +104,7 @@ interface SyntaxInput {
 tagName?: Partial<TagNameConfig>
 ```
 
-覆盖标签名字符识别规则。接受部分对象。详见 [[自定义标签名字符]]。
+覆盖标签名字符识别规则。接受部分对象。详见 [自定义标签名字符](自定义标签名字符)。
 
 ```ts
 interface TagNameConfig {
@@ -175,7 +175,7 @@ createId?: CreateId
 
 默认：解析本地顺序计数器，产生 `rt-0`、`rt-1`、`rt-2`、... ID 在单次解析调用中是确定性的，但当 token 增加、删除或重排时会改变。
 
-要获得在周围编辑中保持稳定的基于内容的 ID，请使用 `createEasyStableId()`。参见 [[稳定 Token ID]]。
+要获得在周围编辑中保持稳定的基于内容的 ID，请使用 `createEasyStableId()`。参见 [稳定 Token ID](稳定-Token-ID)。
 
 ```ts
 import { createEasyStableId, parseRichText } from "yume-dsl-rich-text";
@@ -198,7 +198,7 @@ blockTags?: readonly BlockTagInput[]
 
 **自动派生：** 如果省略 `blockTags`，解析器从 `handlers` 自动派生列表——每个 handler 具有 `raw` 或 `block` 方法的标签都会被包含。仅在需要覆盖默认值时才显式提供 `blockTags`。
 
-详见 [[处理器辅助函数]] 中 `declareMultilineTags` 的说明。
+详见 [处理器辅助函数](处理器辅助函数) 中 `declareMultilineTags` 的说明。
 
 ### `mode`
 
@@ -206,7 +206,7 @@ blockTags?: readonly BlockTagInput[]
 mode?: "render"
 ```
 
-**已弃用。** 唯一接受的值为 `"render"`。此字段为向后兼容而存在；在新代码中请省略。语法高亮用例请直接使用 `parseStructural`。参见 [[待弃用 API]]。
+**已弃用。** 唯一接受的值为 `"render"`。此字段为向后兼容而存在；在新代码中请省略。语法高亮用例请直接使用 `parseStructural`。参见 [待弃用 API](待弃用-API)。
 
 ### `onError`
 
@@ -236,7 +236,7 @@ type ErrorCode =
     | "RAW_CLOSE_MALFORMED";
 ```
 
-详见 [[错误处理]]。
+详见 [错误处理](错误处理)。
 
 **示例：**
 
@@ -270,7 +270,7 @@ interface SourcePosition {
 }
 ```
 
-详见 [[源码位置追踪]]。
+详见 [源码位置追踪](源码位置追踪)。
 
 ---
 

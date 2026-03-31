@@ -1,5 +1,5 @@
 # Vue 3 Rendering
-[[Error Handling]] | [[Deprecated API]]
+[Error Handling](Error-Handling) | [Deprecated API](Deprecated-API)
 
 Drop-in recursive Vue 3 component for rendering TextToken[] trees.
 

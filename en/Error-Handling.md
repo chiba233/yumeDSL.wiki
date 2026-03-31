@@ -1,5 +1,5 @@
 # Error Handling
-[[Source Position Tracking]] | [[Vue 3 Rendering]]
+[Source Position Tracking](Source-Position-Tracking) | [Vue 3 Rendering](Vue-3-Rendering)
 
 ## onError Callback
 

@@ -1,6 +1,6 @@
 # Stable Token IDs
 
-[[Token Structure]] | [[Writing Tag Handlers]]
+[Token Structure](Token-Structure) | [Writing Tag Handlers](Writing-Tag-Handlers)
 
 Token IDs identify each node in the parsed token tree. They are used as React/Vue keys, animation targets, diffing anchors, and any scenario where you need to refer back to a specific token across re-renders or re-parses. yume-dsl-rich-text provides two strategies: the default sequential counter and content-based stable IDs via `createEasyStableId`.
 

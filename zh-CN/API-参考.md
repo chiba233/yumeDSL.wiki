@@ -1,6 +1,6 @@
 # API 参考
 
-[[Home]] | [[DSL 语法]] | [[自定义语法]]
+[Home](../Home) | [DSL 语法](DSL-语法) | [自定义语法](自定义语法)
 
 ---
 
@@ -157,7 +157,7 @@ function parseRichText(text: string, options?: ParseOptions): TextToken[];
 | `tracker`         | `PositionTracker`              | *（无）*                      | 从原始完整文档预构建的位置追踪器。使用 `buildPositionTracker(text)` 构建。                           |
 | `mode`            | `"render"`                     | `"render"`                    | 解析模式。目前仅支持 `"render"`。                                                                    |
 
-详见 [[ParseOptions 选项]]。
+详见 [ParseOptions 选项](ParseOptions-选项)。
 
 ### 返回值
 

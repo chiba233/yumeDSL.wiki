@@ -1,5 +1,5 @@
 # Source Position Tracking
-[[Token Traversal]] | [[Error Handling]]
+[Token Traversal](Token-Traversal) | [Error Handling](Error-Handling)
 
 Single-pass position tracking with zero extra cost when disabled.
 

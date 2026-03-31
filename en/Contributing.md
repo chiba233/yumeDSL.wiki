@@ -2,7 +2,7 @@
 
 Thank you for your interest in contributing to the yumeDSL ecosystem! This guide covers the development setup, conventions, and process for all packages in the monorepo.
 
-[[Getting Started]] | [[Security]]
+[Getting Started](Getting-Started) | [Security](Security)
 
 ---
 

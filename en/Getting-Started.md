@@ -1,6 +1,6 @@
 # Getting Started
 
-[[Home]] | Next: [[DSL Syntax]]
+[Home](../Home) | Next: [DSL Syntax](DSL-Syntax)
 
 ## Install
 
@@ -99,8 +99,8 @@ This is useful for search indexing, plain-text previews, or accessibility fallba
 ## Recommended Reading Order
 
 1. **Getting Started** (you are here)
-2. **[[DSL Syntax]]** -- learn the three tag forms (inline, raw, block), pipe parameters, and escape sequences.
-3. **[[API Reference]]** -- full documentation for `createParser`, `parseRichText`, `stripRichText`, `parseStructural`, and `printStructural`.
-4. **[[Handler Helpers]]** -- bulk handler factories (`createSimpleInlineHandlers`, `createPipeHandlers`, etc.) and `declareMultilineTags`.
-5. **[[Writing Tag Handlers]]** -- how to write custom `TagHandler` objects with `inline`, `raw`, and `block` methods.
-6. **[[Exports]]** -- complete list of every function, type, and constant exported by the package.
+2. **[DSL Syntax](DSL-Syntax)** -- learn the three tag forms (inline, raw, block), pipe parameters, and escape sequences.
+3. **[API Reference](API-Reference)** -- full documentation for `createParser`, `parseRichText`, `stripRichText`, `parseStructural`, and `printStructural`.
+4. **[Handler Helpers](Handler-Helpers)** -- bulk handler factories (`createSimpleInlineHandlers`, `createPipeHandlers`, etc.) and `declareMultilineTags`.
+5. **[Writing Tag Handlers](Writing-Tag-Handlers)** -- how to write custom `TagHandler` objects with `inline`, `raw`, and `block` methods.
+6. **[Exports](Exports)** -- complete list of every function, type, and constant exported by the package.

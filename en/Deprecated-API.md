@@ -1,5 +1,5 @@
 # Deprecated API
-[[Vue 3 Rendering]] | [[Home]]
+[Vue 3 Rendering](Vue-3-Rendering) | [Home](../Home)
 
 Core parsing API is stable. Some utility and ambient-state APIs are transitional.
 

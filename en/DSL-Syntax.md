@@ -1,8 +1,8 @@
 # DSL Syntax
 
-[[Getting Started]] | [[API Reference]]
+[Getting Started](Getting-Started) | [API Reference](API-Reference)
 
-yume-dsl-rich-text uses a simple, unambiguous tag syntax with three forms: **inline**, **raw**, and **block**. All delimiters are configurable via [[Custom Syntax]].
+yume-dsl-rich-text uses a simple, unambiguous tag syntax with three forms: **inline**, **raw**, and **block**. All delimiters are configurable via [Custom Syntax](Custom-Syntax).
 
 ---
 
@@ -17,7 +17,7 @@ Valid examples: `bold`, `myTag`, `h1`, `code_block`, `custom-tag`
 
 Invalid examples: `1tag` (starts with digit), `-tag` (starts with hyphen)
 
-Tag name characters can be customized with `createTagNameConfig` (see [[Custom Syntax]]).
+Tag name characters can be customized with `createTagNameConfig` (see [Custom Syntax](Custom-Syntax)).
 
 ---
 
@@ -153,7 +153,7 @@ The backslash `\` is the default escape character. The following sequences are r
 
 The escape character defaults to `\` but can be changed via the `escapeChar` field in `SyntaxConfig`. For example, setting `escapeChar: "~"` would make `~(`, `~)`, `~|`, and `~~` the recognized escape sequences instead.
 
-See [[Custom Syntax]] for full syntax configuration details.
+See [Custom Syntax](Custom-Syntax) for full syntax configuration details.
 
 ---
 

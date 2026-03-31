@@ -1,5 +1,5 @@
 # DslContext
-[[Exports]] | [[Source Position Tracking]]
+[Exports](Exports) | [Source Position Tracking](Source-Position-Tracking)
 
 ## Interface
 

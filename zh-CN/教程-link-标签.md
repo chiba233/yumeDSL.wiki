@@ -579,7 +579,7 @@ Visit <a href="https://example.com">click <strong>here</strong></a>!
 2. **安全边界。** 你的渲染器决定什么是安全的。解析器不会注入 HTML。如果你想清理 URL（例如阻止 `javascript:` 协议），那个逻辑在你的渲染器中，而不是解析器中。
 3. **可测试性。** 你可以独立地对解析器输出（纯 JSON）进行单元测试，与渲染逻辑分开。
 
-生产环境的 Vue 3 渲染器请参见 [[Vue 3 渲染]]。
+生产环境的 Vue 3 渲染器请参见 [Vue 3 渲染](Vue-3-渲染)。
 
 ---
 
@@ -660,6 +660,6 @@ console.log(renderTokens(tokens));
 ---
 
 **下一步：**
-- [[处理器辅助函数]] —— 所有批量注册辅助函数
-- [[处理器工具函数]] —— 每个工具函数（`parsePipeArgs`、`extractText`、`materializeTextTokens` 等）的详细说明
-- [[Vue 3 渲染]] —— 开箱即用的 Vue 递归渲染组件
+- [处理器辅助函数](处理器辅助函数) —— 所有批量注册辅助函数
+- [处理器工具函数](处理器工具函数) —— 每个工具函数（`parsePipeArgs`、`extractText`、`materializeTextTokens` 等）的详细说明
+- [Vue 3 渲染](Vue-3-渲染) —— 开箱即用的 Vue 递归渲染组件

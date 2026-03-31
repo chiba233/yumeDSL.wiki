@@ -1,6 +1,6 @@
 # API Reference
 
-[[Home]] | [[DSL Syntax]] | [[Custom Syntax]]
+[Home](../Home) | [DSL Syntax](DSL-Syntax) | [Custom Syntax](Custom-Syntax)
 
 ---
 
@@ -157,7 +157,7 @@ The core parse function. Takes DSL source text and returns a `TextToken[]` tree.
 | `tracker`         | `PositionTracker`              | *(none)*                      | Pre-built position tracker from the original full document. Build with `buildPositionTracker(text)`.  |
 | `mode`            | `"render"`                     | `"render"`                    | Parse mode. Currently only `"render"` is supported.                                                  |
 
-See [[ParseOptions]] for the full deep-dive.
+See [ParseOptions](ParseOptions) for the full deep-dive.
 
 ### Return value
 

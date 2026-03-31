@@ -1,6 +1,6 @@
 # Security Policy
 
-[[Home]] | [[Contributing]]
+[Home](../Home) | [Contributing](Contributing)
 
 ---
 

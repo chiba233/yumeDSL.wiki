@@ -1,8 +1,8 @@
 # Writing Tag Handlers
 
-[[Stable Token IDs]] | [[Handler Utilities]]
+[Stable Token IDs](Stable-Token-IDs) | [Handler Utilities](Handler-Utilities)
 
-Most tags should use [[Handler Helpers]] (`createSimpleInlineHandlers`, `createPipeHandlers`, etc.). Only write a manual `TagHandler` when the helpers cannot express your logic -- for example, when you need conditional output, validation, side effects, or access to the raw arg string in a pipe-aware handler.
+Most tags should use [Handler Helpers](Handler-Helpers) (`createSimpleInlineHandlers`, `createPipeHandlers`, etc.). Only write a manual `TagHandler` when the helpers cannot express your logic -- for example, when you need conditional output, validation, side effects, or access to the raw arg string in a pipe-aware handler.
 
 ---
 
@@ -192,7 +192,7 @@ const tokens = parseRichText(
 
 ## `PipeArgs`
 
-`PipeArgs` is the structured view returned by `parsePipeArgs` and `parsePipeTextArgs`. It provides lazy accessors over pipe-delimited segments. See [[Handler Utilities#parsePipeArgs]] for how to obtain one.
+`PipeArgs` is the structured view returned by `parsePipeArgs` and `parsePipeTextArgs`. It provides lazy accessors over pipe-delimited segments. See [Handler Utilities](Handler-Utilities#parsePipeArgs) for how to obtain one.
 
 ```ts
 interface PipeArgs {

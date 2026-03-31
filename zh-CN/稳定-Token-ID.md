@@ -1,6 +1,6 @@
 # 稳定 Token ID
 
-[[Token 结构]] | [[编写标签处理器]]
+[Token 结构](Token-结构) | [编写标签处理器](编写标签处理器)
 
 Token ID 用于标识解析后 token 树中的每个节点。它们被用作 React/Vue 的 key、动画目标、diff 锚点，以及任何需要在重新渲染或重新解析时引用特定 token 的场景。yume-dsl-rich-text 提供了两种策略：默认的顺序计数器，以及通过 `createEasyStableId` 实现的基于内容的稳定 ID。
 

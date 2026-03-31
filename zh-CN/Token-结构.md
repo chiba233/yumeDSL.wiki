@@ -1,6 +1,6 @@
 # Token 结构
 
-[[ParseOptions 选项]] | [[稳定 Token ID]]
+[ParseOptions 选项](ParseOptions-选项) | [稳定 Token ID](稳定-Token-ID)
 
 yume-dsl-rich-text AST 中的每个解析节点都是一个 `TextToken`。Handler 产生 `TokenDraft` 对象，解析器分配 ID 和位置后产生最终的 `TextToken` 数组。
 
@@ -39,11 +39,11 @@ Token 的内容。形状取决于标签形式：
 
 ### `id`
 
-每次解析唯一的标识符字符串。默认：顺序生成 `rt-0`、`rt-1`、`rt-2`、...，由解析本地计数器生成。通过 `ParseOptions.createId` 覆盖。使用 `createEasyStableId()` 获取基于内容的稳定 ID，参见 [[稳定 Token ID]]。
+每次解析唯一的标识符字符串。默认：顺序生成 `rt-0`、`rt-1`、`rt-2`、...，由解析本地计数器生成。通过 `ParseOptions.createId` 覆盖。使用 `createEasyStableId()` 获取基于内容的稳定 ID，参见 [稳定 Token ID](稳定-Token-ID)。
 
 ### `position`
 
-仅在 [[ParseOptions 选项]] 中设置 `trackPositions: true` 时存在。包含带有起止位置的 `SourceSpan`。
+仅在 [ParseOptions 选项](ParseOptions-选项) 中设置 `trackPositions: true` 时存在。包含带有起止位置的 `SourceSpan`。
 
 ```ts
 interface SourceSpan {
@@ -58,7 +58,7 @@ interface SourcePosition {
 }
 ```
 
-详见 [[源码位置追踪]]。
+详见 [源码位置追踪](源码位置追踪)。
 
 ### 索引签名
 

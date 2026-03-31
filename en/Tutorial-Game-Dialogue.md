@@ -623,4 +623,4 @@ The parser is framework-agnostic. The same token tree can feed a DOM typewriter,
 
 ---
 
-**Next:** [[Tutorial: Safe UGC Chat|Tutorial-Safe-UGC]] -- whitelist tags, block dangerous forms, and handle malformed input in a user-generated-content system.
+**Next:** [Tutorial: Safe UGC Chat](Tutorial-Safe-UGC) -- whitelist tags, block dangerous forms, and handle malformed input in a user-generated-content system.

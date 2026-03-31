@@ -1,6 +1,6 @@
 # Handler Helpers
 
-[[Custom Tag Name Characters]] | [[ParseOptions]]
+[Custom Tag Name Characters](Custom-Tag-Name-Characters) | [ParseOptions](ParseOptions)
 
 Handler helpers let you register tags in bulk without writing repetitive handler objects.
 

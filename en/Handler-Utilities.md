@@ -1,6 +1,6 @@
 # Handler Utilities
 
-[[Writing Tag Handlers]] | [[Token Structure]]
+[Writing Tag Handlers](Writing-Tag-Handlers) | [Token Structure](Token-Structure)
 
 This page documents **all** handler utility functions in detail. In the README, these are split into "everyday" and "advanced" categories -- here every function gets full coverage with parameters, return values, internal behavior, and edge cases.
 
@@ -34,7 +34,7 @@ Split inline tokens by the pipe divider and return a `PipeArgs` view with lazy a
 | `tokens` | `TextToken[]` | The inline content tokens from the parser. These are the raw tokens as received by an `inline` handler -- text leaves still contain escape sequences. |
 | `ctx` | `DslContext \| undefined` | Optional parse context. When provided, syntax resolution uses `ctx.syntax` instead of the module default. Forward the `ctx` parameter from your handler. |
 
-**Returns:** A `PipeArgs` object. See [[Writing Tag Handlers#PipeArgs]] for the full interface documentation.
+**Returns:** A `PipeArgs` object. See [Writing Tag Handlers](Writing-Tag-Handlers#PipeArgs) for the full interface documentation.
 
 **Example:**
 
@@ -197,7 +197,7 @@ Create a minimal text token with type `"text"`, the given string value, and an a
 
 **How it works internally:**
 
-Calls `createToken({ type: "text", value }, undefined, ctx)`. The ID is resolved through the standard `createToken` ID resolution chain (see [[#createToken]] below).
+Calls `createToken({ type: "text", value }, undefined, ctx)`. The ID is resolved through the standard `createToken` ID resolution chain (see [](#createToken) below).
 
 **Parameters:**
 

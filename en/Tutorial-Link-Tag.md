@@ -579,7 +579,7 @@ The parser knows nothing about HTML, Vue, React, or any rendering target. This i
 2. **Security boundary.** Your renderer decides what is safe. The parser does not inject HTML. If you want to sanitize URLs (e.g., block `javascript:` schemes), that logic lives in your renderer, not the parser.
 3. **Testability.** You can unit-test your parser output (plain JSON) independently from your rendering logic.
 
-For a production Vue 3 renderer, see [[Vue 3 Rendering]].
+For a production Vue 3 renderer, see [Vue 3 Rendering](Vue-3-Rendering).
 
 ---
 
@@ -660,6 +660,6 @@ console.log(renderTokens(tokens));
 ---
 
 **Next steps:**
-- [[Handler Helpers]] -- all the bulk-registration helpers
-- [[Handler Utilities]] -- every utility function (`parsePipeArgs`, `extractText`, `materializeTextTokens`, etc.) in detail
-- [[Vue 3 Rendering]] -- drop-in recursive Vue component for rendering token trees
+- [Handler Helpers](Handler-Helpers) -- all the bulk-registration helpers
+- [Handler Utilities](Handler-Utilities) -- every utility function (`parsePipeArgs`, `extractText`, `materializeTextTokens`, etc.) in detail
+- [Vue 3 Rendering](Vue-3-Rendering) -- drop-in recursive Vue component for rendering token trees

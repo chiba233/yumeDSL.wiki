@@ -1,6 +1,6 @@
 # Custom Syntax
 
-[[API Reference]] | [[Custom Tag Name Characters]]
+[API Reference](API-Reference) | [Custom Tag Name Characters](Custom-Tag-Name-Characters)
 
 ---
 

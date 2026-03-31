@@ -1,6 +1,6 @@
 # Custom Tag Name Characters
 
-[[Custom Syntax]] | [[Handler Helpers]]
+[Custom Syntax](Custom-Syntax) | [Handler Helpers](Handler-Helpers)
 
 ---
 

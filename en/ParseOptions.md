@@ -1,6 +1,6 @@
 # ParseOptions
 
-[[Handler Helpers]] | [[Token Structure]]
+[Handler Helpers](Handler-Helpers) | [Token Structure](Token-Structure)
 
 Configuration interfaces accepted by `parseRichText`, `createParser`, and `parseStructural`.
 
@@ -28,9 +28,9 @@ interface ParserBaseOptions {
 handlers?: Record<string, TagHandler>
 ```
 
-Tag name to handler definition map. Keys are tag names, values are `TagHandler` objects (see [[Writing Tag Handlers]]). Tags not present in `handlers` are unrecognized and degrade gracefully — they are preserved as literal text in the output rather than causing parse errors.
+Tag name to handler definition map. Keys are tag names, values are `TagHandler` objects (see [Writing Tag Handlers](Writing-Tag-Handlers)). Tags not present in `handlers` are unrecognized and degrade gracefully — they are preserved as literal text in the output rather than causing parse errors.
 
-Use [[Handler Helpers]] (`createPipeHandlers`, `createSimpleInlineHandlers`, etc.) to build handler maps without repetitive boilerplate.
+Use [Handler Helpers](Handler-Helpers) (`createPipeHandlers`, `createSimpleInlineHandlers`, etc.) to build handler maps without repetitive boilerplate.
 
 ### `allowForms`
 
@@ -81,7 +81,7 @@ This prevents stack overflow on deeply nested or malicious input.
 syntax?: Partial<SyntaxInput>
 ```
 
-Override DSL syntax tokens. Accepts a partial object — only the tokens you specify are overridden; the rest keep their defaults (the `$$tag(...)$$` family). See [[Custom Syntax]] for the full `SyntaxInput` interface and examples.
+Override DSL syntax tokens. Accepts a partial object — only the tokens you specify are overridden; the rest keep their defaults (the `$$tag(...)$$` family). See [Custom Syntax](Custom-Syntax) for the full `SyntaxInput` interface and examples.
 
 ```ts
 interface SyntaxInput {
@@ -104,7 +104,7 @@ interface SyntaxInput {
 tagName?: Partial<TagNameConfig>
 ```
 
-Override tag name character recognition rules. Accepts a partial object. See [[Custom Tag Name Characters]] for the full `TagNameConfig` interface.
+Override tag name character recognition rules. Accepts a partial object. See [Custom Tag Name Characters](Custom-Tag-Name-Characters) for the full `TagNameConfig` interface.
 
 ```ts
 interface TagNameConfig {
@@ -175,7 +175,7 @@ Override token ID generation. Receives the `TokenDraft` (before `id` is assigned
 
 Default: a parse-local sequential counter producing `rt-0`, `rt-1`, `rt-2`, ... IDs are deterministic within a single parse call but change if tokens are added, removed, or reordered.
 
-For content-based stable IDs that survive surrounding edits, use `createEasyStableId()`. See [[Stable Token IDs]].
+For content-based stable IDs that survive surrounding edits, use `createEasyStableId()`. See [Stable Token IDs](Stable-Token-IDs).
 
 ```ts
 import { createEasyStableId, parseRichText } from "yume-dsl-rich-text";
@@ -198,7 +198,7 @@ Tags that receive block-level line-break normalization. Accepts plain strings (b
 
 **Auto-derivation:** if `blockTags` is omitted, the parser auto-derives the list from `handlers` — every tag whose handler has a `raw` or `block` method is included. Provide `blockTags` explicitly only when you need to override the defaults.
 
-See [[Handler Helpers]] for details on `declareMultilineTags`.
+See [Handler Helpers](Handler-Helpers) for details on `declareMultilineTags`.
 
 ### `mode`
 
@@ -206,7 +206,7 @@ See [[Handler Helpers]] for details on `declareMultilineTags`.
 mode?: "render"
 ```
 
-**Deprecated.** The only accepted value is `"render"`. This field exists for backward compatibility; omit it in new code. Use `parseStructural` directly for syntax-highlighting use cases. See [[Deprecated API]].
+**Deprecated.** The only accepted value is `"render"`. This field exists for backward compatibility; omit it in new code. Use `parseStructural` directly for syntax-highlighting use cases. See [Deprecated API](Deprecated-API).
 
 ### `onError`
 
@@ -236,7 +236,7 @@ type ErrorCode =
     | "RAW_CLOSE_MALFORMED";
 ```
 
-See [[Error Handling]] for error code details and recovery strategies.
+See [Error Handling](Error-Handling) for error code details and recovery strategies.
 
 **Example:**
 
@@ -270,7 +270,7 @@ interface SourcePosition {
 }
 ```
 
-See [[Source Position Tracking]] for usage patterns and substring parsing with `baseOffset`/`tracker`.
+See [Source Position Tracking](Source-Position-Tracking) for usage patterns and substring parsing with `baseOffset`/`tracker`.
 
 ---
 

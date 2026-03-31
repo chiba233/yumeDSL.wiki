@@ -1,5 +1,5 @@
 # Token Traversal
-[[Handler Utilities]] | [[Source Position Tracking]]
+[Handler Utilities](Handler-Utilities) | [Source Position Tracking](Source-Position-Tracking)
 
 Read-only visitor and immutable tree transform for TextToken[].
 
