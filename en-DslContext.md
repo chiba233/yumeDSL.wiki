@@ -61,6 +61,8 @@ ctx is **guaranteed provided** by the framework (the parser or `createPipeHandle
 
 TypeScript allows omitting unused trailing parameters, so omitting ctx won't cause errors or affect behavior. A future major version will make ctx required in the type signature, but that only means "the framework guarantees it's provided", not "you must declare it".
 
+**Concurrency note:** if your application shares a single module instance across concurrent async requests (e.g., SSR), always declare ctx and pass it explicitly to all utility calls. This avoids reliance on module-level ambient state and ensures each request uses its own syntax config and ID generator.
+
 ### Standard pattern in a handler
 
 ```ts
