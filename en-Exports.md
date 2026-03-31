@@ -1,0 +1,97 @@
+# Exports
+[DslContext](en-DslContext) | [Home](Home)
+
+Complete export reference. For detailed documentation of each export, follow the links to individual wiki pages.
+
+## Core
+
+| Export | Signature | Description | Details |
+|--------|-----------|-------------|---------|
+| parseRichText | `(text: string, options?: ParseOptions) => TextToken[]` | Parse DSL text into token tree | [API Reference](en-API-Reference) |
+| stripRichText | `(text: string, options?: ParseOptions) => string` | Parse and flatten to plain text | [API Reference](en-API-Reference) |
+| createParser | `(defaults: ParserBaseOptions) => Parser` | Reusable parser with pre-filled options | [API Reference](en-API-Reference) |
+| parseStructural | `(text: string, options?: StructuralParseOptions) => StructuralNode[]` | Form-preserving structural tree | [API Reference](en-API-Reference) |
+| printStructural | `(nodes: StructuralNode[], options?: PrintOptions) => string` | Serialize structural tree to DSL | [API Reference](en-API-Reference) |
+
+## Configuration
+
+| Export | Signature | Description | Details |
+|--------|-----------|-------------|---------|
+| DEFAULT_SYNTAX | `SyntaxInput` | Built-in syntax tokens | [Custom Syntax](en-Custom-Syntax) |
+| createEasySyntax | `(overrides?: Partial<SyntaxInput>) => SyntaxConfig` | Auto-derivation builder | [Custom Syntax](en-Custom-Syntax) |
+| createSyntax | `(overrides?: Partial<SyntaxInput>) => SyntaxConfig` | Plain merge builder | [Custom Syntax](en-Custom-Syntax) |
+| DEFAULT_TAG_NAME | `TagNameConfig` | Built-in tag name rules | [Custom Tag Name Characters](en-Custom-Tag-Name-Characters) |
+| createTagNameConfig | `(overrides?: Partial<TagNameConfig>) => TagNameConfig` | Tag name config builder | [Custom Tag Name Characters](en-Custom-Tag-Name-Characters) |
+| createEasyStableId | `(options?: EasyStableIdOptions) => CreateId` | Content-based stable IDs | [Stable Token IDs](en-Stable-Token-IDs) |
+
+## Handler Helpers
+
+| Export | Signature | Description | Details |
+|--------|-----------|-------------|---------|
+| createPipeHandlers | `(definitions: Record<string, PipeHandlerDefinition>) => Record<string, TagHandler>` | Pipe-aware multi-form builder | [Handler Helpers](en-Handler-Helpers) |
+| createSimpleInlineHandlers | `(names: string[]) => Record<string, TagHandler>` | Bulk inline handlers | [Handler Helpers](en-Handler-Helpers) |
+| createSimpleBlockHandlers | `(names: string[]) => Record<string, TagHandler>` | Bulk block handlers | [Handler Helpers](en-Handler-Helpers) |
+| createSimpleRawHandlers | `(names: string[]) => Record<string, TagHandler>` | Bulk raw handlers | [Handler Helpers](en-Handler-Helpers) |
+| declareMultilineTags | `(names: string[]) => BlockTagInput[]` | Declare multiline normalization | [Handler Helpers](en-Handler-Helpers) |
+
+## Handler Utilities
+
+| Export | Signature | Description | Details |
+|--------|-----------|-------------|---------|
+| parsePipeArgs | `(tokens: TextToken[], ctx?: DslContext) => PipeArgs` | Split tokens by pipe | [Handler Utilities](en-Handler-Utilities) |
+| parsePipeTextArgs | `(text: string, ctx?: DslContext) => PipeArgs` | Split text by pipe | [Handler Utilities](en-Handler-Utilities) |
+| parsePipeTextList | `(text: string, ctx?: DslContext) => string[]` | Split text to string array | [Handler Utilities](en-Handler-Utilities) |
+| extractText | `(tokens?: TextToken[]) => string` | Recursive plain text extraction | [Handler Utilities](en-Handler-Utilities) |
+| createTextToken | `(value: string, ctx?: DslContext) => TextToken` | Create text leaf token | [Handler Utilities](en-Handler-Utilities) |
+| splitTokensByPipe | `(tokens: TextToken[], ctx?: DslContext) => TextToken[][]` | Raw pipe split | [Handler Utilities](en-Handler-Utilities) |
+| materializeTextTokens | `(tokens: TextToken[], ctx?: DslContext) => TextToken[]` | Unescape text leaves | [Handler Utilities](en-Handler-Utilities) |
+| unescapeInline | `(str: string, ctx?: DslContext) => string` | Unescape a string | [Handler Utilities](en-Handler-Utilities) |
+| readEscapedSequence | `(text: string, i: number, ctx?: DslContext) => [string \| null, number]` | Escape scanner | [Handler Utilities](en-Handler-Utilities) |
+| createToken | `(draft: TokenDraft, position?: SourceSpan, ctx?: DslContext) => TextToken` | Build token from draft | [Handler Utilities](en-Handler-Utilities) |
+
+## Token Traversal
+
+| Export | Signature | Description | Details |
+|--------|-----------|-------------|---------|
+| walkTokens | `(tokens: TextToken[], visitor: WalkVisitor) => void` | Pre-order read-only visitor | [Token Traversal](en-Token-Traversal) |
+| mapTokens | `(tokens: TextToken[], visitor: MapVisitor) => TextToken[]` | Post-order immutable transform | [Token Traversal](en-Token-Traversal) |
+
+## Position Tracking
+
+| Export | Signature | Description | Details |
+|--------|-----------|-------------|---------|
+| buildPositionTracker | `(text: string) => PositionTracker` | Build line-offset table | [Source Position Tracking](en-Source-Position-Tracking) |
+
+## Types
+
+| Type | Description | Details |
+|------|-------------|---------|
+| TextToken | Core token node with type, value, id, and optional position | [Token Structure](en-Token-Structure) |
+| TokenDraft | Partial token used as input to createToken | [Handler Utilities](en-Handler-Utilities) |
+| CreateId | `(draft: TokenDraft) => string` -- ID factory function | [Stable Token IDs](en-Stable-Token-IDs) |
+| DslContext | Syntax config + createId bundle for a parse session | [DslContext](en-DslContext) |
+| TagHandler | Handler object with optional inline, block, raw methods | [Writing Tag Handlers](en-Writing-Tag-Handlers) |
+| TagForm | `"inline" \| "block" \| "raw"` -- tag usage form | [DSL Syntax](en-DSL-Syntax) |
+| ParseOptions | Options for parseRichText including handlers, syntax, tracking | [ParseOptions](en-ParseOptions) |
+| ParserBaseOptions | Options for createParser (superset of ParseOptions defaults) | [API Reference](en-API-Reference) |
+| StructuralParseOptions | Options for parseStructural | [API Reference](en-API-Reference) |
+| Parser | Object returned by createParser with parse/strip/structural methods | [API Reference](en-API-Reference) |
+| SyntaxInput | Input shape for createSyntax / createEasySyntax | [Custom Syntax](en-Custom-Syntax) |
+| SyntaxConfig | Fully resolved syntax configuration (read-only) | [Custom Syntax](en-Custom-Syntax) |
+| TagNameConfig | Rules for valid tag name characters | [Custom Tag Name Characters](en-Custom-Tag-Name-Characters) |
+| BlockTagInput | Input shape for declareMultilineTags | [Handler Helpers](en-Handler-Helpers) |
+| BlockTagLookup | Resolved block tag lookup table | [Handler Helpers](en-Handler-Helpers) |
+| MultilineForm | `"block" \| "raw"` -- multiline tag forms | [Handler Helpers](en-Handler-Helpers) |
+| ErrorCode | Union of all error code strings | [Error Handling](en-Error-Handling) |
+| ParseError | Error object with code, message, line, column, snippet | [Error Handling](en-Error-Handling) |
+| StructuralNode | Node in the structural parse tree | [API Reference](en-API-Reference) |
+| SourcePosition | `{offset, line, column}` -- single point in source | [Source Position Tracking](en-Source-Position-Tracking) |
+| SourceSpan | `{start, end}` -- range covering a token | [Source Position Tracking](en-Source-Position-Tracking) |
+| PositionTracker | Object with resolve(offset) for offset-to-position mapping | [Source Position Tracking](en-Source-Position-Tracking) |
+| PipeArgs | Parsed pipe-separated arguments with text/token accessors | [Handler Utilities](en-Handler-Utilities) |
+| PipeHandlerDefinition | Per-tag definition for createPipeHandlers | [Handler Helpers](en-Handler-Helpers) |
+| EasyStableIdOptions | Options for createEasyStableId | [Stable Token IDs](en-Stable-Token-IDs) |
+| PrintOptions | Options for printStructural | [API Reference](en-API-Reference) |
+| TokenVisitContext | `{parent, depth, index}` -- context passed to walk/map visitors | [Token Traversal](en-Token-Traversal) |
+| WalkVisitor | Visitor type for walkTokens (function or record) | [Token Traversal](en-Token-Traversal) |
+| MapVisitor | Visitor type for mapTokens | [Token Traversal](en-Token-Traversal) |
