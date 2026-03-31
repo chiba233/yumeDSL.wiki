@@ -272,8 +272,10 @@ stripRichText("");
 ### Edge cases
 
 - **Empty string**: returns `""` immediately.
-- All other edge cases follow `parseRichText` behavior -- unregistered tags degrade to plain text, so their raw markup
-  appears in the stripped output.
+- Degradation behavior is inherited from `parseRichText`, which affects strip output:
+  - Unregistered inline tags: strip outputs the inner content (delimiters stripped)
+  - Unregistered raw/block tags: strip outputs the entire raw markup (including delimiters)
+  - Unsupported forms or allowForms restrictions: strip outputs the entire raw markup
 
 ### Use cases
 

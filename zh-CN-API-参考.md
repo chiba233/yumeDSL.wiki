@@ -265,7 +265,10 @@ stripRichText("");
 ### 边界情况
 
 - **空字符串**：立即返回 `""`。
-- 所有其他边界情况遵循 `parseRichText` 的行为——未注册的标签降级为纯文本，因此其原始标记会出现在剥离后的输出中。
+- 降级行为继承自 `parseRichText`，因此会影响 strip 输出：
+  - 未注册 inline 标签：strip 输出内部内容（定界符去掉）
+  - 未注册 raw/block 标签：strip 输出整段原始标记（包括定界符）
+  - 不支持的形式或 allowForms 限制：strip 输出整段原始标记
 
 ### 使用场景
 
