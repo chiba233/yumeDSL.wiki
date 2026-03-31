@@ -62,6 +62,8 @@ Each token has:
 - `value` — string for text tokens, child token array for inline/block tags
 - `id` — unique within a parse
 
+> **About `ctx`:** You'll see handler callbacks take a `ctx` parameter in the examples. You don't need to know what it is — the parser passes it to you, just include it. See [DslContext](en-DslContext) if you're curious.
+
 ### 3. Strip to plain text
 
 ```ts

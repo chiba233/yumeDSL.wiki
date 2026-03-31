@@ -63,6 +63,8 @@ const tokens = dsl.parse("Hello $$bold(world)$$!");
 - `value` — 文本 token 是字符串，inline/block 标签是子 token 数组
 - `id` — 解析内唯一标识
 
+> **关于 `ctx`：** 你会在示例里看到 handler 回调带一个 `ctx` 参数。不需要知道它是什么——解析器传给你的，照着写就行。想深入了解的看 [DslContext](zh-CN-DslContext)。
+
 ### 3. 提取纯文本
 
 ```ts

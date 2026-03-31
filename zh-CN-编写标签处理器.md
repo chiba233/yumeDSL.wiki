@@ -5,8 +5,9 @@
 大部分标签用 [处理器辅助函数](zh-CN-处理器辅助函数) 批量注册就行了。
 只有辅助函数搞不定的场景——条件输出、验证、副作用——才需要**手写 TagHandler**。
 
-> **签名注意：** 本页讨论的是**底层 `TagHandler` 接口**，回调的第一个参数是原始的 `tokens`（inline）或 `arg`（raw/block）。如果你用
-`createPipeHandlers`，它帮你做了管道预解析，回调签名不同——第一个参数变成了 `PipeArgs`。两套签名见下方对比。
+> **关于 `ctx`：** 回调里的 `ctx` 是解析器传给你的上下文对象，你不需要知道它是什么，写上就行。想深入了解的看 [DslContext](zh-CN-DslContext)。
+>
+> **签名注意：** 本页讨论的是**底层 `TagHandler` 接口**，回调的第一个参数是原始的 `tokens`（inline）或 `arg`（raw/block）。如果你用 `createPipeHandlers`，它帮你做了管道预解析，回调签名不同——第一个参数变成了 `PipeArgs`。两套签名见下方对比。
 
 ---
 

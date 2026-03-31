@@ -5,6 +5,8 @@
 Most tags should use [Handler Helpers](en-Handler-Helpers) for bulk registration.
 Only write a manual `TagHandler` when helpers can't express your logic — conditional output, validation, side effects.
 
+> **About `ctx`:** The `ctx` parameter in handler callbacks is a context object passed by the parser. You don't need to know what it is — just include it. See [DslContext](en-DslContext) if you're curious.
+>
 > **Signature note:** This page covers the **raw `TagHandler` interface**, where the first parameter is raw `tokens` (inline) or `arg` (raw/block). If you use `createPipeHandlers`, it pre-parses pipe arguments so the callback signature is different — the first parameter becomes `PipeArgs`. See the comparison table below.
 
 ---
