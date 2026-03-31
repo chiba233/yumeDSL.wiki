@@ -363,16 +363,16 @@ const tree = parseStructural("$$bold(hello)$$ and $$code(ts)%\nconst x = 1;\n%en
 
 这些是特性，不是 bug——两个解析器服务于不同的受众。
 
-| 方面    | `parseRichText`                                 | `parseStructural`                                     |
-|-------|-------------------------------------------------|-------------------------------------------------------|
-| 标签识别  | 相同（共享 `ParserBaseOptions`）                      | 相同（共享 `ParserBaseOptions`）                            |
-| 形式门控  | 相同                                              | 相同                                                    |
-| 换行规范化 | 始终剥离（渲染模式）                                      | 始终保留                                                  |
-| 管道 `  | `                                               | 作为文本的一部分（由 handler 通过 `parsePipeArgs` 消费）             | 参数中为 `separator` 节点；其他位置为文本                        |
-| 错误报告  | `onError` 回调                                    | 静默降级                                                  |
-| 转义处理  | 在根级别取消转义（产生字面文本）                                | 结构化 `escape` 节点（保留原始序列）                               |
-| 位置追踪  | `TextToken.position` 上的 `trackPositions`（规范化范围） | `StructuralNode.position` 上的 `trackPositions`（原始语法范围） |
-| 输出类型  | `TextToken[]`                                   | `StructuralNode[]`                                    |
+| 方面      | `parseRichText`                                 | `parseStructural`                                     |
+|---------|-------------------------------------------------|-------------------------------------------------------|
+| 标签识别    | 相同（共享 `ParserBaseOptions`）                      | 相同（共享 `ParserBaseOptions`）                            |
+| 形式门控    | 相同                                              | 相同                                                    |
+| 换行规范化   | 始终剥离（渲染模式）                                      | 始终保留                                                  |
+| 管道 `\|` | 作为文本的一部分（由 handler 通过 `parsePipeArgs` 消费）       | 参数中为 `separator` 节点；其他位置为文本                           |
+| 错误报告    | `onError` 回调                                    | 静默降级                                                  |
+| 转义处理    | 在根级别取消转义（产生字面文本）                                | 结构化 `escape` 节点（保留原始序列）                               |
+| 位置追踪    | `TextToken.position` 上的 `trackPositions`（规范化范围） | `StructuralNode.position` 上的 `trackPositions`（原始语法范围） |
+| 输出类型    | `TextToken[]`                                   | `StructuralNode[]`                                    |
 
 **我应该使用哪个？**
 

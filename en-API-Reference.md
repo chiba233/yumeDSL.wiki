@@ -379,7 +379,7 @@ These are features, not bugs -- the two parsers serve different audiences.
 | Tag recognition          | Same (shared `ParserBaseOptions`)                           | Same (shared `ParserBaseOptions`)                                |
 | Form gating              | Same                                                        | Same                                                             |
 | Line-break normalization | Always strips (render mode)                                 | Always preserves                                                 |
-| Pipe `                   | `                                                           | Part of text (consumed by handlers via `parsePipeArgs`)          | `separator` node in args; text elsewhere                         |
+| Pipe `\|`                | Part of text (consumed by handlers via `parsePipeArgs`) | `separator` node in args; text elsewhere |
 | Error reporting          | `onError` callback                                          | Silent degradation                                               |
 | Escape handling          | Unescaped at root level (produces literal text)             | Structural `escape` nodes (preserves the raw sequence)           |
 | Position tracking        | `trackPositions` on `TextToken.position` (normalized spans) | `trackPositions` on `StructuralNode.position` (raw syntax spans) |
