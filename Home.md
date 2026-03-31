@@ -61,7 +61,8 @@ Text goes in, token tree comes out — what tags mean, how they render, which fr
 
 | Page | Description |
 |---|---|
-| [Vue 3 Rendering](en-Vue-3-Rendering) | Drop-in recursive component |
+| [Vue 3 Rendering](en-Vue-3-Rendering) | Drop-in recursive Vue 3 component |
+| [React Rendering](en-React-Rendering) | Drop-in recursive React component |
 | [Exports](en-Exports) | Complete export table with links |
 | [Deprecated API](en-Deprecated-API) | Migration guide for transitional APIs |
 | [Changelog](en-Changelog) | Release history |
@@ -124,7 +125,8 @@ Text goes in, token tree comes out — what tags mean, how they render, which fr
 
 | 页面 | 说明 |
 |---|---|
-| [Vue 3 渲染](zh-CN-Vue-3-渲染) | 开箱即用的递归渲染组件 |
+| [Vue 3 渲染](zh-CN-Vue-3-渲染) | 即插即用的递归 Vue 3 组件 |
+| [React 渲染](zh-CN-React-渲染) | 即插即用的递归 React 组件 |
 | [导出一览](zh-CN-导出一览) | 完整导出表与链接 |
 | [待弃用 API](zh-CN-待弃用-API) | 过渡 API 迁移指南 |
 | [更新日志](zh-CN-更新日志) | 版本历史 |
