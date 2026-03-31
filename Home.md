@@ -1,80 +1,132 @@
-# yume-dsl-rich-text
+# yume-dsl-rich-text Wiki
 
 Zero-dependency, single-pass rich-text DSL parser.
 Text goes in, token tree comes out — what tags mean, how they render, which framework they live in is entirely up to you.
 
-- **Not** a Markdown renderer, rich-text editor, or HTML pipeline
-- **Is** a syntax-only token machine — you feed it rules, it returns structure; syntax tokens are fully swappable
-- No regex backtracking — deterministic linear scan, runtime proportional to input length
-- Inline / Raw / Block — three tag forms, fully swappable syntax tokens and tag-name rules; built-in escape sequences let any syntax token appear as literal text
-- Malformed or unknown tags degrade to plain text — never throws, never corrupts surrounding content
-- Framework-agnostic, DOM-free — runs in browsers, Node, Deno, Bun, game engines, or any JS runtime
-
-**Use cases:**
-game dialogue & visual novels, chat & comments (safe UGC with graceful degradation),
-CMS & blogs, documentation pipelines, localization workflows
-
 ### [▶ Live Demo — DSL Fallback Museum](https://qwwq.org/blog/dsl-fallback-museum)
 
-> **Version note:** if a tag supports both inline and block/raw forms, use `1.0.7+`.
-> `createParser` partial-override fix requires `1.0.11+`.
+---
 
-## Ecosystem
+## English
 
-| Package | Role |
-|---|---|
-| **`yume-dsl-rich-text`** | Parser core — text to token tree (this package) |
-| [`yume-dsl-token-walker`](https://github.com/chiba233/yume-dsl-token-walker) | Interpreter — token tree to output nodes |
-| [`yume-dsl-shiki-highlight`](https://github.com/chiba233/yume-dsl-shiki-highlight) | Syntax highlighting — tokens or TextMate grammar |
-| [`yume-dsl-markdown-it`](https://github.com/chiba233/yume-dsl-markdown-it) | markdown-it plugin — DSL tags inside Markdown |
-
-## Design Philosophy
-
-- **No built-in tags.** Every tag's meaning is defined by the handler you register.
-- **Handlers are the semantic layer.** A handler receives parsed tokens and returns a `TokenDraft`.
-- **Rendering is not our job.** The parser produces a token tree; how you render it is entirely up to you.
-- **Graceful degradation.** Unknown or unsupported tags never throw — they degrade silently.
-- **Everything is configurable.** Syntax tokens, tag-name rules, nesting depth — override what you need.
-
-## Pages
-
-### English
+### Getting Started
 
 | Page | Description |
 |---|---|
-| [[Getting Started]] | Install & quick start guide |
-| [[DSL Syntax]] | Inline, Raw, Block forms; pipe parameters; escapes |
-| [[API Reference]] | createParser, parseRichText, parseStructural, printStructural |
-| [[Custom Syntax]] | Configuring syntax tokens & tag name characters |
-| [[Handler Helpers]] | Bulk-register tags: createPipeHandlers, createSimple*, declareMultilineTags |
-| [[ParseOptions]] | Full options reference |
-| [[Token Structure]] | TextToken, strong typing, stable IDs |
-| [[Writing Tag Handlers]] | Advanced manual handler writing |
-| [[Exports]] | Complete export table |
-| [[Source Position Tracking]] | trackPositions, baseOffset, tracker |
-| [[Error Handling]] | onError, error codes, graceful degradation |
-| [[Vue 3 Rendering]] | Drop-in recursive Vue 3 component |
-| [[Deprecated API]] | Transitional APIs and migration |
-| [[Changelog]] | Release history |
-| [[Contributing]] | How to contribute |
-| [[Security]] | Security policy |
+| [Getting Started](en/Getting-Started) | Install, first parse, and how to think about the parser |
+| [DSL Syntax](en/DSL-Syntax) | The three tag forms, pipe parameters, escape sequences |
 
-### 中文
+### Core API
+
+| Page | Description |
+|---|---|
+| [API Reference](en/API-Reference) | createParser, parseRichText, parseStructural, printStructural |
+| [ParseOptions](en/ParseOptions) | Every option explained with scenarios |
+| [Token Structure](en/Token-Structure) | TextToken, TokenDraft, strong typing patterns |
+
+### Customization
+
+| Page | Description |
+|---|---|
+| [Custom Syntax](en/Custom-Syntax) | Swap `$$` for any prefix, configure all tokens |
+| [Custom Tag Name Characters](en/Custom-Tag-Name-Characters) | Allow colons, digits, or any character in tag names |
+
+### Tag Handlers
+
+| Page | Description |
+|---|---|
+| [Handler Helpers](en/Handler-Helpers) | Bulk-register tags without boilerplate |
+| [Writing Tag Handlers](en/Writing-Tag-Handlers) | Manual handlers for complex logic |
+| [Handler Utilities](en/Handler-Utilities) | Every utility function in depth |
+
+### Advanced
+
+| Page | Description |
+|---|---|
+| [Stable Token IDs](en/Stable-Token-IDs) | Content-based IDs for UI keying |
+| [Token Traversal](en/Token-Traversal) | walkTokens, mapTokens — visit and transform trees |
+| [Source Position Tracking](en/Source-Position-Tracking) | Offset/line/column tracking, substring parsing |
+| [DslContext](en/DslContext) | The context object that ties everything together |
+| [Error Handling](en/Error-Handling) | Error codes, graceful degradation scenarios |
+
+### Tutorials
+
+| Page | Description |
+|---|---|
+| [Tutorial: Building a Link Tag](en/Tutorial-Link-Tag) | From zero to a working `$$link(url \| text)$$` — step by step |
+| [Tutorial: Game Dialogue Tags](en/Tutorial-Game-Dialogue) | Build shake/color/wait tags for a visual novel typewriter |
+| [Tutorial: Safe UGC Chat](en/Tutorial-Safe-UGC) | Whitelist inline tags, block dangerous forms, handle errors |
+
+### Integration & Reference
+
+| Page | Description |
+|---|---|
+| [Vue 3 Rendering](en/Vue-3-Rendering) | Drop-in recursive component |
+| [Exports](en/Exports) | Complete export table with links |
+| [Deprecated API](en/Deprecated-API) | Migration guide for transitional APIs |
+| [Changelog](en/Changelog) | Release history |
+| [Contributing](en/Contributing) | How to contribute |
+| [Security](en/Security) | Security policy |
+
+---
+
+## 中文
+
+### 入门
 
 | 页面 | 说明 |
 |---|---|
-| [[快速开始]] | 安装与快速入门 |
-| [[DSL 语法]] | Inline / Raw / Block 标签形式；管道参数；转义 |
-| [[API 参考]] | createParser、parseRichText、parseStructural、printStructural |
-| [[自定义语法]] | 语法符号配置与标签名字符规则 |
-| [[处理器辅助函数]] | 批量注册标签 |
-| [[ParseOptions 选项]] | 完整选项参考 |
-| [[Token 结构]] | TextToken、强类型、稳定 ID |
-| [[编写标签处理器]] | 进阶手写处理器 |
-| [[导出一览]] | 完整导出表 |
-| [[源码位置追踪]] | trackPositions、baseOffset、tracker |
-| [[错误处理]] | onError、错误码、优雅降级 |
-| [[Vue 3 渲染]] | 递归 Vue 3 渲染组件 |
-| [[待弃用 API]] | 迁移过渡 API |
-| [[更新日志]] | 版本历史 |
-| [[贡献指南]] | 如何贡献 |
+| [快速开始](zh-CN/快速开始) | 安装、第一次解析、理解解析器的思路 |
+| [DSL 语法](zh-CN/DSL-语法) | 三种标签形式、管道参数、转义序列 |
+
+### 核心 API
+
+| 页面 | 说明 |
+|---|---|
+| [API 参考](zh-CN/API-参考) | createParser、parseRichText、parseStructural、printStructural |
+| [ParseOptions 选项](zh-CN/ParseOptions-选项) | 每个选项的详细说明与使用场景 |
+| [Token 结构](zh-CN/Token-结构) | TextToken、TokenDraft、强类型模式 |
+
+### 定制
+
+| 页面 | 说明 |
+|---|---|
+| [自定义语法](zh-CN/自定义语法) | 把 `$$` 换成任意前缀，配置所有符号 |
+| [自定义标签名字符](zh-CN/自定义标签名字符) | 允许冒号、数字或任意字符出现在标签名中 |
+
+### 标签处理器
+
+| 页面 | 说明 |
+|---|---|
+| [处理器辅助函数](zh-CN/处理器辅助函数) | 批量注册标签，减少重复代码 |
+| [编写标签处理器](zh-CN/编写标签处理器) | 复杂逻辑的手写处理器 |
+| [处理器工具函数](zh-CN/处理器工具函数) | 每个工具函数的详细说明 |
+
+### 进阶
+
+| 页面 | 说明 |
+|---|---|
+| [稳定 Token ID](zh-CN/稳定-Token-ID) | 基于内容的 ID，适用于 UI keying |
+| [Token 遍历](zh-CN/Token-遍历) | walkTokens、mapTokens——遍历与变换 token 树 |
+| [源码位置追踪](zh-CN/源码位置追踪) | offset/line/column 追踪与子串解析 |
+| [DslContext](zh-CN/DslContext) | 串联一切的上下文对象 |
+| [错误处理](zh-CN/错误处理) | 错误码、优雅降级场景 |
+
+### 实战教程
+
+| 页面 | 说明 |
+|---|---|
+| [教程：从零实现 link 标签](zh-CN/教程-link-标签) | 从零到一个可用的 `$$link(url \| text)$$`，逐步讲解 |
+| [教程：游戏对话标签](zh-CN/教程-游戏对话) | 为视觉小说打字机构建 shake/color/wait 标签 |
+| [教程：安全 UGC 聊天](zh-CN/教程-安全UGC) | 白名单 inline 标签、屏蔽危险形式、处理错误 |
+
+### 集成与参考
+
+| 页面 | 说明 |
+|---|---|
+| [Vue 3 渲染](zh-CN/Vue-3-渲染) | 开箱即用的递归渲染组件 |
+| [导出一览](zh-CN/导出一览) | 完整导出表与链接 |
+| [待弃用 API](zh-CN/待弃用-API) | 过渡 API 迁移指南 |
+| [更新日志](zh-CN/更新日志) | 版本历史 |
+| [贡献指南](zh-CN/贡献指南) | 如何贡献 |
+| [安全策略](zh-CN/安全策略) | 安全策略 |
