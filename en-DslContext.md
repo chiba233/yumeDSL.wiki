@@ -36,7 +36,29 @@ interface DslContext {
 }
 ```
 
-Just two fields. Very lightweight.
+Just two fields. Very lightweight. Here's what it looks like if you log it:
+
+```ts
+// console.log(ctx) inside a handler:
+{
+    syntax: {
+        tagPrefix: "$$",
+        tagOpen: "(",
+        tagClose: ")",
+        tagDivider: "|",
+        endTag: ")$$",
+        rawOpen: ")%",
+        blockOpen: ")*",
+        rawClose: "%end$$",
+        blockClose: "*end$$",
+        escapeChar: "\\",
+        escapableTokens: ["%end$$", "*end$$", ")$$", ")%", ")*", "(", ")", "|", "\\"],
+    },
+    createId: [Function],   // generates token IDs
+}
+```
+
+It just tells your callback "which syntax tokens are active" and "how to generate IDs".
 
 ---
 

@@ -36,7 +36,29 @@ interface DslContext {
 }
 ```
 
-就两个字段，很轻。
+就两个字段，很轻。打印出来长这样：
+
+```ts
+// 在 handler 里 console.log(ctx) 看到的东西：
+{
+    syntax: {
+        tagPrefix: "$$",
+        tagOpen: "(",
+        tagClose: ")",
+        tagDivider: "|",
+        endTag: ")$$",
+        rawOpen: ")%",
+        blockOpen: ")*",
+        rawClose: "%end$$",
+        blockClose: "*end$$",
+        escapeChar: "\\",
+        escapableTokens: ["%end$$", "*end$$", ")$$", ")%", ")*", "(", ")", "|", "\\"],
+    },
+    createId: [Function],   // 生成 token ID 的函数
+}
+```
+
+就是告诉你的回调"当前用什么语法符号"和"怎么生成 ID"。
 
 ---
 
