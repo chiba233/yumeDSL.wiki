@@ -172,7 +172,7 @@ function createSimpleBlockHandlers<const T extends readonly string[]>(
 ): Record<T[number], TagHandler>
 ```
 
-和上面类似，但是 block 形式。输出 `{ type: tagName, arg, value: content }`。
+批量生成 block handler。每个 handler 直接透传 arg 和已递归解析的 content，不做反转义。输出 `{ type: tagName, arg, value: content }`。
 
 ```ts
 const handlers = createSimpleBlockHandlers(["info", "warning", "collapse"]);
@@ -188,7 +188,7 @@ function createSimpleRawHandlers<const T extends readonly string[]>(
 ): Record<T[number], TagHandler>
 ```
 
-和 block 类似，但 content 是 `string`（不递归解析）。
+批量生成 raw handler。和 block 类似，但 content 是 `string`（不递归解析）。
 
 ```ts
 const handlers = createSimpleRawHandlers(["code", "math", "latex"]);

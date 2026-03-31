@@ -172,7 +172,7 @@ function createSimpleBlockHandlers<const T extends readonly string[]>(
 ): Record<T[number], TagHandler>
 ```
 
-Same idea, but block form. Output: `{ type: tagName, arg, value: content }`.
+Bulk-generate block handlers. Each handler passes through arg and recursively-parsed content directly, without unescaping. Output: `{ type: tagName, arg, value: content }`.
 
 ```ts
 const handlers = createSimpleBlockHandlers(["info", "warning", "collapse"]);
@@ -188,7 +188,7 @@ function createSimpleRawHandlers<const T extends readonly string[]>(
 ): Record<T[number], TagHandler>
 ```
 
-Like block, but content is a `string` (not recursively parsed).
+Bulk-generate raw handlers. Like block, but content is a `string` (not recursively parsed).
 
 ```ts
 const handlers = createSimpleRawHandlers(["code", "math", "latex"]);
