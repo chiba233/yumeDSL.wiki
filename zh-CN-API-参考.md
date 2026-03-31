@@ -2,11 +2,30 @@
 
 [Home](Home) | [DSL 语法](zh-CN-DSL-语法) | [自定义语法](zh-CN-自定义语法)
 
+四个核心函数，做四件事：
+
+```
+                        DSL 源文本
+                            │
+         ┌──────────────────┼──────────────────┐
+         ▼                  ▼                  ▼
+    parseRichText     stripRichText      parseStructural
+    → TextToken[]     → 纯文本 string    → StructuralNode[]
+    （渲染用）          （搜索/预览用）       （高亮/lint/编辑器用）
+                                               │
+                                               ▼
+                                        printStructural
+                                        → DSL 源文本（无损往返）
+```
+
+**推荐用法：** 用 `createParser` 绑定一次配置，然后到处调 `.parse()` / `.strip()` / `.structural()` / `.print()`。
+
 ---
 
 ## `createParser(defaults)` -- 推荐入口
 
-`createParser` 将你的 `ParseOptions` 绑定到一个可复用的实例中。这是**推荐的**使用方式——只需定义一次标签处理器，然后在任何地方调用 `dsl.parse()` / `dsl.strip()` / `dsl.structural()` / `dsl.print()`，无需重复传递配置。
+`createParser` 将你的 `ParseOptions` 绑定到一个可复用的实例中。这是**推荐的**使用方式——只需定义一次标签处理器，然后在任何地方调用
+`dsl.parse()` / `dsl.strip()` / `dsl.structural()` / `dsl.print()`，无需重复传递配置。
 
 ```ts
 import {
@@ -52,26 +71,26 @@ interface Parser {
 
 大多数情况下你只需要绑定 `handlers`。其余选项只是为了方便一并设置。
 
-| 选项               | 预绑定后的作用                                                             |
-|--------------------|----------------------------------------------------------------------------|
-| **`handlers`**     | **你的标签定义——使用 `createParser` 的主要原因**                           |
-| `syntax`           | 自定义语法 token（如果你覆盖了 `$$` 前缀等）                              |
-| `tagName`          | 自定义标签名字符规则                                                       |
-| `allowForms`       | 限制可接受的标签形式（默认：所有形式启用）                                 |
-| `depthLimit`       | 嵌套限制——很少需要每次调用都改变                                           |
-| `createId`         | 自定义 token id 生成器（可按调用覆盖）                                     |
-| `blockTags`        | 接受 block 级换行规范化的标签                                              |
-| `onError`          | 默认错误处理器（仍可按调用覆盖）                                           |
-| `trackPositions`   | 为所有输出节点附加源码位置（可按调用覆盖）                                 |
+| 选项               | 预绑定后的作用                             |
+|------------------|-------------------------------------|
+| **`handlers`**   | **你的标签定义——使用 `createParser` 的主要原因** |
+| `syntax`         | 自定义语法 token（如果你覆盖了 `$$` 前缀等）        |
+| `tagName`        | 自定义标签名字符规则                          |
+| `allowForms`     | 限制可接受的标签形式（默认：所有形式启用）               |
+| `depthLimit`     | 嵌套限制——很少需要每次调用都改变                   |
+| `createId`       | 自定义 token id 生成器（可按调用覆盖）            |
+| `blockTags`      | 接受 block 级换行规范化的标签                  |
+| `onError`        | 默认错误处理器（仍可按调用覆盖）                    |
+| `trackPositions` | 为所有输出节点附加源码位置（可按调用覆盖）               |
 
 ### 方法
 
-| 方法         | 输入                   | 输出                | 从默认值继承的内容                                                            |
-|--------------|------------------------|---------------------|-------------------------------------------------------------------------------|
-| `parse`      | DSL 文本 + overrides?  | `TextToken[]`       | 所有 `ParseOptions`——overrides 对 `syntax`/`tagName` 进行一层深合并           |
-| `strip`      | DSL 文本 + overrides?  | `string`            | 与 `parse` 相同                                                               |
-| `structural` | DSL 文本 + overrides?  | `StructuralNode[]`  | `handlers`、`allowForms`、`syntax`、`tagName`、`depthLimit`、`trackPositions`  |
-| `print`      | `StructuralNode[]`     | `string`            | 仅 `syntax`——无损序列化器，不进行门控                                         |
+| 方法           | 输入                  | 输出                 | 从默认值继承的内容                                                                |
+|--------------|---------------------|--------------------|--------------------------------------------------------------------------|
+| `parse`      | DSL 文本 + overrides? | `TextToken[]`      | 所有 `ParseOptions`——overrides 对 `syntax`/`tagName` 进行一层深合并                |
+| `strip`      | DSL 文本 + overrides? | `string`           | 与 `parse` 相同                                                             |
+| `structural` | DSL 文本 + overrides? | `StructuralNode[]` | `handlers`、`allowForms`、`syntax`、`tagName`、`depthLimit`、`trackPositions` |
+| `print`      | `StructuralNode[]`  | `string`           | 仅 `syntax`——无损序列化器，不进行门控                                                 |
 
 ### 按调用覆盖合并（自 1.0.11 起）
 
@@ -80,11 +99,11 @@ interface Parser {
 ```ts
 const dsl = createParser({
     handlers,
-    syntax: { tagPrefix: "@@" },
+    syntax: {tagPrefix: "@@"},
 });
 
 // 此覆盖会合并到现有 syntax 中——tagPrefix 保持为 "@@"
-dsl.parse(text, { syntax: { tagDivider: ";" } });
+dsl.parse(text, {syntax: {tagDivider: ";"}});
 // 生效的 syntax: { tagPrefix: "@@", tagDivider: ";", ...来自 DEFAULT_SYNTAX 的其余值 }
 ```
 
@@ -92,12 +111,12 @@ dsl.parse(text, { syntax: { tagDivider: ";" } });
 
 ```ts
 const merge = <T extends ParserBaseOptions>(overrides: T): ParseOptions & T => {
-    const merged = { ...defaults, ...overrides };
+    const merged = {...defaults, ...overrides};
     if (defaults.syntax && overrides.syntax) {
-        merged.syntax = { ...defaults.syntax, ...overrides.syntax };
+        merged.syntax = {...defaults.syntax, ...overrides.syntax};
     }
     if (defaults.tagName && overrides.tagName) {
-        merged.tagName = { ...defaults.tagName, ...overrides.tagName };
+        merged.tagName = {...defaults.tagName, ...overrides.tagName};
     }
     return merged;
 };
@@ -109,13 +128,13 @@ const merge = <T extends ParserBaseOptions>(overrides: T): ParseOptions & T => {
 
 ```ts
 // 不使用 createParser——重复传参，每次都必须传 handlers
-parseRichText(text1, { handlers });
-parseRichText(text2, { handlers });
-stripRichText(text3, { handlers });
-parseStructural(text4, { handlers });
+parseRichText(text1, {handlers});
+parseRichText(text2, {handlers});
+stripRichText(text3, {handlers});
+parseStructural(text4, {handlers});
 
 // 使用 createParser——绑定一次，到处使用
-const dsl = createParser({ handlers });
+const dsl = createParser({handlers});
 dsl.parse(text1);
 dsl.parse(text2);
 dsl.strip(text3);
@@ -135,27 +154,27 @@ function parseRichText(text: string, options?: ParseOptions): TextToken[];
 
 ### 参数
 
-| 参数      | 类型           | 描述                                                                         |
-|-----------|----------------|------------------------------------------------------------------------------|
-| `text`    | `string`       | DSL 源文本。如果为空，立即返回 `[]`。                                        |
-| `options` | `ParseOptions` | 可选。标签处理器、语法配置、错误回调及其他设置。                             |
+| 参数        | 类型             | 描述                       |
+|-----------|----------------|--------------------------|
+| `text`    | `string`       | DSL 源文本。如果为空，立即返回 `[]`。  |
+| `options` | `ParseOptions` | 可选。标签处理器、语法配置、错误回调及其他设置。 |
 
 ### `ParseOptions` 字段
 
-| 字段              | 类型                           | 默认值                        | 描述                                                                                                 |
-|-------------------|--------------------------------|-------------------------------|------------------------------------------------------------------------------------------------------|
-| `handlers`        | `Record<string, TagHandler>`   | `{}`                          | 标签处理器映射。键为标签名，值定义每个标签的解析方式。                                               |
-| `allowForms`      | `readonly TagForm[]`           | `["inline","raw","block"]`    | 限制可接受的标签形式。未列出的形式会优雅降级。                                                       |
-| `depthLimit`      | `number`                       | `50`                          | 最大嵌套深度。超过此限制的标签降级为纯文本。                                                         |
-| `syntax`          | `Partial<SyntaxInput>`         | `DEFAULT_SYNTAX`              | 覆盖 DSL 语法 token。                                                                                |
-| `tagName`         | `Partial<TagNameConfig>`       | `DEFAULT_TAG_NAME`            | 覆盖标签名字符规则。                                                                                 |
-| `createId`        | `CreateId`                     | `() => "rt-${seed++}"`       | Token id 生成器。默认为解析本地计数器：`rt-0`、`rt-1`、...                                           |
-| `blockTags`       | `readonly BlockTagInput[]`     | *（从 handlers 派生）*        | 接受 block 级换行规范化的标签。默认为每个具有 `raw`/`block` handler 的标签。每个条目可以是普通标签名（同时用于 raw 和 block 形式）或 `{ tag, forms }` 以限制到特定多行形式。 |
-| `onError`         | `(error: ParseError) => void`  | *（静默）*                    | 每遇到一个解析错误就会被调用。如果省略，错误将被静默丢弃。                                           |
-| `trackPositions`  | `boolean`                      | `false`                       | 为每个 `TextToken` 附加 `position: SourceSpan`。                                                     |
-| `baseOffset`      | `number`                       | `0`                           | 添加到所有源码位置的基础偏移量。在解析更大文档的子字符串时使用。                                     |
-| `tracker`         | `PositionTracker`              | *（无）*                      | 从原始完整文档预构建的位置追踪器。使用 `buildPositionTracker(text)` 构建。                           |
-| `mode`            | `"render"`                     | `"render"`                    | 解析模式。目前仅支持 `"render"`。                                                                    |
+| 字段               | 类型                            | 默认值                        | 描述                                                                                                                   |
+|------------------|-------------------------------|----------------------------|----------------------------------------------------------------------------------------------------------------------|
+| `handlers`       | `Record<string, TagHandler>`  | `{}`                       | 标签处理器映射。键为标签名，值定义每个标签的解析方式。                                                                                          |
+| `allowForms`     | `readonly TagForm[]`          | `["inline","raw","block"]` | 限制可接受的标签形式。未列出的形式会优雅降级。                                                                                              |
+| `depthLimit`     | `number`                      | `50`                       | 最大嵌套深度。超过此限制的标签降级为纯文本。                                                                                               |
+| `syntax`         | `Partial<SyntaxInput>`        | `DEFAULT_SYNTAX`           | 覆盖 DSL 语法 token。                                                                                                     |
+| `tagName`        | `Partial<TagNameConfig>`      | `DEFAULT_TAG_NAME`         | 覆盖标签名字符规则。                                                                                                           |
+| `createId`       | `CreateId`                    | `() => "rt-${seed++}"`     | Token id 生成器。默认为解析本地计数器：`rt-0`、`rt-1`、...                                                                            |
+| `blockTags`      | `readonly BlockTagInput[]`    | *（从 handlers 派生）*          | 接受 block 级换行规范化的标签。默认为每个具有 `raw`/`block` handler 的标签。每个条目可以是普通标签名（同时用于 raw 和 block 形式）或 `{ tag, forms }` 以限制到特定多行形式。 |
+| `onError`        | `(error: ParseError) => void` | *（静默）*                     | 每遇到一个解析错误就会被调用。如果省略，错误将被静默丢弃。                                                                                        |
+| `trackPositions` | `boolean`                     | `false`                    | 为每个 `TextToken` 附加 `position: SourceSpan`。                                                                           |
+| `baseOffset`     | `number`                      | `0`                        | 添加到所有源码位置的基础偏移量。在解析更大文档的子字符串时使用。                                                                                     |
+| `tracker`        | `PositionTracker`             | *（无）*                      | 从原始完整文档预构建的位置追踪器。使用 `buildPositionTracker(text)` 构建。                                                                 |
+| `mode`           | `"render"`                    | `"render"`                 | 解析模式。目前仅支持 `"render"`。                                                                                               |
 
 详见 [ParseOptions 选项](zh-CN-ParseOptions-选项)。
 
@@ -185,7 +204,8 @@ interface TextToken {
 
 - **空字符串**：立即返回 `[]`（无分配、无副作用）。
 - **无 handlers**：所有类标签语法降级为纯文本。
-- **未闭合标签**：降级为纯文本，并通过 `onError` 回调报告（如果提供了的话）（错误码：`INLINE_NOT_CLOSED`、`BLOCK_NOT_CLOSED`、`RAW_NOT_CLOSED`）。周围内容不会被破坏。
+- **未闭合标签**：降级为纯文本，并通过 `onError` 回调报告（如果提供了的话）（错误码：`INLINE_NOT_CLOSED`、`BLOCK_NOT_CLOSED`、
+  `RAW_NOT_CLOSED`）。周围内容不会被破坏。
 - **格式错误的闭合标记**：通过 `BLOCK_CLOSE_MALFORMED` 或 `RAW_CLOSE_MALFORMED` 报告，并优雅降级。
 - **意外的闭合标记**：没有匹配打开标记的闭合标记通过 `UNEXPECTED_CLOSE` 报告，并被视为纯文本。
 - **超出深度限制**：问题标签降级为纯文本，错误码为 `DEPTH_LIMIT`。
@@ -193,7 +213,7 @@ interface TextToken {
 ### 示例
 
 ```ts
-import { parseRichText, createSimpleInlineHandlers } from "yume-dsl-rich-text";
+import {parseRichText, createSimpleInlineHandlers} from "yume-dsl-rich-text";
 
 const tokens = parseRichText("Hello $$bold(world)$$!", {
     handlers: createSimpleInlineHandlers(["bold"]),
@@ -225,12 +245,13 @@ function stripRichText(text: string, options?: ParseOptions): string;
 
 ### 实现细节
 
-内部调用 `parseRichText(text, options)` 然后 `extractText(tokens)`。开销与 `parseRichText` 相同——没有更廉价的"仅剥离"代码路径。如果你同时需要 token 和纯文本，请调用一次 `parseRichText` 然后对结果调用 `extractText`，以避免解析两次。
+内部调用 `parseRichText(text, options)` 然后 `extractText(tokens)`。开销与 `parseRichText` 相同——没有更廉价的"仅剥离"
+代码路径。如果你同时需要 token 和纯文本，请调用一次 `parseRichText` 然后对结果调用 `extractText`，以避免解析两次。
 
 ### 示例
 
 ```ts
-import { stripRichText, createSimpleInlineHandlers } from "yume-dsl-rich-text";
+import {stripRichText, createSimpleInlineHandlers} from "yume-dsl-rich-text";
 
 stripRichText("Hello $$bold(world)$$!", {
     handlers: createSimpleInlineHandlers(["bold"]),
@@ -261,23 +282,25 @@ stripRichText("");
 function parseStructural(text: string, options?: StructuralParseOptions): StructuralNode[];
 ```
 
-面向**结构化消费者**——语法高亮、代码检查、编辑器、源码检视，或任何需要知道*使用了哪种标签形式*而非仅语义结果的场景。在输出树中显式保留标签形式（inline / raw / block）。
+面向**结构化消费者**——语法高亮、代码检查、编辑器、源码检视，或任何需要知道*使用了哪种标签形式*
+而非仅语义结果的场景。在输出树中显式保留标签形式（inline / raw / block）。
 
-它与 `parseRichText` 共享相同的语言配置（`handlers`、`allowForms`、`syntax`、`tagName`、`depthLimit`、`trackPositions`），因此你无需维护两套独立的 DSL 规则。
+它与 `parseRichText` 共享相同的语言配置（`handlers`、`allowForms`、`syntax`、`tagName`、`depthLimit`、`trackPositions`
+），因此你无需维护两套独立的 DSL 规则。
 
 ### 参数
 
-| 参数                       | 类型                         | 默认值             | 描述                                                                                                             |
-|----------------------------|------------------------------|--------------------|------------------------------------------------------------------------------------------------------------------|
-| `text`                     | `string`                     | --                 | DSL 源文本。空字符串返回 `[]`。                                                                                  |
-| `options.handlers`         | `Record<string, TagHandler>` | *（无）*           | 标签识别和形式门控。省略则接受所有语法上有效的标签/形式，不进行语义门控。                                        |
-| `options.allowForms`       | `readonly TagForm[]`         | *（所有形式）*     | 限制可接受的形式（需要 `handlers`）。                                                                            |
-| `options.depthLimit`       | `number`                     | `50`               | 最大嵌套深度。                                                                                                   |
-| `options.syntax`           | `Partial<SyntaxInput>`       | `DEFAULT_SYNTAX`   | 覆盖语法 token。                                                                                                 |
-| `options.tagName`          | `Partial<TagNameConfig>`     | `DEFAULT_TAG_NAME` | 覆盖标签名字符规则。                                                                                             |
-| `options.trackPositions`   | `boolean`                    | `false`            | 为每个 `StructuralNode` 附加 `position: SourceSpan`。                                                            |
-| `options.baseOffset`       | `number`                     | `0`                | 位置追踪的基础偏移量。                                                                                           |
-| `options.tracker`          | `PositionTracker`            | *（无）*           | 从原始文档预构建的位置追踪器。                                                                                   |
+| 参数                       | 类型                           | 默认值                | 描述                                              |
+|--------------------------|------------------------------|--------------------|-------------------------------------------------|
+| `text`                   | `string`                     | --                 | DSL 源文本。空字符串返回 `[]`。                            |
+| `options.handlers`       | `Record<string, TagHandler>` | *（无）*              | 标签识别和形式门控。省略则接受所有语法上有效的标签/形式，不进行语义门控。           |
+| `options.allowForms`     | `readonly TagForm[]`         | *（所有形式）*           | 限制可接受的形式（需要 `handlers`）。                        |
+| `options.depthLimit`     | `number`                     | `50`               | 最大嵌套深度。                                         |
+| `options.syntax`         | `Partial<SyntaxInput>`       | `DEFAULT_SYNTAX`   | 覆盖语法 token。                                     |
+| `options.tagName`        | `Partial<TagNameConfig>`     | `DEFAULT_TAG_NAME` | 覆盖标签名字符规则。                                      |
+| `options.trackPositions` | `boolean`                    | `false`            | 为每个 `StructuralNode` 附加 `position: SourceSpan`。 |
+| `options.baseOffset`     | `number`                     | `0`                | 位置追踪的基础偏移量。                                     |
+| `options.tracker`        | `PositionTracker`            | *（无）*              | 从原始文档预构建的位置追踪器。                                 |
 
 ### `StructuralParseOptions`
 
@@ -297,25 +320,26 @@ interface ParserBaseOptions {
 }
 ```
 
-注意：`StructuralParseOptions` **不**包含 `createId`、`blockTags`、`mode` 或 `onError`——这些是仅属于渲染管线的 `ParseOptions` 字段。
+注意：`StructuralParseOptions` **不**包含 `createId`、`blockTags`、`mode` 或 `onError`——这些是仅属于渲染管线的
+`ParseOptions` 字段。
 
 ### `StructuralNode` 变体
 
-| 类型        | 字段                                                                      | 描述                              |
-|-------------|---------------------------------------------------------------------------|-----------------------------------|
-| `text`      | `value: string`                                                           | 纯文本                            |
-| `escape`    | `raw: string`                                                             | 转义序列（如 `\)`）               |
-| `separator` | --                                                                        | 管道 `|` 分隔符（仅在参数中）     |
-| `inline`    | `tag: string`, `children: StructuralNode[]`                               | `$$tag(...)$$`                    |
-| `raw`       | `tag: string`, `args: StructuralNode[]`, `content: string`                | `$$tag(...)% ... %end$$`          |
-| `block`     | `tag: string`, `args: StructuralNode[]`, `children: StructuralNode[]`     | `$$tag(...)* ... *end$$`          |
+| 类型          | 字段                                                                    | 描述                       |
+|-------------|-----------------------------------------------------------------------|--------------------------|
+| `text`      | `value: string`                                                       | 纯文本                      |
+| `escape`    | `raw: string`                                                         | 转义序列（如 `\)`）             |
+| `separator` | --                                                                    | 管道 `                     |` 分隔符（仅在参数中）     |
+| `inline`    | `tag: string`, `children: StructuralNode[]`                           | `$$tag(...)$$`           |
+| `raw`       | `tag: string`, `args: StructuralNode[]`, `content: string`            | `$$tag(...)% ... %end$$` |
+| `block`     | `tag: string`, `args: StructuralNode[]`, `children: StructuralNode[]` | `$$tag(...)* ... *end$$` |
 
 当启用 `trackPositions` 时，所有变体都携带可选的 `position?: SourceSpan`。
 
 ### 示例
 
 ```ts
-import { parseStructural } from "yume-dsl-rich-text";
+import {parseStructural} from "yume-dsl-rich-text";
 
 const tree = parseStructural("$$bold(hello)$$ and $$code(ts)%\nconst x = 1;\n%end$$");
 // [
@@ -329,7 +353,9 @@ const tree = parseStructural("$$bold(hello)$$ and $$code(ts)%\nconst x = 1;\n%en
 
 ### Handler 门控行为
 
-**当提供了 `handlers` 时：** 门控行为与 `parseRichText` 相同。使用相同的 `supportsInlineForm` 决策表和 `filterHandlersByForms` 逻辑（共享代码在 `resolveOptions.ts` 中，非镜像）。Handler 函数本身**永远不会被调用**——只有 handler 对象上 `inline` / `raw` / `block` 方法的*存在与否*才会影响支持哪些形式。
+**当提供了 `handlers` 时：** 门控行为与 `parseRichText` 相同。使用相同的 `supportsInlineForm` 决策表和
+`filterHandlersByForms` 逻辑（共享代码在 `resolveOptions.ts` 中，非镜像）。Handler 函数本身**永远不会被调用**——只有 handler
+对象上 `inline` / `raw` / `block` 方法的*存在与否*才会影响支持哪些形式。
 
 **当省略 `handlers` 时：** 接受所有语法上有效的、所有形式的标签。这是语法高亮和代码检查工具的典型模式，它们需要看到完整的源码结构而无需语义过滤。
 
@@ -337,16 +363,16 @@ const tree = parseStructural("$$bold(hello)$$ and $$code(ts)%\nconst x = 1;\n%en
 
 这些是特性，不是 bug——两个解析器服务于不同的受众。
 
-| 方面                     | `parseRichText`                                             | `parseStructural`                                                |
-|--------------------------|-------------------------------------------------------------|------------------------------------------------------------------|
-| 标签识别                 | 相同（共享 `ParserBaseOptions`）                            | 相同（共享 `ParserBaseOptions`）                                 |
-| 形式门控                 | 相同                                                        | 相同                                                             |
-| 换行规范化               | 始终剥离（渲染模式）                                        | 始终保留                                                         |
-| 管道 `|`                 | 作为文本的一部分（由 handler 通过 `parsePipeArgs` 消费）    | 参数中为 `separator` 节点；其他位置为文本                        |
-| 错误报告                 | `onError` 回调                                              | 静默降级                                                         |
-| 转义处理                 | 在根级别取消转义（产生字面文本）                            | 结构化 `escape` 节点（保留原始序列）                             |
-| 位置追踪                 | `TextToken.position` 上的 `trackPositions`（规范化范围）    | `StructuralNode.position` 上的 `trackPositions`（原始语法范围）  |
-| 输出类型                 | `TextToken[]`                                               | `StructuralNode[]`                                               |
+| 方面    | `parseRichText`                                 | `parseStructural`                                     |
+|-------|-------------------------------------------------|-------------------------------------------------------|
+| 标签识别  | 相同（共享 `ParserBaseOptions`）                      | 相同（共享 `ParserBaseOptions`）                            |
+| 形式门控  | 相同                                              | 相同                                                    |
+| 换行规范化 | 始终剥离（渲染模式）                                      | 始终保留                                                  |
+| 管道 `  | `                                               | 作为文本的一部分（由 handler 通过 `parsePipeArgs` 消费）             | 参数中为 `separator` 节点；其他位置为文本                        |
+| 错误报告  | `onError` 回调                                    | 静默降级                                                  |
+| 转义处理  | 在根级别取消转义（产生字面文本）                                | 结构化 `escape` 节点（保留原始序列）                               |
+| 位置追踪  | `TextToken.position` 上的 `trackPositions`（规范化范围） | `StructuralNode.position` 上的 `trackPositions`（原始语法范围） |
+| 输出类型  | `TextToken[]`                                   | `StructuralNode[]`                                    |
 
 **我应该使用哪个？**
 
@@ -355,7 +381,9 @@ const tree = parseStructural("$$bold(hello)$$ and $$code(ts)%\nconst x = 1;\n%en
 
 ### 已弃用的环境状态警告
 
-> **已弃用：** 当在 `withSyntax()` / `withTagNameConfig()` 包装器内调用且没有显式 `options.syntax` / `options.tagName` 时，`parseStructural` 仍会读取环境状态作为回退，但此路径已弃用并会发出 `console.warn`。请改为显式传递 `options.syntax` / `options.tagName`。此环境回退将在未来的主版本中移除。
+> **已弃用：** 当在 `withSyntax()` / `withTagNameConfig()` 包装器内调用且没有显式 `options.syntax` / `options.tagName` 时，
+`parseStructural` 仍会读取环境状态作为回退，但此路径已弃用并会发出 `console.warn`。请改为显式传递 `options.syntax` /
+`options.tagName`。此环境回退将在未来的主版本中移除。
 
 ---
 
@@ -369,10 +397,10 @@ function printStructural(nodes: StructuralNode[], options?: PrintOptions): strin
 
 ### 参数
 
-| 参数             | 类型                   | 描述                                                                         |
-|------------------|------------------------|------------------------------------------------------------------------------|
-| `nodes`          | `StructuralNode[]`     | 要序列化的结构化树。                                                         |
-| `options.syntax` | `Partial<SyntaxInput>` | 覆盖语法 token。必须与 `parseStructural` 使用的语法一致。                    |
+| 参数               | 类型                     | 描述                                        |
+|------------------|------------------------|-------------------------------------------|
+| `nodes`          | `StructuralNode[]`     | 要序列化的结构化树。                                |
+| `options.syntax` | `Partial<SyntaxInput>` | 覆盖语法 token。必须与 `parseStructural` 使用的语法一致。 |
 
 ### `PrintOptions`
 
@@ -389,7 +417,7 @@ interface PrintOptions {
 当结构化树保留了原始语法相关信息且使用了相同的语法配置时，往返序列化是无损的：
 
 ```ts
-import { parseStructural, printStructural } from "yume-dsl-rich-text";
+import {parseStructural, printStructural} from "yume-dsl-rich-text";
 
 const input = "Hello $$bold(world)$$!";
 const tree = parseStructural(input);
@@ -401,15 +429,15 @@ printStructural(tree);  // "Hello $$bold(world)$$!"
 你可以程序化地构建 `StructuralNode[]` 树并将其序列化：
 
 ```ts
-import type { StructuralNode } from "yume-dsl-rich-text";
-import { printStructural } from "yume-dsl-rich-text";
+import type {StructuralNode} from "yume-dsl-rich-text";
+import {printStructural} from "yume-dsl-rich-text";
 
 const tree: StructuralNode[] = [
-    { type: "text", value: "Hello " },
+    {type: "text", value: "Hello "},
     {
         type: "inline",
         tag: "bold",
-        children: [{ type: "text", value: "world" }],
+        children: [{type: "text", value: "world"}],
     },
 ];
 
@@ -423,7 +451,7 @@ const rawTree: StructuralNode[] = [
     {
         type: "raw",
         tag: "code",
-        args: [{ type: "text", value: "ts" }],
+        args: [{type: "text", value: "ts"}],
         content: "\nconst x = 1;\n",
     },
 ];
@@ -439,11 +467,11 @@ const blockTree: StructuralNode[] = [
         type: "block",
         tag: "info",
         args: [
-            { type: "text", value: "title" },
-            { type: "separator" },
-            { type: "text", value: "subtitle" },
+            {type: "text", value: "title"},
+            {type: "separator"},
+            {type: "text", value: "subtitle"},
         ],
-        children: [{ type: "text", value: "Block content here" }],
+        children: [{type: "text", value: "Block content here"}],
     },
 ];
 
@@ -455,10 +483,10 @@ printStructural(blockTree);  // "$$info(title|subtitle)*Block content here*end$$
 `parser.print(nodes)` 从解析器的默认闭包中继承 `syntax`：
 
 ```ts
-import { createParser, createSimpleInlineHandlers } from "yume-dsl-rich-text";
+import {createParser, createSimpleInlineHandlers} from "yume-dsl-rich-text";
 
 const dsl = createParser({
-    syntax: { tagPrefix: "@@", tagOpen: "[", tagClose: "]", endTag: "]@@" },
+    syntax: {tagPrefix: "@@", tagOpen: "[", tagClose: "]", endTag: "]@@"},
     handlers: createSimpleInlineHandlers(["bold"]),
 });
 

@@ -2,6 +2,24 @@
 
 [Home](Home) | [DSL Syntax](en-DSL-Syntax) | [Custom Syntax](en-Custom-Syntax)
 
+Four core functions, four jobs:
+
+```
+                        DSL source text
+                            │
+         ┌──────────────────┼──────────────────┐
+         ▼                  ▼                  ▼
+    parseRichText     stripRichText      parseStructural
+    → TextToken[]     → plain string     → StructuralNode[]
+    (for rendering)   (search/preview)   (highlight/lint/editor)
+                                               │
+                                               ▼
+                                        printStructural
+                                        → DSL source (lossless round-trip)
+```
+
+**Recommended:** use `createParser` to bind config once, then call `.parse()` / `.strip()` / `.structural()` / `.print()` everywhere.
+
 ---
 
 ## `createParser(defaults)` -- recommended entry point

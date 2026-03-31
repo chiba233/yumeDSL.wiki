@@ -1,7 +1,35 @@
 # Token Traversal
+
 [Handler Utilities](en-Handler-Utilities) | [Source Position Tracking](en-Source-Position-Tracking)
 
-Read-only visitor and immutable tree transform for TextToken[].
+The parser gives you a token tree. Now you need to actually **do things with it**.
+This module provides two tools: a read-only `walkTokens` (look around) and an immutable `mapTokens` (build a new tree).
+
+---
+
+## Architecture
+
+```
+                    TextToken[]
+                        │
+           ┌────────────┴────────────┐
+           ▼                         ▼
+      walkTokens                mapTokens
+   (read-only visit)       (immutable transform)
+           │                         │
+      pre-order DFS            post-order DFS
+   parent → child → sibling   children first → then parent
+           │                         │
+           ▼                         ▼
+    side-effect callbacks      new TextToken[]
+  (count, collect, log)      (remove/replace/expand nodes)
+```
+
+In short:
+- **walkTokens** = walk through a museum with a notebook — look, don't touch
+- **mapTokens** = photocopy a painting and edit the copy — original stays untouched
+
+---
 
 ## walkTokens(tokens, visitor)
 
@@ -9,52 +37,57 @@ Read-only visitor and immutable tree transform for TextToken[].
 function walkTokens(tokens: TextToken[], visitor: WalkVisitor): void
 ```
 
-Depth-first **pre-order** traversal. Pure side-effect visitor -- does not modify the tree.
+Depth-first **pre-order** traversal — visits the parent before recursing into children. Pure side-effects, never modifies the tree.
 
-### WalkVisitor
-
-```ts
-type WalkVisitor =
-    | ((token: TextToken, ctx: TokenVisitContext) => void)
-    | Record<string, (token: TextToken, ctx: TokenVisitContext) => void>;
-```
-
-Two forms:
-1. **Generic function**: called for every token
-2. **Record<type, fn>**: called only for tokens whose type matches a key
-
-### TokenVisitContext
+### Two ways to write a visitor
 
 ```ts
-interface TokenVisitContext {
-    parent: TextToken | null;  // null for root-level tokens
-    depth: number;              // 0 for root level
-    index: number;              // position within parent's value array
-}
-```
+// Style 1: generic function — called on every token
+walkTokens(tokens, (token, ctx) => {
+    console.log(token.type, ctx.depth);
+});
 
-### Examples
-
-Collect all tag types:
-```ts
-const types = new Set<string>();
-walkTokens(tokens, (token) => types.add(token.type));
-```
-
-Type-based dispatch:
-```ts
+// Style 2: type-based dispatch — only fires for types you care about
 walkTokens(tokens, {
     bold: (token, ctx) => console.log(`bold at depth ${ctx.depth}`),
     link: (token) => urls.push(token.href as string),
 });
 ```
 
-### Traversal order
-Pre-order: parent visited before children. For token tree:
+### What's in ctx
+
+```ts
+interface TokenVisitContext {
+    parent: TextToken | null;  // enclosing token, null at root
+    depth: number;              // nesting depth, 0 at root
+    index: number;              // position among siblings
+}
 ```
-text("Hello ") -> bold([text("world")]) -> text("!")
+
+### Traversal order visualized
+
 ```
-Visit order: text("Hello "), bold(...), text("world"), text("!")
+Input tree:  text("Hello ") → bold([ text("world") ]) → text("!")
+
+Visit order:
+  ①  text("Hello ")     depth=0
+  ②  bold(...)           depth=0
+  ③    text("world")     depth=1   ← child of bold
+  ④  text("!")           depth=0
+```
+
+Parent before children, left to right within the same level.
+
+### Real-world example
+
+Collect every tag type that appears in the tree:
+```ts
+const types = new Set<string>();
+walkTokens(tokens, (token) => types.add(token.type));
+// types → Set { "text", "bold", "link", ... }
+```
+
+---
 
 ## mapTokens(tokens, visitor)
 
@@ -62,9 +95,9 @@ Visit order: text("Hello "), bold(...), text("world"), text("!")
 function mapTokens(tokens: TextToken[], visitor: MapVisitor): TextToken[]
 ```
 
-Depth-first **post-order** immutable transform. Returns a new tree without mutating the original.
+Depth-first **post-order** immutable transform — maps all children before the parent gets its turn. Returns a brand-new tree; the original is never touched.
 
-### MapVisitor
+### The return value decides everything
 
 ```ts
 type MapVisitor = (
@@ -73,20 +106,33 @@ type MapVisitor = (
 ) => TextToken | TextToken[] | null;
 ```
 
-Return values:
-- **TextToken**: keep/replace the token
-- **TextToken[]**: expand one token into multiple siblings
-- **null**: remove the token
+| Return value | Effect |
+|--------------|--------|
+| `TextToken` | Keep or replace this node |
+| `TextToken[]` | Expand one node into multiple siblings |
+| `null` | Remove this node |
 
-### Post-order semantics
-Children are mapped BEFORE the visitor sees the parent. So when your callback runs, token.value (if array) already contains the mapped children.
+### Why post-order?
+
+```
+Original tree:  bold([ text("hello"), em([ text("world") ]) ])
+
+Map order:
+  ①  text("hello")    ← leaves first
+  ②  text("world")    ← leaves first
+  ③  em(...)           ← children already mapped; em sees the new subtree
+  ④  bold(...)         ← root last
+```
+
+**The payoff:** when your callback sees `bold`, `token.value` already contains the mapped children. You can safely make decisions based on their new state.
 
 ### ctx.parent caveat
-`ctx.parent` is the ORIGINAL parent, not the post-mapped version. Don't rely on ctx.parent.value to reflect already-mapped children.
 
-### Examples
+`ctx.parent` is always the **original** parent (before mapping). In a single-pass post-order walk, the parent hasn't been mapped yet when its children are processed, so the mapped version simply doesn't exist. Don't rely on `ctx.parent.value` to reflect already-mapped children.
 
-Remove all "hidden" tokens:
+### Real-world examples
+
+Remove all `hidden` nodes:
 ```ts
 const visible = mapTokens(tokens, (token) =>
     token.type === "hidden" ? null : token,
@@ -97,12 +143,12 @@ Uppercase all text:
 ```ts
 const shouted = mapTokens(tokens, (token) =>
     token.type === "text" && typeof token.value === "string"
-        ? {...token, value: token.value.toUpperCase()}
+        ? { ...token, value: token.value.toUpperCase() }
         : token,
 );
 ```
 
-Unwrap a wrapper -- expand children as siblings:
+Unwrap a wrapper — promote children to siblings:
 ```ts
 const unwrapped = mapTokens(tokens, (token) =>
     token.type === "wrapper" ? (token.value as TextToken[]) : token,

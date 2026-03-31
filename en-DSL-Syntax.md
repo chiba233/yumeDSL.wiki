@@ -2,71 +2,93 @@
 
 [Getting Started](en-Getting-Started) | [API Reference](en-API-Reference)
 
-yume-dsl-rich-text uses a simple, unambiguous tag syntax with three forms: **inline**, **raw**, and **block**. All delimiters are configurable via [Custom Syntax](en-Custom-Syntax).
+yume-dsl-rich-text has three tag forms. Memorize this diagram and you're good:
 
 ---
 
-## Tag Names
+## Three tag forms
 
-Tag names follow these rules:
+```
+┌─ Inline ──────────────────────────────────┐
+│  $$bold(Hello $$italic(world)$$)$$        │
+│                                           │
+│  → Opens and closes within text flow      │
+│  → Content parsed recursively (nesting!)  │
+│  → Most common: bold, italic, links       │
+└───────────────────────────────────────────┘
 
-- Allowed characters: `a-z`, `A-Z`, `0-9`, `_`, `-`
-- The first character must **not** be a digit or `-`
+┌─ Raw ─────────────────────────────────────┐
+│  $$code(typescript)%                      │
+│  const x = 1;                             │
+│  %end$$                                   │
+│                                           │
+│  → Content NOT parsed, kept verbatim      │
+│  → Close marker %end$$ must be on own line│
+│  → For code blocks, math, etc.            │
+└───────────────────────────────────────────┘
 
-Valid examples: `bold`, `myTag`, `h1`, `code_block`, `custom-tag`
+┌─ Block ───────────────────────────────────┐
+│  $$info(Note)*                            │
+│  This is $$bold(important)$$ info.        │
+│  *end$$                                   │
+│                                           │
+│  → Content parsed recursively (like inline)│
+│  → Close marker *end$$ must be on own line│
+│  → For callouts, warnings, collapsibles   │
+└───────────────────────────────────────────┘
+```
 
-Invalid examples: `1tag` (starts with digit), `-tag` (starts with hyphen)
+### Quick comparison
 
-Tag name characters can be customized with `createTagNameConfig` (see [Custom Syntax](en-Custom-Syntax)).
+| Form | Syntax | Content parsed? | Close marker | Typical use |
+|------|--------|----------------|-------------|------------|
+| Inline | `$$tag(content)$$` | Yes | `)$$` in text flow | Bold, links, inline annotations |
+| Raw | `$$tag(arg)% ... %end$$` | No | `%end$$` on its own line | Code, math |
+| Block | `$$tag(arg)* ... *end$$` | Yes | `*end$$` on its own line | Callouts, collapsibles |
 
 ---
 
-## Tag Forms
+## Tag names
 
-### Inline Tags
+Allowed: `a-z`, `A-Z`, `0-9`, `_`, `-`. First character can't be a digit or `-`.
+
+```
+✅ bold  myTag  h1  code_block  custom-tag
+❌ 1tag  -tag
+```
+
+Want colons, dots, etc.? → [Custom Tag Name Characters](en-Custom-Tag-Name-Characters)
+
+---
+
+## Inline tags
 
 ```
 $$tagName(content)$$
 ```
 
-- Content is parsed **recursively** -- tags inside the content are recognized and parsed.
-- Opens and closes within the flow of text. No special line requirements.
-- This is the most common form, used for text-level markup like bold, italic, and links.
-
-**Simple example:**
-
-```
-$$bold(Hello world)$$
-```
-
-**Nested example -- inline tags can nest inside each other:**
+The most common form. Content is parsed recursively, tags can nest:
 
 ```
 $$bold(Hello $$italic(beautiful)$$ world)$$
 ```
 
-This produces a bold token containing a text node, an italic token, and another text node.
+→ bold wrapping an italic — totally valid. Nest as deep as you want (default limit: 50 levels).
 
-**Deeply nested example:**
+---
 
-```
-$$bold(A $$italic(B $$underline(C)$$ D)$$ E)$$
-```
-
-### Raw Tags
+## Raw tags
 
 ```
 $$tagName(arg)%
-raw content here — not parsed
-anything goes, even $$fake(tags)$$
+raw content — not parsed
+even $$fake(tags)$$ are kept as-is
 %end$$
 ```
 
-- Content is **not** parsed recursively. Everything between the markers is captured as a verbatim string.
-- The close marker `%end$$` must appear **on its own line** (with optional leading/trailing whitespace).
-- The `arg` in parentheses is optional and typically carries metadata (e.g., a language name for code blocks).
+`arg` in parentheses is an optional parameter (e.g., language name for code). `%end$$` must be on its own line.
 
-**Example -- a code block:**
+**Example — code block:**
 
 ```
 $$code(typescript)%
@@ -76,21 +98,21 @@ function greet(name: string) {
 %end$$
 ```
 
-The handler receives `arg = "typescript"` and `content = "function greet(name: string) {\n    return \`Hello, ${name}!\`;\n}"`.
+Handler receives: `arg = "typescript"`, `content = "function greet(name: string) {...}"`.
 
-### Block Tags
+---
+
+## Block tags
 
 ```
 $$tagName(arg)*
-block content here — parsed recursively
+content is parsed recursively — other tags work inside
 *end$$
 ```
 
-- Content **is** parsed recursively, just like inline tags.
-- The close marker `*end$$` must appear **on its own line**.
-- Used for larger structural containers like callouts, admonitions, or collapsible sections.
+`*end$$` must be on its own line. For larger structural containers.
 
-**Example -- an info callout with nested inline tags:**
+**Example — info callout:**
 
 ```
 $$info(Note)*
@@ -100,67 +122,47 @@ This is $$bold(important)$$ information.
 
 ---
 
-## Pipe Parameters
+## Pipe parameters
 
-Inside the opening parentheses of any tag, the `|` character separates parameters:
-
-```
-$$link(Click here|https://example.com)$$
-```
-
-The handler receives the full argument string and can split it into individual parameters using `parsePipeArgs` or the `PipeArgs` helpers.
-
-**Multiple parameters:**
+Inside any tag's parentheses, `|` separates parameters:
 
 ```
-$$link(Click here|https://example.com|_blank)$$
+$$link(Click here | https://example.com)$$
+$$link(Click here | https://example.com | _blank)$$
 ```
 
-**Pipe parameters in raw/block tags:**
+Works in raw/block tags too:
 
 ```
-$$code(typescript|line-numbers)%
+$$code(typescript | line-numbers)%
 const x = 1;
 %end$$
 ```
 
-**Escaping a literal pipe:**
+Use `parsePipeArgs` / `PipeArgs` in your handler to split them.
 
-Use `\|` to include a pipe character that should not be treated as a separator:
+### Escaping a literal pipe
+
+Use `\|` for a pipe that shouldn't be treated as a separator:
 
 ```
-$$tag(a\|b|c)$$
+$$tag(a\|b | c)$$
+→ two params: "a|b" and "c"
 ```
-
-This produces two parameters: `a|b` and `c`.
 
 ---
 
-## Escape Sequences
+## Escape sequences
 
-The backslash `\` is the default escape character. The following sequences are recognized inside DSL content:
+Backslash `\` is the default escape character:
 
-| Sequence | Produces | Purpose |
-|---|---|---|
-| `\(` | Literal `(` | Prevent opening a tag argument |
-| `\)` | Literal `)` | Prevent closing a tag argument |
-| `\|` | Literal `|` | Prevent pipe parameter separation |
-| `\\` | Literal `\` | Produce a literal backslash |
-| `\%end$$` | Literal `%end$$` | Prevent raw-tag close marker |
-| `\*end$$` | Literal `*end$$` | Prevent block-tag close marker |
+| Sequence | Output | Purpose |
+|----------|--------|---------|
+| `\(` | `(` | Prevent opening a tag |
+| `\)` | `)` | Prevent closing a tag |
+| `\|` | `\|` | Prevent pipe separation |
+| `\\` | `\` | Literal backslash |
+| `\%end$$` | `%end$$` | Prevent raw close marker |
+| `\*end$$` | `*end$$` | Prevent block close marker |
 
-### Configurable escape character
-
-The escape character defaults to `\` but can be changed via the `escapeChar` field in `SyntaxConfig`. For example, setting `escapeChar: "~"` would make `~(`, `~)`, `~|`, and `~~` the recognized escape sequences instead.
-
-See [Custom Syntax](en-Custom-Syntax) for full syntax configuration details.
-
----
-
-## Summary
-
-| Form | Syntax | Recursive | Close marker |
-|---|---|---|---|
-| Inline | `$$tag(content)$$` | Yes | `)$$` in text flow |
-| Raw | `$$tag(arg)% ... %end$$` | No | `%end$$` on its own line |
-| Block | `$$tag(arg)* ... *end$$` | Yes | `*end$$` on its own line |
+The escape character itself can be changed via `SyntaxConfig.escapeChar`. See [Custom Syntax](en-Custom-Syntax).

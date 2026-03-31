@@ -1,7 +1,35 @@
 # Token 遍历
+
 [处理器工具函数](zh-CN-处理器工具函数) | [源码位置追踪](zh-CN-源码位置追踪)
 
-用于 TextToken[] 的只读访问器和不可变树变换。
+解析器给你一棵 token 树，但光有树还不够——你得能**逛这棵树**。
+这个模块提供两个工具：一个只读的 `walkTokens`（看一遍），一个不可变的 `mapTokens`（变一棵新的）。
+
+---
+
+## 架构一览
+
+```
+                    TextToken[]
+                        │
+           ┌────────────┴────────────┐
+           ▼                         ▼
+      walkTokens                mapTokens
+    （只读遍历）             （不可变变换）
+           │                         │
+      前序 DFS                  后序 DFS
+   父 → 子 → 兄弟          子先映射 → 再到父
+           │                         │
+           ▼                         ▼
+     副作用回调               全新 TextToken[]
+  （统计、收集、打日志）     （删除/替换/展开节点）
+```
+
+一句话总结：
+- **walkTokens** = 带着笔记本逛博物馆，只看不摸
+- **mapTokens** = 复印一份画，想改哪幅改哪幅，原件不动
+
+---
 
 ## walkTokens(tokens, visitor)
 
@@ -9,52 +37,57 @@
 function walkTokens(tokens: TextToken[], visitor: WalkVisitor): void
 ```
 
-深度优先**前序**遍历。纯副作用访问器——不修改树。
+深度优先**前序**遍历——先看父节点，再递归进子节点。纯副作用，不会改动树。
 
-### WalkVisitor
-
-```ts
-type WalkVisitor =
-    | ((token: TextToken, ctx: TokenVisitContext) => void)
-    | Record<string, (token: TextToken, ctx: TokenVisitContext) => void>;
-```
-
-两种形式：
-1. **通用函数**：对每个 token 调用
-2. **Record<type, fn>**：仅对类型匹配 key 的 token 调用
-
-### TokenVisitContext
+### visitor 的两种写法
 
 ```ts
-interface TokenVisitContext {
-    parent: TextToken | null;  // null for root-level tokens
-    depth: number;              // 0 for root level
-    index: number;              // position within parent's value array
-}
-```
+// 写法一：通用函数——每个 token 都会调用
+walkTokens(tokens, (token, ctx) => {
+    console.log(token.type, ctx.depth);
+});
 
-### 示例
-
-收集所有标签类型：
-```ts
-const types = new Set<string>();
-walkTokens(tokens, (token) => types.add(token.type));
-```
-
-基于类型的分发：
-```ts
+// 写法二：按类型分发——只关心你感兴趣的类型
 walkTokens(tokens, {
     bold: (token, ctx) => console.log(`bold at depth ${ctx.depth}`),
     link: (token) => urls.push(token.href as string),
 });
 ```
 
-### 遍历顺序
-前序：父节点在子节点之前访问。对于 token 树：
+### ctx 里有什么
+
+```ts
+interface TokenVisitContext {
+    parent: TextToken | null;  // 父节点，根节点时为 null
+    depth: number;              // 嵌套深度，根节点为 0
+    index: number;              // 在兄弟节点中的位置
+}
 ```
-text("Hello ") -> bold([text("world")]) -> text("!")
+
+### 遍历顺序图解
+
 ```
-访问顺序：text("Hello "), bold(...), text("world"), text("!")
+输入树：  text("Hello ") → bold([ text("world") ]) → text("!")
+
+访问顺序：
+  ①  text("Hello ")     depth=0
+  ②  bold(...)           depth=0
+  ③    text("world")     depth=1   ← bold 的子节点
+  ④  text("!")           depth=0
+```
+
+先父后子，同层从左到右。
+
+### 实战例子
+
+收集所有出现过的标签类型：
+```ts
+const types = new Set<string>();
+walkTokens(tokens, (token) => types.add(token.type));
+// types → Set { "text", "bold", "link", ... }
+```
+
+---
 
 ## mapTokens(tokens, visitor)
 
@@ -62,9 +95,9 @@ text("Hello ") -> bold([text("world")]) -> text("!")
 function mapTokens(tokens: TextToken[], visitor: MapVisitor): TextToken[]
 ```
 
-深度优先**后序**不可变变换。返回新树，不修改原始树。
+深度优先**后序**变换——先把子节点全部映射完，再轮到父节点。返回一棵全新的树，原树不受影响。
 
-### MapVisitor
+### visitor 返回值决定一切
 
 ```ts
 type MapVisitor = (
@@ -73,36 +106,49 @@ type MapVisitor = (
 ) => TextToken | TextToken[] | null;
 ```
 
-返回值：
-- **TextToken**：保留/替换该 token
-- **TextToken[]**：将一个 token 展开为多个兄弟节点
-- **null**：移除该 token
+| 返回值 | 效果 |
+|--------|------|
+| `TextToken` | 保留或替换这个节点 |
+| `TextToken[]` | 把一个节点展开成多个兄弟节点 |
+| `null` | 删掉这个节点 |
 
-### 后序语义
-子节点在访问器看到父节点之前就已被映射。因此当你的回调运行时，token.value（如果是数组）已包含映射后的子节点。
+### 为什么是后序？
+
+```
+原始树：        bold([ text("hello"), em([ text("world") ]) ])
+
+映射顺序：
+  ①  text("hello")    ← 叶子先处理
+  ②  text("world")    ← 叶子先处理
+  ③  em(...)           ← 子节点已经映射完了，em 拿到的是新的子树
+  ④  bold(...)         ← 最后才轮到根
+```
+
+**好处：** 当你的回调看到 `bold` 时，`token.value` 里的子节点已经是映射后的版本了。你可以放心地基于子节点的新状态做决策。
 
 ### ctx.parent 注意事项
-`ctx.parent` 是**原始**父节点，而非映射后的版本。不要依赖 ctx.parent.value 来反映已映射的子节点。
 
-### 示例
+`ctx.parent` 始终是**原始**父节点（映射之前的）。单次后序遍历在处理子节点时，父节点还没被映射，所以不可能给你映射后的版本。别依赖 `ctx.parent.value` 反映已映射的子节点。
 
-移除所有 "hidden" token：
+### 实战例子
+
+删除所有 `hidden` 节点：
 ```ts
 const visible = mapTokens(tokens, (token) =>
     token.type === "hidden" ? null : token,
 );
 ```
 
-将所有文本转为大写：
+文本全部大写：
 ```ts
 const shouted = mapTokens(tokens, (token) =>
     token.type === "text" && typeof token.value === "string"
-        ? {...token, value: token.value.toUpperCase()}
+        ? { ...token, value: token.value.toUpperCase() }
         : token,
 );
 ```
 
-展开包装器——将子节点展开为兄弟节点：
+去掉包装器，把子节点提升为兄弟节点：
 ```ts
 const unwrapped = mapTokens(tokens, (token) =>
     token.type === "wrapper" ? (token.value as TextToken[]) : token,

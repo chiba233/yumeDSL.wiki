@@ -1,94 +1,96 @@
 # Deprecated API
+
 [Vue 3 Rendering](en-Vue-3-Rendering) | [Home](Home)
 
-Core parsing API is stable. Some utility and ambient-state APIs are transitional.
+Core parsing API is stable. The items below are **transitional** utility and ambient-state APIs.
+
+---
+
+## In a nutshell
+
+Old code used module-level implicit state (`withSyntax`, `withCreateId`, etc.). New code uses `DslContext` + `ParseOptions` for explicit passing. A few redundant handler factories are also replaced by more general ones.
+
+```
+Old way (implicit state)             New way (explicit)
+┌──────────────────────┐          ┌──────────────────────┐
+│ withSyntax(syntax,   │    →     │ createParser({        │
+│   () => parse(...))  │          │   syntax, handlers    │
+│                      │          │ })                    │
+│ resetTokenIdSeed()   │    →     │ createId:             │
+│                      │          │   createEasyStableId()│
+└──────────────────────┘          └──────────────────────┘
+```
+
+---
 
 ## Timeline
-Not removed before **September 2026**. Warnings suppressed when NODE_ENV=production.
 
-## Deprecation Warnings
-Ambient-state APIs emit one-time console.warn when called by user code. Internal calls from parseRichText suppressed. parseStructural warns only when ambient state differs from defaults.
+**Not removed before September 2026.** Warnings suppressed when `NODE_ENV=production`.
 
-## Deprecated Exports
+---
 
-| Export | Signature | Use Instead | Warns | Reason |
-|--------|-----------|-------------|-------|--------|
-| withSyntax | `<T>(syntax: SyntaxConfig, fn: () => T) => T` | DslContext | Yes | Module-level implicit state |
-| getSyntax | `() => SyntaxConfig` | DslContext | Yes | Same |
-| withTagNameConfig | `<T>(config: TagNameConfig, fn: () => T) => T` | Pass tagName via ParseOptions | Yes | Same |
-| withCreateId | `<T>(createId: CreateId, fn: () => T) => T` | DslContext | Yes | Same |
-| resetTokenIdSeed | `() => void` | DslContext.createId | Yes | Module-level id counter |
-| createPipeBlockHandlers | `(names) => Record<string, TagHandler>` | createPipeHandlers | No | Redundant |
-| createPipeRawHandlers | `(names) => Record<string, TagHandler>` | createPipeHandlers | No | Redundant |
-| createPassthroughTags | `(names) => Record<string, TagHandler>` | createSimpleInlineHandlers | No | Implicit behavior |
-| ParseOptions.mode | "render" | (remove) | No | Only one value |
+## Deprecated list
 
-## Migration Examples
+| Deprecated | Use instead | Warns? | Why deprecated |
+|-----------|------------|--------|---------------|
+| `withSyntax` | `DslContext` / `createParser({ syntax })` | Yes | Module-level implicit state |
+| `getSyntax` | `DslContext` | Yes | Same |
+| `withTagNameConfig` | `ParseOptions.tagName` | Yes | Same |
+| `withCreateId` | `DslContext` | Yes | Same |
+| `resetTokenIdSeed` | `DslContext.createId` | Yes | Module-level ID counter |
+| `createPipeBlockHandlers` | `createPipeHandlers` + `block` | No | Redundant |
+| `createPipeRawHandlers` | `createPipeHandlers` + `raw` | No | Redundant |
+| `createPassthroughTags` | `createSimpleInlineHandlers` | No | Unclear naming |
+| `ParseOptions.mode` | Just remove it | No | Only one value |
 
-### withSyntax -> DslContext
+---
 
-Before (deprecated):
+## Migration examples
+
+### withSyntax → createParser
+
 ```ts
-import { withSyntax, parseRichText } from "yume-dsl-rich-text";
-
+// Before
 withSyntax(customSyntax, () => {
-    const tokens = parseRichText("...", {handlers});
+    const tokens = parseRichText("...", { handlers });
 });
-```
 
-After:
-```ts
-import { createParser, createSyntax } from "yume-dsl-rich-text";
-
-const dsl = createParser({syntax: createSyntax(customOverrides), handlers});
+// After
+const dsl = createParser({ syntax: createSyntax(customOverrides), handlers });
 const tokens = dsl.parse("...");
 ```
 
-### resetTokenIdSeed -> createEasyStableId
+### resetTokenIdSeed → createEasyStableId
 
-Before (deprecated):
 ```ts
-import { resetTokenIdSeed, parseRichText } from "yume-dsl-rich-text";
-
+// Before
 resetTokenIdSeed();
-const tokens = parseRichText("...", {handlers});
-```
+const tokens = parseRichText("...", { handlers });
 
-After:
-```ts
-import { createParser, createEasyStableId } from "yume-dsl-rich-text";
-
-const dsl = createParser({handlers, createId: createEasyStableId()});
+// After
+const dsl = createParser({ handlers, createId: createEasyStableId() });
 const tokens = dsl.parse("...");
 ```
 
-### createPipeBlockHandlers -> createPipeHandlers
+### createPipeBlockHandlers → createPipeHandlers
 
-Before (deprecated):
 ```ts
-import { createPipeBlockHandlers } from "yume-dsl-rich-text";
+// Before
 const handlers = createPipeBlockHandlers(["info", "warning"]);
-```
 
-After:
-```ts
-import { createPipeHandlers } from "yume-dsl-rich-text";
+// After
 const handlers = createPipeHandlers({
-    info: {block: true},
-    warning: {block: true},
+    info: { block: true },
+    warning: { block: true },
 });
 ```
 
-### createPassthroughTags -> createSimpleInlineHandlers
+### createPassthroughTags → createSimpleInlineHandlers
 
-Before (deprecated):
 ```ts
-import { createPassthroughTags } from "yume-dsl-rich-text";
+// Before
 const handlers = createPassthroughTags(["bold", "italic"]);
-```
 
-After:
-```ts
-import { createSimpleInlineHandlers } from "yume-dsl-rich-text";
+// After
 const handlers = createSimpleInlineHandlers(["bold", "italic"]);
 ```

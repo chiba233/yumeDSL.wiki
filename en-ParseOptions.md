@@ -2,25 +2,70 @@
 
 [Handler Helpers](en-Handler-Helpers) | [Token Structure](en-Token-Structure)
 
-Configuration interfaces accepted by `parseRichText`, `createParser`, and `parseStructural`.
+The config object you pass to `parseRichText`, `createParser`, and `parseStructural`.
+Lots of options, but most have sensible defaults — **`handlers` alone is enough to get started**.
 
 ---
 
-## `ParserBaseOptions` (shared base)
+## Options overview
 
-All option interfaces extend this base.
-
-```ts
-interface ParserBaseOptions {
-    handlers?: Record<string, TagHandler>;
-    allowForms?: readonly TagForm[];
-    depthLimit?: number;
-    syntax?: Partial<SyntaxInput>;
-    tagName?: Partial<TagNameConfig>;
-    baseOffset?: number;
-    tracker?: PositionTracker;
-}
 ```
+                        ParseOptions
+                            │
+         ┌──────────────────┼──────────────────┐
+         ▼                  ▼                  ▼
+   ParserBaseOptions    ParseOptions only    StructuralParseOptions only
+   (shared base)        (parseRichText)      (parseStructural)
+         │                  │                  │
+    ┌────┼────┐        ┌────┼────┐          just one:
+    │    │    │        │    │    │          trackPositions
+    ▼    ▼    ▼        ▼    ▼    ▼
+handlers  syntax  ...  createId  blockTags  ...
+depthLimit tagName     onError   mode(deprecated)
+allowForms             trackPositions
+baseOffset
+tracker
+```
+
+### Everyday options
+
+| Option | In a nutshell | Default |
+|--------|-------------|---------|
+| `handlers` | Tag name → handler map, **the one you need** | `{}` |
+| `onError` | Callback on parse errors; omit to silently ignore | silent |
+| `trackPositions` | Stamp every token with source coordinates | `false` |
+
+### Safety / limits
+
+| Option | In a nutshell | Default |
+|--------|-------------|---------|
+| `allowForms` | Globally restrict which tag forms (inline/raw/block) are accepted | all enabled |
+| `depthLimit` | Max nesting depth to prevent stack overflow | 50 |
+
+### Custom syntax
+
+| Option | In a nutshell | Default |
+|--------|-------------|---------|
+| `syntax` | Swap out `$$`, `(`, `)$$`, etc. | default `$$tag(...)$$` family |
+| `tagName` | Control which characters are allowed in tag names | letters + underscore + hyphen |
+
+### Substring parsing
+
+| Option | In a nutshell | Default |
+|--------|-------------|---------|
+| `baseOffset` | Where the slice starts in the original document | 0 |
+| `tracker` | Line table built from the original doc, used with baseOffset | none |
+
+### parseRichText only
+
+| Option | In a nutshell | Default |
+|--------|-------------|---------|
+| `createId` | Custom token ID generation | sequential counter `rt-0, rt-1, ...` |
+| `blockTags` | Declare which tags get line-break normalization (usually auto-derived) | derived from handlers |
+
+---
+
+## Detailed reference
 
 ### `handlers`
 
@@ -28,52 +73,30 @@ interface ParserBaseOptions {
 handlers?: Record<string, TagHandler>
 ```
 
-Tag name to handler definition map. Keys are tag names, values are `TagHandler` objects (see [Writing Tag Handlers](en-Writing-Tag-Handlers)). Tags not present in `handlers` are unrecognized and degrade gracefully — they are preserved as literal text in the output rather than causing parse errors.
+Tag name to handler map. **Tags not in handlers don't cause errors** — their syntax is output as plain text (graceful degradation).
 
-Use [Handler Helpers](en-Handler-Helpers) (`createPipeHandlers`, `createSimpleInlineHandlers`, etc.) to build handler maps without repetitive boilerplate.
+Use [Handler Helpers](en-Handler-Helpers) to register in bulk and skip the boilerplate.
 
 ### `allowForms`
 
 ```ts
-type TagForm = "inline" | "raw" | "block";
-allowForms?: readonly TagForm[]
+allowForms?: readonly ("inline" | "raw" | "block")[]
 ```
 
-Restrict which tag forms the parser accepts globally. Forms not listed are treated as if the handler does not support them — the parser degrades gracefully (outputs the tag syntax as literal text). Default: all forms enabled (`["inline", "raw", "block"]`).
-
-This applies globally to **all** tags, including unregistered ones. If `"inline"` is not in the array, even `$$unknown(...)$$` is preserved literally instead of being recognized as tag syntax.
-
-**Examples:**
+Globally restrict which tag forms the parser accepts. Unlisted forms degrade to literal text.
 
 ```ts
-// Inline-only — ideal for user-generated content where block/raw are unsafe
-parseRichText(input, {
-    handlers,
-    allowForms: ["inline"],
-});
-
-// Inline + block but no raw — prevent raw content injection
-parseRichText(input, {
-    handlers,
-    allowForms: ["inline", "block"],
-});
-
-// All forms (default behavior, explicit for clarity)
-parseRichText(input, {
-    handlers,
-    allowForms: ["inline", "raw", "block"],
-});
+// UGC scenario: inline only, block/raw too dangerous
+parseRichText(input, { handlers, allowForms: ["inline"] });
 ```
 
 ### `depthLimit`
 
 ```ts
-depthLimit?: number
+depthLimit?: number  // default 50
 ```
 
-Maximum nesting depth for recursive tag parsing. Default: **50**. When exceeded, a `DEPTH_LIMIT` error is reported via `onError` (if provided) and the offending tag degrades to literal text.
-
-This prevents stack overflow on deeply nested or malicious input.
+Max recursive nesting. Exceeding it triggers a `DEPTH_LIMIT` error and the tag degrades to literal text. Prevents malicious input from blowing the stack.
 
 ### `syntax`
 
@@ -81,7 +104,7 @@ This prevents stack overflow on deeply nested or malicious input.
 syntax?: Partial<SyntaxInput>
 ```
 
-Override DSL syntax tokens. Accepts a partial object — only the tokens you specify are overridden; the rest keep their defaults (the `$$tag(...)$$` family). See [Custom Syntax](en-Custom-Syntax) for the full `SyntaxInput` interface and examples.
+Override DSL syntax tokens. Only specify what you want to change; the rest keeps its defaults. See [Custom Syntax](en-Custom-Syntax).
 
 ```ts
 interface SyntaxInput {
@@ -104,118 +127,43 @@ interface SyntaxInput {
 tagName?: Partial<TagNameConfig>
 ```
 
-Override tag name character recognition rules. Accepts a partial object. See [Custom Tag Name Characters](en-Custom-Tag-Name-Characters) for the full `TagNameConfig` interface.
+Control tag name characters. See [Custom Tag Name Characters](en-Custom-Tag-Name-Characters).
 
 ```ts
 interface TagNameConfig {
-    isTagStartChar: (char: string) => boolean;
-    isTagChar: (char: string) => boolean;
+    isTagStartChar: (char: string) => boolean;  // what can start a tag name
+    isTagChar: (char: string) => boolean;        // what can appear after the first char
 }
 ```
 
-- `isTagStartChar` — decide whether a character may start a tag name.
-- `isTagChar` — decide whether a character may appear after the first tag-name character.
+### `baseOffset` / `tracker`
 
-### `baseOffset`
-
-```ts
-baseOffset?: number
-```
-
-Default: **0**. Shifts all `offset` values in source positions when `trackPositions` is enabled. Use this when parsing a substring that starts at a non-zero offset in the original document so that positions are reported relative to the original source.
-
-When used alone, only `offset` is shifted; `line`/`column` remain local to the substring. For fully correct `line`/`column`, also pass a `tracker` built from the original full document.
-
-### `tracker`
-
-```ts
-tracker?: PositionTracker
-```
-
-A pre-built position tracker from the original full document, created via `buildPositionTracker(fullText)`. When provided together with `baseOffset`, all position fields (`offset`, `line`, `column`) are resolved against the original document rather than the substring being parsed.
-
-Requires `trackPositions: true` to have any effect.
-
-```ts
-interface PositionTracker {
-    resolve(offset: number): SourcePosition;
-}
-
-interface SourcePosition {
-    offset: number;
-    line: number;
-    column: number;
-}
-```
-
----
-
-## `ParseOptions` (extends `ParserBaseOptions`)
-
-Used by `parseRichText` and `createParser`.
-
-```ts
-interface ParseOptions extends ParserBaseOptions {
-    createId?: CreateId;
-    blockTags?: readonly BlockTagInput[];
-    mode?: "render";
-    onError?: (error: ParseError) => void;
-    trackPositions?: boolean;
-}
-```
+Used when parsing substrings. `baseOffset` shifts offset; pair it with `tracker` for fully correct line/column. See [Source Position Tracking](en-Source-Position-Tracking).
 
 ### `createId`
 
 ```ts
-type CreateId = (token: TokenDraft) => string;
-createId?: CreateId
+createId?: (token: TokenDraft) => string
 ```
 
-Override token ID generation. Receives the `TokenDraft` (before `id` is assigned) and must return a unique string.
-
-Default: a parse-local sequential counter producing `rt-0`, `rt-1`, `rt-2`, ... IDs are deterministic within a single parse call but change if tokens are added, removed, or reordered.
-
+Custom token ID generation. Default is a sequential counter `rt-0, rt-1, ...`.
 For content-based stable IDs that survive surrounding edits, use `createEasyStableId()`. See [Stable Token IDs](en-Stable-Token-IDs).
-
-```ts
-import { createEasyStableId, parseRichText } from "yume-dsl-rich-text";
-
-const tokens = parseRichText(input, {
-    handlers,
-    createId: createEasyStableId(),
-});
-```
 
 ### `blockTags`
 
 ```ts
-type MultilineForm = "raw" | "block";
-type BlockTagInput = string | { tag: string; forms?: readonly MultilineForm[] };
 blockTags?: readonly BlockTagInput[]
 ```
 
-Tags that receive block-level line-break normalization. Accepts plain strings (both forms normalized) or `{ tag, forms }` objects (specific forms only). Build with `declareMultilineTags()`.
-
-**Auto-derivation:** if `blockTags` is omitted, the parser auto-derives the list from `handlers` — every tag whose handler has a `raw` or `block` method is included. Provide `blockTags` explicitly only when you need to override the defaults.
-
-See [Handler Helpers](en-Handler-Helpers) for details on `declareMultilineTags`.
-
-### `mode`
-
-```ts
-mode?: "render"
-```
-
-**Deprecated.** The only accepted value is `"render"`. This field exists for backward compatibility; omit it in new code. Use `parseStructural` directly for syntax-highlighting use cases. See [Deprecated API](en-Deprecated-API).
+Declare which tags get line-break normalization. **Usually omit this** — the parser auto-derives from handlers. Only provide it to override. See [Handler Helpers](en-Handler-Helpers) on `declareMultilineTags`.
 
 ### `onError`
 
 ```ts
-(error: ParseError) => void
 onError?: (error: ParseError) => void
 ```
 
-Called for every parse error encountered during parsing. If omitted, errors are **silently discarded** — the parser degrades gracefully and continues.
+Called on parse errors. Omit to silently discard — the parser still produces best-effort output.
 
 ```ts
 interface ParseError {
@@ -225,73 +173,30 @@ interface ParseError {
     column: number;
     snippet: string;
 }
-
-type ErrorCode =
-    | "DEPTH_LIMIT"
-    | "UNEXPECTED_CLOSE"
-    | "INLINE_NOT_CLOSED"
-    | "BLOCK_NOT_CLOSED"
-    | "BLOCK_CLOSE_MALFORMED"
-    | "RAW_NOT_CLOSED"
-    | "RAW_CLOSE_MALFORMED";
 ```
 
-See [Error Handling](en-Error-Handling) for error code details and recovery strategies.
-
-**Example:**
-
-```ts
-const errors: ParseError[] = [];
-const tokens = parseRichText(input, {
-    handlers,
-    onError: (err) => errors.push(err),
-});
-// tokens contains best-effort output; errors contains all issues
-```
+See [Error Handling](en-Error-Handling).
 
 ### `trackPositions`
 
 ```ts
-trackPositions?: boolean
+trackPositions?: boolean  // default false
 ```
 
-Default: **false**. When `true`, every `TextToken` in the output receives a `position` property with a `SourceSpan` describing its start and end location in the source text.
+When on, every token gets a `position` property. Performance overhead is near zero. See [Source Position Tracking](en-Source-Position-Tracking).
+
+### `mode` (deprecated)
 
 ```ts
-interface SourceSpan {
-    start: SourcePosition;
-    end: SourcePosition;
-}
-
-interface SourcePosition {
-    offset: number;
-    line: number;
-    column: number;
-}
+mode?: "render"
 ```
 
-See [Source Position Tracking](en-Source-Position-Tracking) for usage patterns and substring parsing with `baseOffset`/`tracker`.
+Only value: `"render"`. Backward compat only. Don't use in new code.
 
 ---
 
-## `StructuralParseOptions` (extends `ParserBaseOptions`)
+## StructuralParseOptions
 
-Used by `parseStructural`. Extends `ParserBaseOptions` with a minimal set of additions.
+Used by `parseStructural`. Extends `ParserBaseOptions` with just `trackPositions`.
 
-```ts
-interface StructuralParseOptions extends ParserBaseOptions {
-    trackPositions?: boolean;
-}
-```
-
-### `trackPositions`
-
-```ts
-trackPositions?: boolean
-```
-
-Default: **false**. When `true`, every `StructuralNode` receives a `position` property with source location data.
-
-All other fields are inherited from `ParserBaseOptions` (see above).
-
-`StructuralParseOptions` does **not** include `createId`, `blockTags`, `onError`, or `mode`. The structural parser produces `StructuralNode` trees (not `TextToken` arrays), does not assign IDs, does not perform line-break normalization, and accepts all syntactically valid tags without handler registration.
+**Does not include** `createId`, `blockTags`, `onError`, or `mode` — the structural parser doesn't assign IDs, doesn't normalize line breaks, and doesn't need handler registration.
