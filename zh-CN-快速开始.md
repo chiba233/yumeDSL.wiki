@@ -31,11 +31,11 @@ const dsl = createParser({
 
 用到了什么：
 
-| 辅助函数 | 创建什么 | 对应语法 |
-|---------|--------|---------|
-| `createSimpleInlineHandlers` | inline handler（透传子 token） | `$$tag(content)$$` |
-| `createSimpleBlockHandlers` | block handler（递归解析内容） | `$$tag(arg)* ... *end$$` |
-| `createSimpleRawHandlers` | raw handler（原样捕获内容） | `$$tag(arg)% ... %end$$` |
+| 辅助函数                         | 创建什么                      | 对应语法                     |
+|------------------------------|---------------------------|--------------------------|
+| `createSimpleInlineHandlers` | inline handler（透传子 token） | `$$tag(content)$$`       |
+| `createSimpleBlockHandlers`  | block handler（递归解析内容）     | `$$tag(arg)* ... *end$$` |
+| `createSimpleRawHandlers`    | raw handler（原样捕获内容）       | `$$tag(arg)% ... %end$$` |
 
 ### 2. 解析
 
@@ -47,17 +47,18 @@ const tokens = dsl.parse("Hello $$bold(world)$$!");
 
 ```ts
 [
-    { type: "text", value: "Hello ", id: "rt-0" },
+    {type: "text", value: "Hello ", id: "rt-0"},
     {
         type: "bold",
-        value: [{ type: "text", value: "world", id: "rt-1" }],
+        value: [{type: "text", value: "world", id: "rt-1"}],
         id: "rt-2",
     },
-    { type: "text", value: "!", id: "rt-3" },
+    {type: "text", value: "!", id: "rt-3"},
 ]
 ```
 
 每个 token：
+
 - `type` — 纯文本是 `"text"`，标签节点是标签名
 - `value` — 文本 token 是字符串，inline/block 标签是子 token 数组
 - `id` — 解析内唯一标识

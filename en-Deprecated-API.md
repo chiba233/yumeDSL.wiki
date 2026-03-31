@@ -80,8 +80,22 @@ const handlers = createPipeBlockHandlers(["info", "warning"]);
 
 // After
 const handlers = createPipeHandlers({
-    info: { block: true },
-    warning: { block: true },
+    info: {
+        block: (args, content, ctx, rawArg) => ({
+            type: "info",
+            arg: rawArg,
+            args: args.parts.map((_, i) => args.text(i)),
+            value: content,
+        }),
+    },
+    warning: {
+        block: (args, content, ctx, rawArg) => ({
+            type: "warning",
+            arg: rawArg,
+            args: args.parts.map((_, i) => args.text(i)),
+            value: content,
+        }),
+    },
 });
 ```
 
