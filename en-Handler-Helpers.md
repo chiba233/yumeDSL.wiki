@@ -94,52 +94,39 @@ interface PipeArgs {
 ### Full example
 
 ```ts
-import {
-    createPipeHandlers,
-    type PipeArgs,
-    type TextToken,
-    type TokenDraft,
-} from "yume-dsl-rich-text";
+import { createPipeHandlers } from "yume-dsl-rich-text";
 
 const handlers = createPipeHandlers({
     // Inline-only: $$link(https://example.com | click here)$$
     link: {
-        inline(args: PipeArgs, ctx: DslContext): TokenDraft {
-            return {
-                type: "link",
-                url: args.text(0),
-                value: args.materializedTailTokens(1),
-            };
-        },
+        inline: (args, ctx) => ({
+            type: "link",
+            url: args.text(0),
+            value: args.materializedTailTokens(1),
+        }),
     },
 
     // Inline + block: $$info(tip)$$ or $$info(tip)*\ncontent\n*end$$
     info: {
-        inline(args: PipeArgs, ctx: DslContext): TokenDraft {
-            return {
-                type: "info",
-                title: args.text(0),
-                value: args.materializedTailTokens(1),
-            };
-        },
-        block(args: PipeArgs, content: TextToken[], ctx: DslContext): TokenDraft {
-            return {
-                type: "info",
-                title: args.text(0),
-                value: content,
-            };
-        },
+        inline: (args, ctx) => ({
+            type: "info",
+            title: args.text(0),
+            value: args.materializedTailTokens(1),
+        }),
+        block: (args, content, ctx) => ({
+            type: "info",
+            title: args.text(0),
+            value: content,
+        }),
     },
 
     // Raw-only: $$code(ts)%\nconst x = 1;\n%end$$
     code: {
-        raw(args: PipeArgs, content: string, ctx: DslContext): TokenDraft {
-            return {
-                type: "code",
-                lang: args.text(0, "text"),
-                value: content,
-            };
-        },
+        raw: (args, content, ctx) => ({
+            type: "code",
+            lang: args.text(0, "text"),
+            value: content,
+        }),
     },
 });
 ```
