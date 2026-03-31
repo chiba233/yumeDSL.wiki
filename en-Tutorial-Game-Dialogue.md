@@ -187,9 +187,19 @@ const dsl = createParser({
 
 ### Why `declareMultilineTags`?
 
-The `speaker` tag is the only block tag, so we declare it for line-break normalization. Without this, the token tree
-would contain a leading `\n` after `)*` and a trailing `\n` before `*end$$`. With normalization, the body content starts
-cleanly on the first content line.
+`speaker` is a block-level container tag. In the DSL, the block form is written as:
+
+```
+$$speaker(Alice)*
+Hello!
+*end$$
+```
+
+Authors naturally place `)*` and `*end$$` on their own lines, but this means the raw content becomes `"\nHello!\n"` — with a boundary line break at each end. Without normalization, the rendered dialogue box would show an extra blank line above and below the content.
+
+`declareMultilineTags(["speaker"])` tells the parser to **strip exactly one line break** at each boundary in block / raw forms, so content starts cleanly at the first actual line and ends cleanly at the last.
+
+> In most cases, the parser auto-derives this from handlers that have block / raw methods. Declaring manually makes the **intent explicit** and covers situations where auto-derivation is insufficient. See [Handler Helpers — declareMultilineTags](en-Handler-Helpers#declaremultilinetags) for the full explanation.
 
 ---
 

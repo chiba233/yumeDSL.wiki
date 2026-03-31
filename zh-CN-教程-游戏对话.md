@@ -181,7 +181,19 @@ const dsl = createParser({
 
 ### 为什么需要 `declareMultilineTags`？
 
-`speaker` 是唯一的 block 标签，我们为其声明换行符归一化。如果不声明，token 树中 `)*` 之后会多一个前导 `\n`，`*end$$` 之前会多一个尾随 `\n`。归一化后，主体内容从第一行内容干净地开始。
+`speaker` 是一个块级容器标签。在 DSL 中，block 形式的书写方式是：
+
+```
+$$speaker(Alice)*
+Hello!
+*end$$
+```
+
+作者自然会把 `)*` 和 `*end$$` 各占一行，但这导致原始内容变成了 `"\nHello!\n"`——首尾各多了一个边界换行。如果不做规范化，渲染时对话框内容的上下方会各多出一个空行。
+
+`declareMultilineTags(["speaker"])` 告诉解析器在 block / raw 形式中**精确剥掉首尾各一个换行**，让内容从第一行实际文字干净地开始、在最后一行实际文字干净地结束。
+
+> 在大多数场景下，只要标签注册了 block / raw handler，解析器会自动推导；手动声明的意义在于**明确意图**、覆盖自动推导不够准确的情况。详见 [处理器辅助函数 — declareMultilineTags](zh-CN-处理器辅助函数#declaremultilinetags)。
 
 ---
 

@@ -155,7 +155,14 @@ createId?: (token: TokenDraft) => string
 blockTags?: readonly BlockTagInput[]
 ```
 
-声明哪些标签做换行规范化。**一般省略**——解析器从 handlers 自动推导。只有想覆盖时才手动传。详见 [处理器辅助函数](zh-CN-处理器辅助函数) 中 `declareMultilineTags` 的说明。
+声明哪些标签做首尾换行规范化，防止渲染时出现多余空行。
+
+- **`raw` / `block`**：剥掉多行标签内容开头和结尾各一个边界换行
+- **`inline`**：剥掉 inline close `$$` 后紧跟的 `\n`——适用于用 inline 语法但渲染为块级元素的标签
+
+**一般省略**——解析器从 handlers 自动推导 raw/block 规范化。**inline 规范化不会自动推导**，必须显式声明。传字符串表示三种形式全部规范化（raw + block + inline），传 `{ tag, forms }` 可精细控制。
+
+详见 [处理器辅助函数](zh-CN-处理器辅助函数) 中 `declareMultilineTags` 的完整说明。
 
 ### `onError`
 

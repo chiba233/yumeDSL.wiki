@@ -155,7 +155,14 @@ For content-based stable IDs that survive surrounding edits, use `createEasyStab
 blockTags?: readonly BlockTagInput[]
 ```
 
-Declare which tags get line-break normalization. **Usually omit this** — the parser auto-derives from handlers. Only provide it to override. See [Handler Helpers](en-Handler-Helpers) on `declareMultilineTags`.
+Declare which tags get line-break normalization, preventing extra blank lines at render time.
+
+- **`raw` / `block`**: strips one boundary line break at each end of multiline tag content
+- **`inline`**: strips the trailing `\n` immediately after inline close `$$` — for tags using inline syntax that render as block-level elements
+
+**Usually omit this** — the parser auto-derives raw/block from handlers. **Inline normalization is never auto-derived** — it must be explicitly declared. Pass a string to normalize all three forms (raw + block + inline); pass `{ tag, forms }` for fine-grained control.
+
+See [Handler Helpers](en-Handler-Helpers) `declareMultilineTags` for the full explanation.
 
 ### `onError`
 

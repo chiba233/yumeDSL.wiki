@@ -191,21 +191,88 @@ function declareMultilineTags<const T extends readonly BlockTagInput[]>(
 ): BlockTagInput[]
 ```
 
-**Does not create handlers.** Only declares which tags need line-break normalization — strips the leading/trailing
-newlines from multiline tag content so you don't get extra blank lines.
+### The problem it solves
 
-Usually **you don't need to call this** — the parser auto-derives from handlers. Only use it to override the defaults.
+For any tag with **block-level / container rendering semantics** — dialogue boxes, code blocks, collapsible panels, info cards — the multiline DSL syntax introduces boundary line breaks that don't belong in the content.
+
+Take the block form as an example:
+
+```
+$$speaker(Alice)*
+Hello!
+*end$$
+```
+
+Authors naturally place `)*` and `*end$$` on their own lines. But from the parser's perspective, there is a `\n` immediately after `)*` and another `\n` immediately before `*end$$` — so the raw content becomes `"\nHello!\n"` instead of `"Hello!"`. These boundary line breaks are an artefact of multiline syntax, not intentional content.
+
+**Without normalization, every block-level tag produces extra blank lines in the rendered output — an extremely subtle and hard-to-debug visual bug.**
+
+### What line-break normalization does
+
+For declared tags, the parser strips **exactly one** leading and one trailing line break at the content boundaries:
+
+| Position | Raw content | After normalization |
+|----------|-------------|---------------------|
+| After `)*` / `)%` | `\n` or `\r\n` → stripped | Content starts at first actual line |
+| Before `*end$$` / `%end$$` | `\n` or `\r\n` → stripped | Content ends at last actual line |
+
+Only **exactly one** line break is stripped at each boundary. If the author deliberately included additional blank lines, only the one touching the boundary is removed; the rest are preserved.
+
+The offset produced by stripping is precisely fed back to the position tracker, so source-location mapping remains accurate even with `trackPositions` enabled.
+
+### Default behaviour: auto-derivation
+
+**In most cases you don't need to call this manually.** When creating the parser, it automatically scans handlers:
+
+- Handler has a `raw` method → that tag is normalized in raw form
+- Handler has a `block` method → that tag is normalized in block form
+
+In other words, as long as you register multiline handlers with `createSimpleBlockHandlers`, `createSimpleRawHandlers`, `createPipeHandlers`, etc., normalization is already in effect.
+
+### Rule of thumb
+
+For tags with **block-level / container rendering semantics**, always make sure they appear in `blockTags` (whether auto-derived or manually declared). Otherwise boundary line breaks leak into the content, causing extra blank lines at render time.
+
+### When to declare manually
+
+When auto-derivation doesn't match your needs:
+
+| Scenario | Action |
+|----------|--------|
+| Tag registered only with `createPassthroughTags`, but you know it will be used in block form | Declare manually |
+| Tag renders as block-level but only has an inline handler — auto-derivation won't cover it | Declare manually |
+| Tag has both raw and block handlers, but you only want normalization in raw form | Use `{ tag, forms }` for fine-grained control |
+| You don't want normalization for a tag (e.g. a leading newline is semantically meaningful) | Pass `blockTags` manually and exclude that tag, overriding auto-derivation |
+
+### Usage
+
+**Pass a string:** declares normalization for all three forms (raw + block + inline) — the most common approach.
 
 ```ts
-// Basic
-blockTags: declareMultilineTags(["info", "warning", "collapse"])
+blockTags: declareMultilineTags(["info", "warning", "center"])
+```
 
-// Granular: code only normalizes in raw form
+**Pass an object:** use `{ tag, forms }` to control exactly which forms get normalization.
+
+```ts
 blockTags: declareMultilineTags([
-    "info",
-    {tag: "code", forms: ["raw"]},
+    "info",                                // string: all three forms
+    { tag: "code", forms: ["raw"] },       // only raw form
+    { tag: "center", forms: ["inline"] },  // only inline form
 ])
 ```
+
+`forms` accepts:
+
+| Value | Normalization | Use case |
+|-------|---------------|----------|
+| `"raw"` | Strip leading `\n` after `)%`, trailing `\n` before `%end$$` | Multiline raw tags (`$$code(ts)%\n...\n%end$$`) |
+| `"block"` | Strip leading `\n` after `)*`, trailing `\n` before `*end$$` | Multiline block tags (`$$info()*\n...\n*end$$`) |
+| `"inline"` | Strip trailing `\n` immediately after inline close `$$` | Tags using inline syntax that render as block-level elements (`$$center(...)$$`) |
+
+Object form without `forms` defaults to `["raw", "block"]` (backward compatible).
+
+> **Note:** `declareMultilineTags` **does not create handlers** or register tags — it only controls line-break normalization policy. Register tags using the other helpers on this page or custom handlers.
 
 ---
 

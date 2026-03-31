@@ -191,20 +191,90 @@ function declareMultilineTags<const T extends readonly BlockTagInput[]>(
 ): BlockTagInput[]
 ```
 
-**不创建 handler。** 只声明哪些标签需要换行规范化——剥掉多行标签的开头/结尾换行，让内容不会多出空行。
+### 它解决什么问题
 
-一般情况下**不需要手动调**，因为解析器会从 handlers 自动推导。只有想覆盖默认行为时才用。
+对于具有**块级/容器渲染语义**的标签——对话框、代码块、折叠面板、信息卡片——不管它们在 DSL 里用的是 block（`)*...*end$$`）、raw（`)%...%end$$`）还是 inline（`$$tag(...)$$`）形式，只要最终渲染成块级元素，首尾换行都会产生同一个问题：**凭空多出空行**。
+
+以 block 形式为例：
+
+```
+$$speaker(Alice)*
+Hello!
+*end$$
+```
+
+人类会很自然地把 `)*` 和 `*end$$` 各占一行。但从解析器的视角看，`)*` 之后紧接着的是一个 `\n`，`*end$$` 之前紧接着的也是一个 `\n`——于是原始内容变成了 `"\nHello!\n"` 而不是 `"Hello!"`。这两个边界换行不是作者想要的内容，而是多行语法的书写副产物。
+
+即使是 inline 形式，只要标签渲染为块级元素，内容中的首尾换行同样会导致渲染出多余空行。关键不在于 DSL 用了哪种语法形式，而在于**标签的渲染语义是不是块级的**。
+
+**如果不做规范化，这些多余换行会在每个块级标签的渲染输出中反复出现，是一类极其隐蔽且难以排查的视觉 bug。**
+
+### 换行规范化做了什么
+
+解析器对声明过的标签执行**首尾各剥一个换行**的规范化：
+
+| 位置 | 原始内容 | 规范化后 |
+|------|---------|---------|
+| `)*` / `)%` 之后 | `\n` 或 `\r\n` → 剥掉 | 内容从第一行实际文字开始 |
+| `*end$$` / `%end$$` 之前 | `\n` 或 `\r\n` → 剥掉 | 内容到最后一行实际文字结束 |
+
+只剥**恰好一个**换行，不会多吃。如果作者有意写了多个空行，只有紧贴边界的那一个被剥掉，其余保留。
+
+同时，剥离产生的偏移量会精确回传给 position tracker，所以即使在开启 `trackPositions` 的场景下，源码定位依然准确。
+
+### 默认行为：自动推导
+
+**大多数情况下你不需要手动调用。** 解析器在创建时会自动扫描 handlers：
+
+- handler 有 `raw` 方法 → 该标签在 raw 形式下做规范化
+- handler 有 `block` 方法 → 该标签在 block 形式下做规范化
+
+也就是说，只要你用 `createSimpleBlockHandlers`、`createSimpleRawHandlers`、`createPipeHandlers` 等注册了多行 handler，规范化就已经自动生效了。
+
+### 经验法则
+
+对具有**块级/容器渲染语义**的标签，通常都应该确保它出现在 `blockTags` 中（不管是自动推导还是手动声明）。否则首尾换行会被算进内容，导致渲染时出现多余空白行。
+
+### 什么时候需要手动声明
+
+当自动推导的结果不是你想要的时候：
+
+| 场景 | 做法 |
+|------|------|
+| 标签只用 `createPassthroughTags` 注册，但你知道它会以 block 形式使用 | 手动声明 |
+| 标签渲染为块级元素，但只注册了 inline handler——自动推导不会覆盖到它 | 手动声明 |
+| 标签同时有 raw 和 block handler，但你只想在 raw 形式下规范化 | 用 `{ tag, forms }` 精细控制 |
+| 你不希望某个标签做规范化（例如保留 leading newline 有语义） | 手动传 `blockTags` 并排除该标签，覆盖自动推导 |
+
+### 用法
+
+**传字符串：** 一次声明三种形式全部规范化（raw + block + inline）——最常用的方式。
 
 ```ts
-// 基础用法
-blockTags: declareMultilineTags(["info", "warning", "collapse"])
+blockTags: declareMultilineTags(["info", "warning", "center"])
+```
 
-// 精细控制：code 只在 raw 形式中规范化
+**传对象：** 用 `{ tag, forms }` 精细控制只在哪种形式下规范化。
+
+```ts
 blockTags: declareMultilineTags([
-    "info",
-    {tag: "code", forms: ["raw"]},
+    "info",                                // 字符串：三种形式全部规范化
+    { tag: "code", forms: ["raw"] },       // 仅 raw 形式
+    { tag: "center", forms: ["inline"] },  // 仅 inline 形式
 ])
 ```
+
+`forms` 接受的值：
+
+| 值 | 规范化行为 | 适用场景 |
+|----|---------|---------|
+| `"raw"` | 剥掉 `)%` 后的前导 `\n` 和 `%end$$` 前的尾随 `\n` | 多行 raw 标签（`$$code(ts)%\n...\n%end$$`） |
+| `"block"` | 剥掉 `)*` 后的前导 `\n` 和 `*end$$` 前的尾随 `\n` | 多行 block 标签（`$$info()*\n...\n*end$$`） |
+| `"inline"` | 剥掉 inline close `$$` 后紧跟的 `\n` | 用 inline 语法但渲染为块级元素的标签（`$$center(...)$$`） |
+
+省略 `forms` 的对象形式默认为 `["raw", "block"]`（向后兼容）。
+
+> **注意：** `declareMultilineTags` **不创建 handler**，也不注册标签——它只控制换行规范化策略。标签注册请用本页其他辅助函数或手写 handler。
 
 ---
 
