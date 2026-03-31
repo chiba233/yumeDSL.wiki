@@ -457,7 +457,7 @@ import { createPipeHandlers, type PipeArgs, type TokenDraft } from "yume-dsl-ric
 
 const choiceTag = createPipeHandlers({
   choice: {
-    inline: (args: PipeArgs, _ctx?: DslContext): TokenDraft => {
+    inline: (args: PipeArgs): TokenDraft => {
       // 将所有 pipe 段收集为纯文本字符串。
       // args.parts 告诉我们有多少段。
       const options: string[] = [];

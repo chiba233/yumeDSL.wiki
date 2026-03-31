@@ -463,7 +463,7 @@ const dsl = createParser({
   handlers: {
     ...createPipeHandlers({
       link: {
-        inline: (args, _ctx) => ({
+        inline: (args) => ({
           type: "link",
           url: args.text(0),
           value: args.materializedTailTokens(1),
@@ -475,7 +475,7 @@ const dsl = createParser({
 ```
 
 **What changed:**
-- Instead of writing `inline: (tokens, ctx) => { const args = parsePipeArgs(tokens, ctx); ... }`, you write `inline: (args, _ctx) => { ... }`.
+- Instead of writing `inline: (tokens, ctx) => { const args = parsePipeArgs(tokens, ctx); ... }`, you write `inline: (args) => { ... }`.
 - `createPipeHandlers` calls `parsePipeArgs` for you and passes the result as the first argument.
 - The handler definition uses the `PipeHandlerDefinition` interface, which accepts `inline`, `raw`, and `block` methods that receive `PipeArgs` directly.
 
@@ -486,7 +486,7 @@ If you want the URL-as-display-text fallback from Step 6.2:
 ```ts
 ...createPipeHandlers({
   link: {
-    inline: (args, _ctx) => {
+    inline: (args) => {
       const url = args.text(0);
       const display = args.materializedTailTokens(1);
       return {
@@ -602,7 +602,7 @@ const dsl = createParser({
     ...createSimpleInlineHandlers(["bold", "italic"]),
     ...createPipeHandlers({
       link: {
-        inline: (args, _ctx) => {
+        inline: (args) => {
           const url = args.text(0);
           const display = args.materializedTailTokens(1);
           return {

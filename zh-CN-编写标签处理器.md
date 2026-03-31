@@ -105,7 +105,7 @@ const simple = createSimpleInlineHandlers(["bold", "italic", "underline"]);
 // 需要管道参数的用 createPipeHandlers
 const piped = createPipeHandlers({
     link: {
-        inline: (args, _ctx) => ({
+        inline: (args) => ({
             type: "link",
             url: args.text(0),
             value: args.materializedTailTokens(1),
@@ -184,7 +184,7 @@ raw/block handler 里拆 `arg` 参数的首选：
 
 ```ts
 code: {
-    raw: (arg, content, _ctx) => {
+    raw: (arg, content) => {
         const parts = parsePipeTextList(arg ?? "");
         return {type: "code", lang: parts[0] || "text", value: content};
     },

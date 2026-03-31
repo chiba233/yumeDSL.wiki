@@ -43,7 +43,7 @@ const chatParser = createParser({
         // Link handler with URL sanitization (see Step 4)
         ...createPipeHandlers({
             link: {
-                inline(args: PipeArgs, _ctx?: DslContext): TokenDraft {
+                inline(args: PipeArgs): TokenDraft {
                     const rawUrl = args.text(0);
                     const url = sanitizeUrl(rawUrl);
                     return {
@@ -379,7 +379,7 @@ function sanitizeUrl(raw: string): string | undefined {
 ```ts
 const handlers = createPipeHandlers({
     link: {
-        inline(args: PipeArgs, _ctx?: DslContext): TokenDraft {
+        inline(args: PipeArgs): TokenDraft {
             const rawUrl = args.text(0);
             const url = sanitizeUrl(rawUrl);
             const displayTokens = args.materializedTailTokens(1);
@@ -555,7 +555,7 @@ const chatParser = createParser({
         ...createSimpleInlineHandlers(["bold", "italic", "underline", "strike", "code"]),
         ...createPipeHandlers({
             link: {
-                inline(args: PipeArgs, _ctx?: DslContext): TokenDraft {
+                inline(args: PipeArgs): TokenDraft {
                     const rawUrl = args.text(0);
                     const url = sanitizeUrl(rawUrl);
                     const display = args.materializedTailTokens(1);

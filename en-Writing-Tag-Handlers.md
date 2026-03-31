@@ -103,7 +103,7 @@ const simple = createSimpleInlineHandlers(["bold", "italic", "underline"]);
 // Pipe-aware tags via createPipeHandlers
 const piped = createPipeHandlers({
     link: {
-        inline: (args, _ctx) => ({
+        inline: (args) => ({
             type: "link",
             url: args.text(0),
             value: args.materializedTailTokens(1),
@@ -181,7 +181,7 @@ Go-to for raw/block handlers splitting the `arg` parameter:
 
 ```ts
 code: {
-    raw: (arg, content, _ctx) => {
+    raw: (arg, content) => {
         const parts = parsePipeTextList(arg ?? "");
         return { type: "code", lang: parts[0] || "text", value: content };
     },
