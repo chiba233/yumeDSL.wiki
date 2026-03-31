@@ -104,7 +104,7 @@ import {
 const handlers = createPipeHandlers({
     // 仅 inline: $$link(https://example.com | click here)$$
     link: {
-        inline(args: PipeArgs): TokenDraft {
+        inline(args: PipeArgs, _ctx?: DslContext): TokenDraft {
             return {
                 type: "link",
                 url: args.text(0),
@@ -115,14 +115,14 @@ const handlers = createPipeHandlers({
 
     // Inline + block: $$info(tip)$$ 或 $$info(tip)*\ncontent\n*end$$
     info: {
-        inline(args: PipeArgs): TokenDraft {
+        inline(args: PipeArgs, _ctx?: DslContext): TokenDraft {
             return {
                 type: "info",
                 title: args.text(0),
                 value: args.materializedTailTokens(1),
             };
         },
-        block(args: PipeArgs, content: TextToken[]): TokenDraft {
+        block(args: PipeArgs, content: TextToken[], _ctx?: DslContext): TokenDraft {
             return {
                 type: "info",
                 title: args.text(0),
@@ -133,7 +133,7 @@ const handlers = createPipeHandlers({
 
     // 仅 raw: $$code(ts)%\nconst x = 1;\n%end$$
     code: {
-        raw(args: PipeArgs, content: string): TokenDraft {
+        raw(args: PipeArgs, content: string, _ctx?: DslContext): TokenDraft {
             return {
                 type: "code",
                 lang: args.text(0, "text"),

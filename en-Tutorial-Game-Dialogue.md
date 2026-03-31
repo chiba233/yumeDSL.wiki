@@ -2,21 +2,23 @@
 
 [<< Home](Home)
 
-Build a complete visual novel / game dialogue DSL from scratch. By the end you will have color, shake, wait, speed, speaker, and choice tags -- plus a typewriter renderer that consumes the token tree.
+Build a complete visual novel / game dialogue DSL from scratch. By the end you will have color, shake, wait, speed,
+speaker, and choice tags -- plus a typewriter renderer that consumes the token tree.
 
 ---
 
 ## The Scenario
 
-You are building a visual novel engine. Text is written by writers and designers, not programmers. They need a small markup language embedded in their script files:
+You are building a visual novel engine. Text is written by writers and designers, not programmers. They need a small
+markup language embedded in their script files:
 
-| Tag | Form | Purpose |
-|---|---|---|
-| `$$color(red \| This text is red)$$` | inline, pipe | Color a span of text |
-| `$$shake(This text shakes)$$` | inline | Apply a shake animation to text |
-| `$$wait(500)$$` | inline | Pause the typewriter for 500 ms (no visible output) |
-| `$$speed(50)$$` | inline | Change typewriter speed to 50 ms/char |
-| `$$speaker(Alice)* ... *end$$` | block | Attribute a block of dialogue to a character |
+| Tag                                  | Form         | Purpose                                             |
+|--------------------------------------|--------------|-----------------------------------------------------|
+| `$$color(red \| This text is red)$$` | inline, pipe | Color a span of text                                |
+| `$$shake(This text shakes)$$`        | inline       | Apply a shake animation to text                     |
+| `$$wait(500)$$`                      | inline       | Pause the typewriter for 500 ms (no visible output) |
+| `$$speed(50)$$`                      | inline       | Change typewriter speed to 50 ms/char               |
+| `$$speaker(Alice)* ... *end$$`       | block        | Attribute a block of dialogue to a character        |
 
 ### Sample dialogue script
 
@@ -34,7 +36,8 @@ $$speed(30)$$Yes... it was $$color(red | terrifying)$$.
 *end$$
 ```
 
-Two speakers, nested inline tags inside block tags, a pause between sentences, and a speed change. The rest of this tutorial shows how to parse that script and feed the result into a typewriter renderer.
+Two speakers, nested inline tags inside block tags, a pause between sentences, and a speed change. The rest of this
+tutorial shows how to parse that script and feed the result into a typewriter renderer.
 
 ---
 
@@ -44,29 +47,31 @@ Two speakers, nested inline tags inside block tags, a pause between sentences, a
 
 Before writing code, decide which DSL form each tag should use:
 
-| Tag | Form | Why |
-|---|---|---|
-| **color** | inline with pipe | It wraps a span of text, and it needs an argument (the color name). Pipe separates the argument from the content: `$$color(red \| text)$$`. |
-| **shake** | inline, no pipe | It wraps text, but needs no argument -- the tag name itself is the effect. `$$shake(text)$$`. |
-| **wait** | inline | It appears in the flow of text (between sentences, inside dialogue), but it produces no visible content. Its `value` will be `""`. The argument (delay in ms) is the entire inline content. |
-| **speed** | inline | Same pattern as wait: a "command" tag that changes state. No visible output, argument is the content. |
-| **speaker** | block | It contains multiple lines of dialogue with nested tags. Block form gives writers a natural start/end structure and supports recursive parsing of the body. |
+| Tag         | Form             | Why                                                                                                                                                                                         |
+|-------------|------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **color**   | inline with pipe | It wraps a span of text, and it needs an argument (the color name). Pipe separates the argument from the content: `$$color(red \| text)$$`.                                                 |
+| **shake**   | inline, no pipe  | It wraps text, but needs no argument -- the tag name itself is the effect. `$$shake(text)$$`.                                                                                               |
+| **wait**    | inline           | It appears in the flow of text (between sentences, inside dialogue), but it produces no visible content. Its `value` will be `""`. The argument (delay in ms) is the entire inline content. |
+| **speed**   | inline           | Same pattern as wait: a "command" tag that changes state. No visible output, argument is the content.                                                                                       |
+| **speaker** | block            | It contains multiple lines of dialogue with nested tags. Block form gives writers a natural start/end structure and supports recursive parsing of the body.                                 |
 
-The distinction between "content" tags (color, shake) and "command" tags (wait, speed) is important. Content tags wrap children and render them with a visual effect. Command tags produce no visible output -- they inject a side-effect into the rendering pipeline. Both are inline because they appear within the text flow.
+The distinction between "content" tags (color, shake) and "command" tags (wait, speed) is important. Content tags wrap
+children and render them with a visual effect. Command tags produce no visible output -- they inject a side-effect into
+the rendering pipeline. Both are inline because they appear within the text flow.
 
 ### Handler implementations
 
 ```ts
 import {
-  createParser,
-  createPipeHandlers,
-  materializeTextTokens,
-  extractText,
-  declareMultilineTags,
-  type TextToken,
-  type DslContext,
-  type TagHandler,
-  type TokenDraft,
+    createParser,
+    createPipeHandlers,
+    materializeTextTokens,
+    extractText,
+    declareMultilineTags,
+    type TextToken,
+    type DslContext,
+    type TagHandler,
+    type TokenDraft,
 } from "yume-dsl-rich-text";
 
 // ── color ──────────────────────────────────────────────
@@ -81,13 +86,13 @@ import {
 // inside the colored text if they escape them.
 
 const pipeTags = createPipeHandlers({
-  color: {
-    inline: (args, ctx) => ({
-      type: "color",
-      color: args.text(0),                      // "red", "blue", "#ff0"
-      value: args.materializedTailTokens(1),     // the colored content
-    }),
-  },
+    color: {
+        inline: (args, ctx) => ({
+            type: "color",
+            color: args.text(0),                      // "red", "blue", "#ff0"
+            value: args.materializedTailTokens(1),     // the colored content
+        }),
+    },
 });
 
 // ── shake ──────────────────────────────────────────────
@@ -98,12 +103,12 @@ const pipeTags = createPipeHandlers({
 // while preserving nested tag structure (e.g., $$shake($$color(red | wow)$$)$$).
 
 const shakeHandler: Record<string, TagHandler> = {
-  shake: {
-    inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => ({
-      type: "shake",
-      value: materializeTextTokens(tokens, ctx),
-    }),
-  },
+    shake: {
+        inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => ({
+            type: "shake",
+            value: materializeTextTokens(tokens, ctx),
+        }),
+    },
 };
 
 // ── wait ───────────────────────────────────────────────
@@ -120,16 +125,16 @@ const shakeHandler: Record<string, TagHandler> = {
 // awkward for a tiny command embedded in a paragraph.
 
 const waitHandler: Record<string, TagHandler> = {
-  wait: {
-    inline: (tokens: TextToken[], _ctx?: DslContext): TokenDraft => {
-      const ms = parseInt(extractText(tokens), 10) || 0;
-      return {
-        type: "wait",
-        delay: ms,
-        value: "",    // no visible content
-      };
+    wait: {
+        inline: (tokens: TextToken[], _ctx?: DslContext): TokenDraft => {
+            const ms = parseInt(extractText(tokens), 10) || 0;
+            return {
+                type: "wait",
+                delay: ms,
+                value: "",    // no visible content
+            };
+        },
     },
-  },
 };
 
 // ── speed ──────────────────────────────────────────────
@@ -139,16 +144,16 @@ const waitHandler: Record<string, TagHandler> = {
 // The number is the new typewriter delay per character in ms.
 
 const speedHandler: Record<string, TagHandler> = {
-  speed: {
-    inline: (tokens: TextToken[], _ctx?: DslContext): TokenDraft => {
-      const ms = parseInt(extractText(tokens), 10) || 0;
-      return {
-        type: "speed",
-        delay: ms,
-        value: "",    // no visible content
-      };
+    speed: {
+        inline: (tokens: TextToken[], _ctx?: DslContext): TokenDraft => {
+            const ms = parseInt(extractText(tokens), 10) || 0;
+            return {
+                type: "speed",
+                delay: ms,
+                value: "",    // no visible content
+            };
+        },
     },
-  },
 };
 
 // ── speaker ────────────────────────────────────────────
@@ -165,32 +170,34 @@ const speedHandler: Record<string, TagHandler> = {
 //   *end$$
 
 const speakerHandler: Record<string, TagHandler> = {
-  speaker: {
-    block: (arg: string | undefined, content: TextToken[], _ctx?: DslContext): TokenDraft => ({
-      type: "speaker",
-      name: arg ?? "???",    // fallback if writer forgets the name
-      value: content,         // recursively parsed dialogue body
-    }),
-  },
+    speaker: {
+        block: (arg: string | undefined, content: TextToken[], _ctx?: DslContext): TokenDraft => ({
+            type: "speaker",
+            name: arg ?? "???",    // fallback if writer forgets the name
+            value: content,         // recursively parsed dialogue body
+        }),
+    },
 };
 
 // ── Assemble the parser ────────────────────────────────
 
 const dsl = createParser({
-  handlers: {
-    ...pipeTags,
-    ...shakeHandler,
-    ...waitHandler,
-    ...speedHandler,
-    ...speakerHandler,
-  },
-  blockTags: declareMultilineTags(["speaker"]),
+    handlers: {
+        ...pipeTags,
+        ...shakeHandler,
+        ...waitHandler,
+        ...speedHandler,
+        ...speakerHandler,
+    },
+    blockTags: declareMultilineTags(["speaker"]),
 });
 ```
 
 ### Why `declareMultilineTags`?
 
-The `speaker` tag is the only block tag, so we declare it for line-break normalization. Without this, the token tree would contain a leading `\n` after `)*` and a trailing `\n` before `*end$$`. With normalization, the body content starts cleanly on the first content line.
+The `speaker` tag is the only block tag, so we declare it for line-break normalization. Without this, the token tree
+would contain a leading `\n` after `)*` and a trailing `\n` before `*end$$`. With normalization, the body content starts
+cleanly on the first content line.
 
 ---
 
@@ -218,65 +225,65 @@ The result is an array of top-level tokens. Let us walk through them:
 
 ```ts
 [
-  // ── Token 0: Alice's dialogue block ──
-  {
-    type: "speaker",
-    name: "Alice",
-    id: "rt-...",
-    value: [
-      // Line 1: "Hello! " + color tag + "."
-      { type: "text", value: "Hello! ", id: "rt-..." },
-      {
-        type: "color",
-        color: "blue",
+    // ── Token 0: Alice's dialogue block ──
+    {
+        type: "speaker",
+        name: "Alice",
         id: "rt-...",
         value: [
-          { type: "text", value: "Nice to meet you", id: "rt-..." }
+            // Line 1: "Hello! " + color tag + "."
+            {type: "text", value: "Hello! ", id: "rt-..."},
+            {
+                type: "color",
+                color: "blue",
+                id: "rt-...",
+                value: [
+                    {type: "text", value: "Nice to meet you", id: "rt-..."}
+                ]
+            },
+            {type: "text", value: ".\n", id: "rt-..."},
+
+            // Line 2: wait command (no visible text)
+            {type: "wait", delay: 300, value: "", id: "rt-..."},
+
+            // Line 3: text + shake tag + text
+            {type: "text", value: "\nHave you seen the ", id: "rt-..."},
+            {
+                type: "shake",
+                id: "rt-...",
+                value: [
+                    {type: "text", value: "strange creature", id: "rt-..."}
+                ]
+            },
+            {type: "text", value: " in the forest?\n", id: "rt-..."},
         ]
-      },
-      { type: "text", value: ".\n", id: "rt-..." },
+    },
 
-      // Line 2: wait command (no visible text)
-      { type: "wait", delay: 300, value: "", id: "rt-..." },
+    // ── Between blocks: whitespace ──
+    {type: "text", value: "\n\n", id: "rt-..."},
 
-      // Line 3: text + shake tag + text
-      { type: "text", value: "\nHave you seen the ", id: "rt-..." },
-      {
-        type: "shake",
+    // ── Token 1: Bob's dialogue block ──
+    {
+        type: "speaker",
+        name: "Bob",
         id: "rt-...",
         value: [
-          { type: "text", value: "strange creature", id: "rt-..." }
+            // speed command at the start of the line
+            {type: "speed", delay: 30, value: "", id: "rt-..."},
+
+            // "Yes... it was " + color tag + "."
+            {type: "text", value: "Yes... it was ", id: "rt-..."},
+            {
+                type: "color",
+                color: "red",
+                id: "rt-...",
+                value: [
+                    {type: "text", value: "terrifying", id: "rt-..."}
+                ]
+            },
+            {type: "text", value: ".\n", id: "rt-..."},
         ]
-      },
-      { type: "text", value: " in the forest?\n", id: "rt-..." },
-    ]
-  },
-
-  // ── Between blocks: whitespace ──
-  { type: "text", value: "\n\n", id: "rt-..." },
-
-  // ── Token 1: Bob's dialogue block ──
-  {
-    type: "speaker",
-    name: "Bob",
-    id: "rt-...",
-    value: [
-      // speed command at the start of the line
-      { type: "speed", delay: 30, value: "", id: "rt-..." },
-
-      // "Yes... it was " + color tag + "."
-      { type: "text", value: "Yes... it was ", id: "rt-..." },
-      {
-        type: "color",
-        color: "red",
-        id: "rt-...",
-        value: [
-          { type: "text", value: "terrifying", id: "rt-..." }
-        ]
-      },
-      { type: "text", value: ".\n", id: "rt-..." },
-    ]
-  },
+    },
 ]
 ```
 
@@ -292,22 +299,23 @@ Key observations:
 
 ## Step 3: Build a Typewriter Renderer
 
-Now connect the token tree to a real rendering engine. This typewriter state machine walks the tree and produces a queue of timed rendering instructions.
+Now connect the token tree to a real rendering engine. This typewriter state machine walks the tree and produces a queue
+of timed rendering instructions.
 
 ### Rendering instruction types
 
 ```ts
 // A single instruction for the rendering engine
 type RenderOp =
-  | { kind: "char"; char: string; delay: number; styles: StyleStack }
-  | { kind: "pause"; delay: number }
-  | { kind: "speaker"; name: string }
-  | { kind: "linebreak" };
+    | { kind: "char"; char: string; delay: number; styles: StyleStack }
+    | { kind: "pause"; delay: number }
+    | { kind: "speaker"; name: string }
+    | { kind: "linebreak" };
 
 // Style state: which effects are active at any point
 interface StyleState {
-  color: string | null;
-  shake: boolean;
+    color: string | null;
+    shake: boolean;
 }
 
 // Stack of active styles (for nesting: color inside shake, etc.)
@@ -317,75 +325,75 @@ type StyleStack = StyleState;
 ### The renderer
 
 ```ts
-import { walkTokens, type TextToken } from "yume-dsl-rich-text";
+import {walkTokens, type TextToken} from "yume-dsl-rich-text";
 
 function buildRenderQueue(tokens: TextToken[]): RenderOp[] {
-  const ops: RenderOp[] = [];
-  let speed = 50; // default: 50ms per character
+    const ops: RenderOp[] = [];
+    let speed = 50; // default: 50ms per character
 
-  // We need to track style context as we descend into the tree.
-  // walkTokens visits depth-first pre-order, so we can maintain
-  // a style stack by examining the parent chain.
+    // We need to track style context as we descend into the tree.
+    // walkTokens visits depth-first pre-order, so we can maintain
+    // a style stack by examining the parent chain.
 
-  // Helper: compute current styles from the token's ancestor chain.
-  // In a real engine you would maintain an explicit stack; here we
-  // use a simplified approach for clarity.
-  function getStyles(token: TextToken, parent: TextToken | null): StyleStack {
-    const state: StyleState = { color: null, shake: false };
+    // Helper: compute current styles from the token's ancestor chain.
+    // In a real engine you would maintain an explicit stack; here we
+    // use a simplified approach for clarity.
+    function getStyles(token: TextToken, parent: TextToken | null): StyleStack {
+        const state: StyleState = {color: null, shake: false};
 
-    // Walk up through ancestors by checking token context
-    // For this tutorial, we read color/shake from the immediate parent
-    if (parent) {
-      if (parent.type === "color" && typeof parent.color === "string") {
-        state.color = parent.color;
-      }
-      if (parent.type === "shake") {
-        state.shake = true;
-      }
-    }
-    return state;
-  }
-
-  walkTokens(tokens, {
-    // ── Speaker: emit a speaker header ──
-    speaker: (token) => {
-      if (typeof token.name === "string") {
-        ops.push({ kind: "speaker", name: token.name });
-      }
-      // Children will be visited automatically by walkTokens
-    },
-
-    // ── Text: queue each character with the current speed ──
-    text: (token, ctx) => {
-      if (typeof token.value !== "string") return;
-      const styles = getStyles(token, ctx.parent);
-
-      for (const char of token.value) {
-        if (char === "\n") {
-          ops.push({ kind: "linebreak" });
-        } else {
-          ops.push({ kind: "char", char, delay: speed, styles });
+        // Walk up through ancestors by checking token context
+        // For this tutorial, we read color/shake from the immediate parent
+        if (parent) {
+            if (parent.type === "color" && typeof parent.color === "string") {
+                state.color = parent.color;
+            }
+            if (parent.type === "shake") {
+                state.shake = true;
+            }
         }
-      }
-    },
+        return state;
+    }
 
-    // ── Wait: insert a pause ──
-    wait: (token) => {
-      const delay = typeof token.delay === "number" ? token.delay : 0;
-      ops.push({ kind: "pause", delay });
-    },
+    walkTokens(tokens, {
+        // ── Speaker: emit a speaker header ──
+        speaker: (token) => {
+            if (typeof token.name === "string") {
+                ops.push({kind: "speaker", name: token.name});
+            }
+            // Children will be visited automatically by walkTokens
+        },
 
-    // ── Speed: change the character delay ──
-    speed: (token) => {
-      const newSpeed = typeof token.delay === "number" ? token.delay : 50;
-      speed = newSpeed;
-    },
+        // ── Text: queue each character with the current speed ──
+        text: (token, ctx) => {
+            if (typeof token.value !== "string") return;
+            const styles = getStyles(token, ctx.parent);
 
-    // color and shake don't need their own visitors —
-    // their effect is picked up by the text visitor via getStyles().
-  });
+            for (const char of token.value) {
+                if (char === "\n") {
+                    ops.push({kind: "linebreak"});
+                } else {
+                    ops.push({kind: "char", char, delay: speed, styles});
+                }
+            }
+        },
 
-  return ops;
+        // ── Wait: insert a pause ──
+        wait: (token) => {
+            const delay = typeof token.delay === "number" ? token.delay : 0;
+            ops.push({kind: "pause", delay});
+        },
+
+        // ── Speed: change the character delay ──
+        speed: (token) => {
+            const newSpeed = typeof token.delay === "number" ? token.delay : 50;
+            speed = newSpeed;
+        },
+
+        // color and shake don't need their own visitors —
+        // their effect is picked up by the text visitor via getStyles().
+    });
+
+    return ops;
 }
 ```
 
@@ -396,45 +404,48 @@ const queue = buildRenderQueue(tokens);
 
 // Example: play the queue in a browser
 async function play(queue: RenderOp[]) {
-  for (const op of queue) {
-    switch (op.kind) {
-      case "speaker":
-        // Show speaker name plate
-        showSpeakerName(op.name);
-        break;
+    for (const op of queue) {
+        switch (op.kind) {
+            case "speaker":
+                // Show speaker name plate
+                showSpeakerName(op.name);
+                break;
 
-      case "char":
-        // Append one character with styles
-        appendChar(op.char, op.styles);
-        await sleep(op.delay);
-        break;
+            case "char":
+                // Append one character with styles
+                appendChar(op.char, op.styles);
+                await sleep(op.delay);
+                break;
 
-      case "pause":
-        // Freeze the typewriter
-        await sleep(op.delay);
-        break;
+            case "pause":
+                // Freeze the typewriter
+                await sleep(op.delay);
+                break;
 
-      case "linebreak":
-        appendLineBreak();
-        break;
+            case "linebreak":
+                appendLineBreak();
+                break;
+        }
     }
-  }
 }
 
 function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+    return new Promise((resolve) => setTimeout(resolve, ms));
 }
 ```
 
 ### What this demonstrates
 
-The parser does not know about typewriters, DOM elements, or animation. It produces a clean, typed token tree. The renderer walks that tree with `walkTokens` and translates each node into engine-specific instructions. This separation means:
+The parser does not know about typewriters, DOM elements, or animation. It produces a clean, typed token tree. The
+renderer walks that tree with `walkTokens` and translates each node into engine-specific instructions. This separation
+means:
 
 - **Writers** work with readable DSL markup.
 - **The parser** validates structure and produces tokens.
 - **The renderer** maps tokens to platform-specific effects.
 
-You can swap the renderer for a Unity C# renderer, a terminal renderer, or a test harness -- the parser and DSL stay the same.
+You can swap the renderer for a Unity C# renderer, a terminal renderer, or a test harness -- the parser and DSL stay the
+same.
 
 ---
 
@@ -454,25 +465,25 @@ $$choice(Run away | Fight the creature | Hide in the bushes)$$
 This is a natural fit for `createPipeHandlers` -- each pipe segment maps to a choice option:
 
 ```ts
-import { createPipeHandlers, type PipeArgs, type TokenDraft } from "yume-dsl-rich-text";
+import {createPipeHandlers, type PipeArgs, type TokenDraft} from "yume-dsl-rich-text";
 
 const choiceTag = createPipeHandlers({
-  choice: {
-    inline: (args: PipeArgs): TokenDraft => {
-      // Collect all pipe segments as plain text strings.
-      // args.parts tells us how many segments exist.
-      const options: string[] = [];
-      for (let i = 0; i < args.parts.length; i++) {
-        options.push(args.text(i));
-      }
+    choice: {
+        inline: (args: PipeArgs, _ctx?: DslContext): TokenDraft => {
+            // Collect all pipe segments as plain text strings.
+            // args.parts tells us how many segments exist.
+            const options: string[] = [];
+            for (let i = 0; i < args.parts.length; i++) {
+                options.push(args.text(i));
+            }
 
-      return {
-        type: "choice",
-        options,       // ["Run away", "Fight the creature", "Hide in the bushes"]
-        value: "",     // no display content -- the renderer shows buttons
-      };
+            return {
+                type: "choice",
+                options,       // ["Run away", "Fight the creature", "Hide in the bushes"]
+                value: "",     // no display content -- the renderer shows buttons
+            };
+        },
     },
-  },
 });
 ```
 
@@ -480,15 +491,15 @@ const choiceTag = createPipeHandlers({
 
 ```ts
 const dsl = createParser({
-  handlers: {
-    ...pipeTags,
-    ...shakeHandler,
-    ...waitHandler,
-    ...speedHandler,
-    ...speakerHandler,
-    ...choiceTag,           // ← add choice
-  },
-  blockTags: declareMultilineTags(["speaker"]),
+    handlers: {
+        ...pipeTags,
+        ...shakeHandler,
+        ...waitHandler,
+        ...speedHandler,
+        ...speakerHandler,
+        ...choiceTag,           // ← add choice
+    },
+    blockTags: declareMultilineTags(["speaker"]),
 });
 ```
 
@@ -498,55 +509,60 @@ Add a handler for the new token type in the `walkTokens` visitor:
 
 ```ts
 walkTokens(tokens, {
-  // ... existing handlers ...
+    // ... existing handlers ...
 
-  choice: (token) => {
-    if (Array.isArray(token.options)) {
-      ops.push({
-        kind: "choice" as const,
-        options: token.options as string[],
-      });
-    }
-  },
+    choice: (token) => {
+        if (Array.isArray(token.options)) {
+            ops.push({
+                kind: "choice" as const,
+                options: token.options as string[],
+            });
+        }
+    },
 });
 ```
 
 In the browser renderer, `choice` ops create clickable buttons:
 
 ```ts
-case "choice":
-  // Pause typewriter and show choice buttons
-  const chosen = await showChoiceButtons(op.options);
-  handlePlayerChoice(chosen);
-  break;
+case
+"choice"
+:
+// Pause typewriter and show choice buttons
+const chosen = await showChoiceButtons(op.options);
+handlePlayerChoice(chosen);
+break;
 ```
 
 ### Why inline?
 
-A choice tag appears inside dialogue flow, after the question text. It does not span multiple lines of content -- it is a single command that lists options. Inline is the right form. The pipe divider naturally separates the options, so `createPipeHandlers` handles the splitting.
+A choice tag appears inside dialogue flow, after the question text. It does not span multiple lines of content -- it is
+a single command that lists options. Inline is the right form. The pipe divider naturally separates the options, so
+`createPipeHandlers` handles the splitting.
 
 ---
 
 ## Step 5: Custom Syntax for Your Game Engine
 
-Some game engines use `$` for variable interpolation (e.g., `$playerName`). Having `$$` as the DSL prefix would conflict. Use `createEasySyntax` to switch to `@@`:
+Some game engines use `$` for variable interpolation (e.g., `$playerName`). Having `$$` as the DSL prefix would
+conflict. Use `createEasySyntax` to switch to `@@`:
 
 ```ts
-import { createEasySyntax, createParser } from "yume-dsl-rich-text";
+import {createEasySyntax, createParser} from "yume-dsl-rich-text";
 
-const syntax = createEasySyntax({ tagPrefix: "@@" });
+const syntax = createEasySyntax({tagPrefix: "@@"});
 
 const dsl = createParser({
-  syntax,
-  handlers: {
-    ...pipeTags,
-    ...shakeHandler,
-    ...waitHandler,
-    ...speedHandler,
-    ...speakerHandler,
-    ...choiceTag,
-  },
-  blockTags: declareMultilineTags(["speaker"]),
+    syntax,
+    handlers: {
+        ...pipeTags,
+        ...shakeHandler,
+        ...waitHandler,
+        ...speedHandler,
+        ...speakerHandler,
+        ...choiceTag,
+    },
+    blockTags: declareMultilineTags(["speaker"]),
 });
 ```
 
@@ -566,21 +582,25 @@ Have you seen the @@shake(strange creature)@@ in the forest?
 *end@@
 ```
 
-The handlers are unchanged. Only the writer-facing syntax is different. `createEasySyntax` derives all compound tokens from the new prefix:
+The handlers are unchanged. Only the writer-facing syntax is different. `createEasySyntax` derives all compound tokens
+from the new prefix:
 
-| Token | Default (`$$`) | Custom (`@@`) |
-|---|---|---|
-| `tagPrefix` | `$$` | `@@` |
-| `endTag` | `)$$` | `)@@` |
-| `rawClose` | `%end$$` | `%end@@` |
-| `blockClose` | `*end$$` | `*end@@` |
+| Token        | Default (`$$`) | Custom (`@@`) |
+|--------------|----------------|---------------|
+| `tagPrefix`  | `$$`           | `@@`          |
+| `endTag`     | `)$$`          | `)@@`         |
+| `rawClose`   | `%end$$`       | `%end@@`      |
+| `blockClose` | `*end$$`       | `*end@@`      |
 
-The `tagOpen`, `tagClose`, `tagDivider`, `rawOpen`, `blockOpen`, and `escapeChar` tokens remain at their defaults: `(`, `)`, `|`, `)%`, `)*`, `\`.
+The `tagOpen`, `tagClose`, `tagDivider`, `rawOpen`, `blockOpen`, and `escapeChar` tokens remain at their defaults: `(`,
+`)`, `|`, `)%`, `)*`, `\`.
 
 ### When to use `createEasySyntax` vs `createSyntax`
 
-- **`createEasySyntax`** -- change one or two base tokens and let compound tokens auto-derive. Recommended for most cases.
-- **`createSyntax`** -- full manual control. Use when your syntax is irregular (e.g., different open/close bracket types, non-standard raw/block markers).
+- **`createEasySyntax`** -- change one or two base tokens and let compound tokens auto-derive. Recommended for most
+  cases.
+- **`createSyntax`** -- full manual control. Use when your syntax is irregular (e.g., different open/close bracket
+  types, non-standard raw/block markers).
 
 ---
 
@@ -590,22 +610,26 @@ This tutorial covered four core concepts:
 
 ### 1. Choosing the right tag form
 
-| Need | Form | Example |
-|---|---|---|
-| Wrap text with an effect | inline | `$$color(red \| text)$$`, `$$shake(text)$$` |
-| Inject a command into text flow | inline (value `""`) | `$$wait(500)$$`, `$$speed(50)$$` |
-| Contain multiple lines of content | block | `$$speaker(Alice)* ... *end$$` |
+| Need                              | Form                | Example                                     |
+|-----------------------------------|---------------------|---------------------------------------------|
+| Wrap text with an effect          | inline              | `$$color(red \| text)$$`, `$$shake(text)$$` |
+| Inject a command into text flow   | inline (value `""`) | `$$wait(500)$$`, `$$speed(50)$$`            |
+| Contain multiple lines of content | block               | `$$speaker(Alice)* ... *end$$`              |
 
-The decision comes down to: does the tag **wrap content** or **issue a command**? Does it span one phrase or multiple lines?
+The decision comes down to: does the tag **wrap content** or **issue a command**? Does it span one phrase or multiple
+lines?
 
 ### 2. "Command" tags vs "content" tags
 
 Both are inline, but they differ in how the renderer treats them:
 
-- **Content tags** (color, shake) produce `value: TextToken[]` -- the renderer recurses into children and applies visual effects.
-- **Command tags** (wait, speed) produce `value: ""` -- the renderer reads the tag's metadata fields (`delay`) and changes its internal state.
+- **Content tags** (color, shake) produce `value: TextToken[]` -- the renderer recurses into children and applies visual
+  effects.
+- **Command tags** (wait, speed) produce `value: ""` -- the renderer reads the tag's metadata fields (`delay`) and
+  changes its internal state.
 
-The parser treats them identically. The semantic difference lives entirely in your handler's return value and your renderer's interpretation.
+The parser treats them identically. The semantic difference lives entirely in your handler's return value and your
+renderer's interpretation.
 
 ### 3. Connecting the parser to a rendering engine
 
@@ -615,12 +639,15 @@ The parser treats them identically. The semantic difference lives entirely in yo
 - Access `ctx.parent` to inherit styles from ancestor tags.
 - Maintain mutable state (like `speed`) across the traversal.
 
-The parser is framework-agnostic. The same token tree can feed a DOM typewriter, a Unity coroutine, a terminal emulator, or a test assertion.
+The parser is framework-agnostic. The same token tree can feed a DOM typewriter, a Unity coroutine, a terminal emulator,
+or a test assertion.
 
 ### 4. Adapting syntax to your environment
 
-`createEasySyntax({ tagPrefix: "@@" })` changes the writer-facing syntax without touching handlers. This lets you avoid conflicts with your engine's existing conventions (`$` for variables, `#` for comments, etc.).
+`createEasySyntax({ tagPrefix: "@@" })` changes the writer-facing syntax without touching handlers. This lets you avoid
+conflicts with your engine's existing conventions (`$` for variables, `#` for comments, etc.).
 
 ---
 
-**Next:** [Tutorial: Safe UGC Chat](en-Tutorial-Safe-UGC) -- whitelist tags, block dangerous forms, and handle malformed input in a user-generated-content system.
+**Next:** [Tutorial: Safe UGC Chat](en-Tutorial-Safe-UGC) -- whitelist tags, block dangerous forms, and handle malformed
+input in a user-generated-content system.

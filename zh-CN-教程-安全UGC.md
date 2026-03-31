@@ -43,7 +43,7 @@ const chatParser = createParser({
         // 带 URL 清理的链接处理器（见第 4 步）
         ...createPipeHandlers({
             link: {
-                inline(args: PipeArgs): TokenDraft {
+                inline(args: PipeArgs, _ctx?: DslContext): TokenDraft {
                     const rawUrl = args.text(0);
                     const url = sanitizeUrl(rawUrl);
                     return {
@@ -378,7 +378,7 @@ function sanitizeUrl(raw: string): string | undefined {
 ```ts
 const handlers = createPipeHandlers({
     link: {
-        inline(args: PipeArgs): TokenDraft {
+        inline(args: PipeArgs, _ctx?: DslContext): TokenDraft {
             const rawUrl = args.text(0);
             const url = sanitizeUrl(rawUrl);
             const displayTokens = args.materializedTailTokens(1);
@@ -395,7 +395,7 @@ const handlers = createPipeHandlers({
             return {
                 type: "link",
                 url,
-                value: displayTokens.length > 0 ? displayTokens : [{ type: "text", value: url, id: "" }],
+                value: displayTokens.length > 0 ? displayTokens : [{type: "text", value: url, id: ""}],
             };
         },
     },
@@ -554,7 +554,7 @@ const chatParser = createParser({
         ...createSimpleInlineHandlers(["bold", "italic", "underline", "strike", "code"]),
         ...createPipeHandlers({
             link: {
-                inline(args: PipeArgs): TokenDraft {
+                inline(args: PipeArgs, _ctx?: DslContext): TokenDraft {
                     const rawUrl = args.text(0);
                     const url = sanitizeUrl(rawUrl);
                     const display = args.materializedTailTokens(1);
