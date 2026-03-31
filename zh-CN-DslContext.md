@@ -49,6 +49,19 @@ interface DslContext {
 | **用 createParser 且没有自定义 handler** | 完全不用管                                                       |
 | **旧 handler 没接 ctx 参数**           | 能跑（JS 会忽略多余参数），但管道分割和转义会用模块默认值。换了自定义语法就会出问题——加一行 `ctx` 参数就好 |
 
+### ctx 到底要不要写
+
+ctx 由框架（解析器或 `createPipeHandlers`）**保证提供**，你不需要自己传——只需要决定**回调里要不要接收它**。
+
+| 场景                                                                            | 要不要声明 ctx                                               |
+|-------------------------------------------------------------------------------|---------------------------------------------------------|
+| 回调里调了 `parsePipeArgs`、`materializeTextTokens`、`createTextToken` 等需要 ctx 的工具函数 | **要写** `(tokens, ctx) =>`                               |
+| 回调里只做简单透传或运算，不调任何需要 ctx 的函数                                                   | **可以省略** `(args) =>`                                    |
+| 用 `createPipeHandlers`，回调体内不需要 ctx                                            | **可以省略**——`createPipeHandlers` 在构造 PipeArgs 时已经用过 ctx 了 |
+
+TypeScript 允许省略没用到的尾参数，所以省略 ctx 不会报错也不会影响运行。未来大版本会把 ctx 改为 required，但这只表示"
+框架保证提供"，不是"你必须声明"。
+
 ### 写 handler 时的标准写法
 
 ```ts

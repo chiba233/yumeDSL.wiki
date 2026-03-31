@@ -49,6 +49,18 @@ Just two fields. Very lightweight.
 | **Using createParser without custom handlers** | Don't need to think about it at all |
 | **Old handler that doesn't accept ctx** | Still works (JS ignores extra args), but pipe splitting and escaping fall back to module defaults. Switch to custom syntax and handlers silently use the wrong delimiters — adding `ctx` is a one-line fix |
 
+### Do I need to declare ctx in my callback?
+
+ctx is **guaranteed provided** by the framework (the parser or `createPipeHandlers`) — you never pass it yourself. You only decide whether to **accept it in your callback**.
+
+| Scenario | Declare ctx? |
+|----------|-------------|
+| Your callback calls `parsePipeArgs`, `materializeTextTokens`, `createTextToken`, or other ctx-aware utilities | **Yes** — write `(tokens, ctx) =>` |
+| Your callback only does simple passthrough or computation, no ctx-aware calls | **Can omit** — write `(args) =>` |
+| Using `createPipeHandlers` and your callback doesn't need ctx | **Can omit** — `createPipeHandlers` already used ctx when constructing PipeArgs |
+
+TypeScript allows omitting unused trailing parameters, so omitting ctx won't cause errors or affect behavior. A future major version will make ctx required in the type signature, but that only means "the framework guarantees it's provided", not "you must declare it".
+
 ### Standard pattern in a handler
 
 ```ts
