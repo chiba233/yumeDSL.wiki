@@ -38,7 +38,7 @@ const titledHandler = (type: string, defaultTitle: string): TagHandler => ({
 });
 
 const collapseHandler: TagHandler = {
-    block: (arg, tokens): TokenDraft => ({type: "collapse", title: arg || "详情", value: tokens}),
+    block: (arg, tokens, ctx): TokenDraft => ({type: "collapse", title: arg || "详情", value: tokens}),
     raw: (arg, content, ctx): TokenDraft => ({
         type: "collapse", title: arg || "详情",
         value: [createToken({type: "text", value: content}, undefined, ctx)],
