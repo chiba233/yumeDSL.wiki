@@ -26,7 +26,6 @@
 - [React Rendering](en-React-Rendering)
 - [Exports](en-Exports)
 - [Deprecated API](en-Deprecated-API)
-- [Changelog](en-Changelog)
 - [Contributing](en-Contributing)
 - [Security](en-Security)
 
@@ -54,6 +53,5 @@
 - [React 渲染](zh-CN-React-渲染)
 - [导出一览](zh-CN-导出一览)
 - [待弃用 API](zh-CN-待弃用-API)
-- [更新日志](zh-CN-更新日志)
 - [贡献指南](zh-CN-贡献指南)
 - [安全策略](zh-CN-安全策略)
