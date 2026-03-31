@@ -104,7 +104,7 @@ const pipeTags = createPipeHandlers({
 
 const shakeHandler: Record<string, TagHandler> = {
     shake: {
-        inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => ({
+        inline: (tokens, ctx) => ({
             type: "shake",
             value: materializeTextTokens(tokens, ctx),
         }),
@@ -126,13 +126,9 @@ const shakeHandler: Record<string, TagHandler> = {
 
 const waitHandler: Record<string, TagHandler> = {
     wait: {
-        inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => {
+        inline: (tokens, ctx) => {
             const ms = parseInt(extractText(tokens), 10) || 0;
-            return {
-                type: "wait",
-                delay: ms,
-                value: "",    // no visible content
-            };
+            return { type: "wait", delay: ms, value: "" };
         },
     },
 };
@@ -145,13 +141,9 @@ const waitHandler: Record<string, TagHandler> = {
 
 const speedHandler: Record<string, TagHandler> = {
     speed: {
-        inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => {
+        inline: (tokens, ctx) => {
             const ms = parseInt(extractText(tokens), 10) || 0;
-            return {
-                type: "speed",
-                delay: ms,
-                value: "",    // no visible content
-            };
+            return { type: "speed", delay: ms, value: "" };
         },
     },
 };
@@ -171,7 +163,7 @@ const speedHandler: Record<string, TagHandler> = {
 
 const speakerHandler: Record<string, TagHandler> = {
     speaker: {
-        block: (arg: string | undefined, content: TextToken[], ctx?: DslContext): TokenDraft => ({
+        block: (arg, content, ctx) => ({
             type: "speaker",
             name: arg ?? "???",    // fallback if writer forgets the name
             value: content,         // recursively parsed dialogue body
@@ -465,11 +457,11 @@ $$choice(Run away | Fight the creature | Hide in the bushes)$$
 This is a natural fit for `createPipeHandlers` -- each pipe segment maps to a choice option:
 
 ```ts
-import {createPipeHandlers, type PipeArgs, type TokenDraft} from "yume-dsl-rich-text";
+import { createPipeHandlers } from "yume-dsl-rich-text";
 
 const choiceTag = createPipeHandlers({
     choice: {
-        inline: (args: PipeArgs, ctx: DslContext): TokenDraft => {
+        inline: (args, ctx) => {
             // Collect all pipe segments as plain text strings.
             // args.parts tells us how many segments exist.
             const options: string[] = [];

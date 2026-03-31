@@ -99,7 +99,7 @@ const pipeTags = createPipeHandlers({
 
 const shakeHandler: Record<string, TagHandler> = {
   shake: {
-    inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => ({
+    inline: (tokens, ctx) => ({
       type: "shake",
       value: materializeTextTokens(tokens, ctx),
     }),
@@ -120,13 +120,9 @@ const shakeHandler: Record<string, TagHandler> = {
 
 const waitHandler: Record<string, TagHandler> = {
   wait: {
-    inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => {
+    inline: (tokens, ctx) => {
       const ms = parseInt(extractText(tokens), 10) || 0;
-      return {
-        type: "wait",
-        delay: ms,
-        value: "",    // 无可见内容
-      };
+      return { type: "wait", delay: ms, value: "" };
     },
   },
 };
@@ -139,13 +135,9 @@ const waitHandler: Record<string, TagHandler> = {
 
 const speedHandler: Record<string, TagHandler> = {
   speed: {
-    inline: (tokens: TextToken[], ctx?: DslContext): TokenDraft => {
+    inline: (tokens, ctx) => {
       const ms = parseInt(extractText(tokens), 10) || 0;
-      return {
-        type: "speed",
-        delay: ms,
-        value: "",    // 无可见内容
-      };
+      return { type: "speed", delay: ms, value: "" };
     },
   },
 };
@@ -165,7 +157,7 @@ const speedHandler: Record<string, TagHandler> = {
 
 const speakerHandler: Record<string, TagHandler> = {
   speaker: {
-    block: (arg: string | undefined, content: TextToken[], ctx?: DslContext): TokenDraft => ({
+    block: (arg, content, ctx) => ({
       type: "speaker",
       name: arg ?? "???",    // 作者忘记写名字时的回退值
       value: content,         // 递归解析的对话主体
@@ -453,11 +445,11 @@ $$choice(Run away | Fight the creature | Hide in the bushes)$$
 这天然适合 `createPipeHandlers`——每个 pipe 段映射到一个选项：
 
 ```ts
-import { createPipeHandlers, type PipeArgs, type TokenDraft } from "yume-dsl-rich-text";
+import { createPipeHandlers } from "yume-dsl-rich-text";
 
 const choiceTag = createPipeHandlers({
   choice: {
-    inline: (args: PipeArgs, ctx: DslContext): TokenDraft => {
+    inline: (args, ctx) => {
       // 将所有 pipe 段收集为纯文本字符串。
       // args.parts 告诉我们有多少段。
       const options: string[] = [];
