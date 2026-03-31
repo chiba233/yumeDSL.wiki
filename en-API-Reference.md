@@ -273,7 +273,7 @@ stripRichText("");
 
 ---
 
-## `parseStructural(text, options?)` -- structural parse
+## parseStructural -- Structural Parse
 
 ```ts
 function parseStructural(text: string, options?: StructuralParseOptions): StructuralNode[];
