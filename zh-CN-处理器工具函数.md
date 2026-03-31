@@ -33,13 +33,13 @@
 
 ### 快速选择
 
-| 你想干嘛 | 用什么 |
-|---------|-------|
-| inline handler 里拆管道参数 | `parsePipeArgs(tokens, ctx)` |
+| 你想干嘛                              | 用什么                                 |
+|-----------------------------------|-------------------------------------|
+| inline handler 里拆管道参数             | `parsePipeArgs(tokens, ctx)`        |
 | raw/block handler 里拆 arg 字符串的管道参数 | `parsePipeTextArgs(arg ?? "", ctx)` |
-| 只要纯字符串数组，不要 token | `parsePipeTextList(text, ctx)` |
-| 从 token 树提纯文本（搜索/展示用） | `extractText(tokens)` |
-| 手动造一个文本 token | `createTextToken(value, ctx)` |
+| 只要纯字符串数组，不要 token                 | `parsePipeTextList(text, ctx)`      |
+| 从 token 树提纯文本（搜索/展示用）             | `extractText(tokens)`               |
+| 手动造一个文本 token                     | `createTextToken(value, ctx)`       |
 
 ---
 

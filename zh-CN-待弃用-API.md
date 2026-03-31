@@ -8,7 +8,8 @@
 
 ## 一句话总结
 
-旧代码用模块级隐式状态（`withSyntax`、`withCreateId` 等），新代码用 `DslContext` + `ParseOptions` 显式传参。另外有几个冗余的 handler 工厂也被更通用的替代了。
+旧代码用模块级隐式状态（`withSyntax`、`withCreateId` 等），新代码用 `DslContext` + `ParseOptions` 显式传参。另外有几个冗余的
+handler 工厂也被更通用的替代了。
 
 ```
 旧方式（隐式状态）                   新方式（显式传参）
@@ -31,17 +32,17 @@
 
 ## 已弃用列表
 
-| 已弃用 | 用这个替代 | 会发警告？ | 为什么弃用 |
-|-------|----------|---------|---------|
-| `withSyntax` | `DslContext` / `createParser({ syntax })` | 是 | 模块级隐式状态 |
-| `getSyntax` | `DslContext` | 是 | 同上 |
-| `withTagNameConfig` | `ParseOptions.tagName` | 是 | 同上 |
-| `withCreateId` | `DslContext` | 是 | 同上 |
-| `resetTokenIdSeed` | `DslContext.createId` | 是 | 模块级 ID 计数器 |
-| `createPipeBlockHandlers` | `createPipeHandlers` + `block` | 否 | 冗余 |
-| `createPipeRawHandlers` | `createPipeHandlers` + `raw` | 否 | 冗余 |
-| `createPassthroughTags` | `createSimpleInlineHandlers` | 否 | 命名不清晰 |
-| `ParseOptions.mode` | 直接删掉 | 否 | 只有一个值 |
+| 已弃用                       | 用这个替代                                     | 会发警告？ | 为什么弃用      |
+|---------------------------|-------------------------------------------|-------|------------|
+| `withSyntax`              | `DslContext` / `createParser({ syntax })` | 是     | 模块级隐式状态    |
+| `getSyntax`               | `DslContext`                              | 是     | 同上         |
+| `withTagNameConfig`       | `ParseOptions.tagName`                    | 是     | 同上         |
+| `withCreateId`            | `DslContext`                              | 是     | 同上         |
+| `resetTokenIdSeed`        | `DslContext.createId`                     | 是     | 模块级 ID 计数器 |
+| `createPipeBlockHandlers` | `createPipeHandlers` + `block`            | 否     | 冗余         |
+| `createPipeRawHandlers`   | `createPipeHandlers` + `raw`              | 否     | 冗余         |
+| `createPassthroughTags`   | `createSimpleInlineHandlers`              | 否     | 命名不清晰      |
+| `ParseOptions.mode`       | 直接删掉                                      | 否     | 只有一个值      |
 
 ---
 
@@ -52,11 +53,11 @@
 ```ts
 // 之前
 withSyntax(customSyntax, () => {
-    const tokens = parseRichText("...", { handlers });
+    const tokens = parseRichText("...", {handlers});
 });
 
 // 之后
-const dsl = createParser({ syntax: createSyntax(customOverrides), handlers });
+const dsl = createParser({syntax: createSyntax(customOverrides), handlers});
 const tokens = dsl.parse("...");
 ```
 
@@ -65,10 +66,10 @@ const tokens = dsl.parse("...");
 ```ts
 // 之前
 resetTokenIdSeed();
-const tokens = parseRichText("...", { handlers });
+const tokens = parseRichText("...", {handlers});
 
 // 之后
-const dsl = createParser({ handlers, createId: createEasyStableId() });
+const dsl = createParser({handlers, createId: createEasyStableId()});
 const tokens = dsl.parse("...");
 ```
 
@@ -80,8 +81,8 @@ const handlers = createPipeBlockHandlers(["info", "warning"]);
 
 // 之后
 const handlers = createPipeHandlers({
-    info: { block: true },
-    warning: { block: true },
+    info: {block: true},
+    warning: {block: true},
 });
 ```
 

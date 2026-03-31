@@ -17,12 +17,14 @@ That's what position tracking does: **stamp every token with its exact coordinat
                   ┌─────────┴──────────┐
                   ▼                     ▼
            buildPositionTracker     Parser scan
-          (build line table, O(n))  (normal parse flow)
+          (scan text once,          (normal parse flow)
+           build line table)
                   │                     │
                   ▼                     ▼
            PositionTracker          On token emit:
              .resolve(offset)       look up table → fill position
-            (binary search, O(log n))
+           (binary search on
+            the line table)
                                         │
                                         ▼
                               TextToken.position = {
@@ -32,13 +34,15 @@ That's what position tracking does: **stamp every token with its exact coordinat
 ```
 
 **When off (default):** no table, no coordinates, near-zero cost.
-**When on:** table built once O(n), each lookup O(log n).
+**When on:** table built by scanning the text once, each coordinate lookup is a binary search — both fast.
 
 ---
 
 ## Turning it on
 
-Pass `trackPositions: true` to parseRichText or parseStructural:
+Pass `trackPositions: true` to parseRichText or parseStructural. Both support it:
+- `parseRichText` → coordinates appear on `TextToken.position`
+- `parseStructural` → coordinates appear on `StructuralNode.position`
 
 ```ts
 const tokens = parseRichText("hello $$bold(world)$$", {
@@ -83,11 +87,11 @@ Every token's `position` is a `SourceSpan` — marking where it starts and ends 
 function buildPositionTracker(text: string): PositionTracker
 ```
 
-The engine behind position tracking. What it does is straightforward:
+The engine behind position tracking. What it does isn't complicated:
 
-1. **Scan the text once**, recording the offset after every newline (i.e. the first character of each line)
+1. **Scan the text once**, recording the offset after every newline (i.e. the first character of each line) into a line-offset table
 2. **Return a PositionTracker** with a `resolve(offset)` method
-3. **resolve uses binary search** on the line-offset table to figure out which line an offset belongs to, then computes line and column numbers
+3. You give `resolve` an offset, it does a binary search on the line-offset table and tells you which line and column that offset falls on
 
 ```ts
 interface PositionTracker {
@@ -146,9 +150,9 @@ const tokens = parseRichText(slice, {
 
 ## parseRichText vs parseStructural position differences
 
-The same source gives different `position.end` values from the two APIs:
+The two APIs have different position semantics: **parseRichText reflects the normalized render range, parseStructural reflects the raw source range.**
 
-Given `$$info()*\nhello\n*end$$\nnext` (27 chars):
+This means the same source gives different `position.end` values. Given `$$info()*\nhello\n*end$$\nnext` (27 chars):
 
 ```
                           parseRichText end
@@ -169,18 +173,18 @@ $$info()*\nhello\n*end$$\n next
 
 ## Performance
 
-Off = free:
+With tracking off, there's no extra cost at all. With it on, the impact is small for most use cases.
 
 | State | Cost |
 |-------|------|
 | `trackPositions: false` (default) | No line table, no position objects, near-zero overhead |
-| `trackPositions: true` | Line table O(n) once, each lookup O(log n) |
+| `trackPositions: true` | Line table built by scanning the text once, each lookup is a binary search |
 
-Benchmarks (~48 KB input):
+Here are rough numbers from the library's internal benchmarks (~48 KB input), for reference:
 
 | API | Without tracking | With tracking | Overhead |
 |-----|-----------------|---------------|----------|
-| parseRichText | 360 ms | 359 ms | ~0% |
-| parseStructural | 7.1 ms | 7.6 ms | ~7% |
+| parseRichText | ~360 ms | ~360 ms | Within measurement noise |
+| parseStructural | ~7.1 ms | ~7.6 ms | ~7% |
 
-Essentially **free** — turn it on without worry.
+For typical text sizes, the extra cost is usually negligible. The 7% on parseStructural comes from having more structural nodes that each need coordinates computed; parseRichText produces fewer tokens, so the overhead is too small to measure reliably.

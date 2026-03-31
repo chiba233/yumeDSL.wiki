@@ -5,6 +5,8 @@
 You've got a dozen tags to register (bold, link, code…) and each one needs a handler object? That's tedious.
 Handler helpers let you **register tags in bulk** — one line per tag.
 
+> This page covers "how to register quickly". For lower-level control — manual pipe splitting, unescaping, character-level scanning — see [Handler Utilities](en-Handler-Utilities).
+
 ---
 
 ## When to use which

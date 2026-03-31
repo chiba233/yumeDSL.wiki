@@ -17,12 +17,12 @@
                   ┌─────────┴──────────┐
                   ▼                     ▼
            buildPositionTracker    解析器扫描
-          （建行偏移表，O(n)）    （正常解析流程）
+          （扫一遍文本，建行偏移表）  （正常解析流程）
                   │                     │
                   ▼                     ▼
            PositionTracker         token 产出时
              .resolve(offset)      查表 → 填 position
-            （二分查找，O(log n)）
+           （在行表里二分查找）
                                         │
                                         ▼
                               TextToken.position = {
@@ -32,13 +32,16 @@
 ```
 
 **关掉时（默认）：** 不建表、不算坐标、几乎零开销。
-**打开时：** 建表一次 O(n)，之后每次查坐标 O(log n)。
+**打开时：** 建表扫一遍文本，之后每次查坐标走一次二分查找，都很快。
 
 ---
 
 ## 怎么开
 
-传 `trackPositions: true` 给 parseRichText 或 parseStructural 就行：
+传 `trackPositions: true` 给 parseRichText 或 parseStructural 就行。两者都支持：
+
+- `parseRichText` → 在 `TextToken.position` 上拿到坐标
+- `parseStructural` → 在 `StructuralNode.position` 上拿到坐标
 
 ```ts
 const tokens = parseRichText("hello $$bold(world)$$", {
@@ -83,11 +86,11 @@ interface SourceSpan {
 function buildPositionTracker(text: string): PositionTracker
 ```
 
-这是位置追踪的核心引擎。做的事情很简单：
+位置追踪的核心引擎。它做的事情不复杂：
 
-1. **扫描一遍文本**，记下每个换行符后面的偏移量（也就是每行第一个字符的位置）
+1. **扫描一遍文本**，记下每个换行符后面的偏移量（也就是每行第一个字符的位置），存成一张行偏移表
 2. **返回一个 PositionTracker**，它有一个 `resolve(offset)` 方法
-3. **resolve 用二分查找**在行偏移表里找到 offset 属于哪一行，算出行号和列号
+3. 你给 `resolve` 一个偏移量，它在行偏移表里做一次二分查找，告诉你这个偏移量在第几行第几列
 
 ```ts
 interface PositionTracker {
@@ -146,9 +149,9 @@ const tokens = parseRichText(slice, {
 
 ## parseRichText vs parseStructural 的位置差异
 
-同一段源码，两个 API 给出的 `position.end` 不一样：
+两者的位置语义不同：**parseRichText 反映规范化后的渲染范围，parseStructural 反映原始源码范围。**
 
-以 `$$info()*\nhello\n*end$$\nnext`（27 字符）为例：
+这意味着同一段源码，两个 API 给出的 `position.end` 不一样。以 `$$info()*\nhello\n*end$$\nnext`（27 字符）为例：
 
 ```
                           parseRichText 的 end
@@ -169,18 +172,19 @@ $$info()*\nhello\n*end$$\n next
 
 ## 性能
 
-不开 = 不花钱：
+关掉追踪就没有任何额外开销。打开之后，对大多数应用场景影响也很小。
 
 | 状态                          | 开销                          |
 |-----------------------------|-----------------------------|
 | `trackPositions: false`（默认） | 不分配行表、不产出 position 对象、几乎零开销 |
-| `trackPositions: true`      | 行表 O(n) 建一次，每次查坐标 O(log n)  |
+| `trackPositions: true`      | 行表扫一遍文本建好，之后每次查坐标走二分查找      |
 
-实测（~48 KB 输入）：
+下面是库内基准测试的大致量级（~48 KB 输入），供参考：
 
-| API             | 不开追踪   | 开追踪    | 额外开销 |
-|-----------------|--------|--------|------|
-| parseRichText   | 360 ms | 359 ms | ~0%  |
-| parseStructural | 7.1 ms | 7.6 ms | ~7%  |
+| API             | 不开追踪    | 开追踪     | 额外开销       |
+|-----------------|---------|---------|------------|
+| parseRichText   | ~360 ms | ~360 ms | 差异在测量噪音范围内 |
+| parseStructural | ~7.1 ms | ~7.6 ms | 约 7%       |
 
-基本可以认为**免费**——放心开。
+在常见文本规模下，额外开销通常可以忽略。parseStructural 的 7% 来自结构化节点更多、每个都要算坐标；parseRichText 由于 token
+数量相对少，开销基本测不出来。
