@@ -242,14 +242,13 @@ In other words, as long as you register multiline handlers with `createSimpleBlo
 
 ### How `blockTags` merges with auto-derivation
 
-Auto-derivation always runs as the base. When you pass `blockTags`, your declarations are **merged on top** — not a full
-replacement:
+Auto-derivation always runs as the base. When you pass `blockTags`, overrides are **per-tag, not global**:
 
-- Tags you **explicitly list** in `blockTags` → your declaration wins (completely replaces auto-derivation for that tag)
-- Tags you **don't mention** → auto-derivation stays in effect
+- Tags you **explicitly list** in `blockTags` → your declaration **completely replaces** auto-derivation for that tag (all forms, not just the ones you list — unlisted forms become disabled for that tag)
+- Tags you **don't mention** → auto-derivation stays in effect, untouched
 
 This means you only need to declare the tags that need special treatment. You never have to re-list all your raw/block
-tags just to add inline normalization to one.
+tags just to add inline normalization to one. But if you do list a tag, make sure you include **all** the forms you want — auto-derivation won't fill in the rest.
 
 ```ts
 // Only need to declare center — all other raw/block tags keep auto-derivation

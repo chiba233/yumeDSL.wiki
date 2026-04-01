@@ -160,7 +160,7 @@ Declare which tags get line-break normalization, preventing extra blank lines at
 - **`raw` / `block`**: strips one boundary line break at each end of multiline tag content
 - **`inline`**: strips the trailing `\n` immediately after inline close `$$` — for tags using inline syntax that render as block-level elements
 
-**Usually omit this** — the parser auto-derives raw/block from handlers. When you do pass `blockTags`, your declarations are **merged on top of** auto-derivation — you only need to list tags that need special treatment, not re-list everything. **Inline normalization is never auto-derived** — it must be explicitly declared. Pass a string to normalize all three forms (raw + block + inline); pass `{ tag, forms }` for fine-grained control.
+**Usually omit this** — the parser auto-derives raw/block from handlers. When you do pass `blockTags`, overrides are **per-tag**: tags you list completely replace auto-derivation for that tag; tags you don't mention keep auto-derived behavior. **Inline normalization is never auto-derived** — it must be explicitly declared. Pass a string to normalize all three forms (raw + block + inline); pass `{ tag, forms }` for fine-grained control.
 
 See [Handler Helpers](en-Handler-Helpers) `declareMultilineTags` for the full explanation.
 

@@ -4,11 +4,15 @@ Zero-dependency, single-pass rich-text DSL parser.
 Text goes in, token tree comes out — what tags mean, how they render, which framework they live in is entirely up to
 you.
 
-### [▶ Interactive Demo — Vue 3 + CodeMirror](https://demo.qwwq.org/) | [DSL Fallback Museum](https://qwwq.org/blog/dsl-fallback-museum)
+**[Live demo](https://demo.qwwq.org/)** — Vue 3 + CodeMirror editor with real-time `parseStructural` + `parseSlice`
+visualization, handler registry toggle, and syntax highlighting.
 
-感谢 Claude 和 Codex 在设计与实现过程中不厌其烦地陪我反复打磨方案。
+**[在线演示](https://demo.qwwq.org/)** — Vue 3 + CodeMirror 编辑器，实时展示 `parseStructural` + `parseSlice`
+局部重解析、handler 开关、语法高亮。
 
 Thanks to Claude and Codex for their tireless patience in iterating on the design and implementation with me.
+
+感谢 Claude 和 Codex 在设计与实现过程中不厌其烦地陪我反复打磨方案。
 
 ---
 

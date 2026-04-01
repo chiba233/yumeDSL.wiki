@@ -162,9 +162,7 @@ BlockTagInput[]
 - **`raw` / `block`**：剥掉多行标签内容开头和结尾各一个边界换行
 - **`inline`**：剥掉 inline close `$$` 后紧跟的 `\n`——适用于用 inline 语法但渲染为块级元素的标签
 
-**一般省略**——解析器从 handlers 自动推导 raw/block 规范化。传 `blockTags` 时，你的声明会**合并到自动推导之上**
-——只需列出需要特殊处理的标签，不用全部重新列。**inline 规范化不会自动推导**
-，必须显式声明。传字符串表示三种形式全部规范化（raw + block + inline），传 `{ tag, forms }` 可精细控制。
+**一般省略**——解析器从 handlers 自动推导 raw/block 规范化。传 `blockTags` 时，覆盖是**按标签的**：你列出的标签完全替换该标签的自动推导，没列出的标签保留自动推导。**inline 规范化不会自动推导**，必须显式声明。传字符串表示三种形式全部规范化（raw + block + inline），传 `{ tag, forms }` 可精细控制。
 
 详见 [处理器辅助函数](zh-CN-处理器辅助函数) 中 `declareMultilineTags` 的完整说明。
 
