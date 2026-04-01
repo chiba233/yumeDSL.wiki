@@ -15,9 +15,9 @@
 
 ## 为什么要单独的工厂？
 
-`parseStructural` 是无状态的：文本进，树出。增量解析天然有状态——它需要上一次的文档才能知道什么变了。把这两种关注点混进 `parseStructural` 会污染它干净的契约。
+`createIncrementalStructural` 包装一个 `Parser`，加了两件事：输出上附带 zone 元数据，以及一个 `update` 函数——它的签名是为将来的增量优化设计的。当前 `update` 委托全量重解析——`doc` 和 `edit` 是预留参数，等解析器级 safe-offset 追踪落地后才会真正使用。
 
-`createIncrementalStructural` 把有状态的生命周期隔离开：
+这个工厂的意义是现在就锁定 API 形态，让消费者先接入，优化到来时零改动：
 
 ```ts
 import { createParser, createIncrementalStructural } from "yume-dsl-rich-text";

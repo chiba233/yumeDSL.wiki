@@ -15,9 +15,9 @@ Both return an `IncrementalDocument` whose `.tree` is a plain `StructuralNode[]`
 
 ## Why a separate factory?
 
-`parseStructural` is stateless: text in, tree out. Incremental parsing is inherently stateful — it needs the previous document to know what changed. Mixing these concerns into `parseStructural` would pollute its clean contract.
+`createIncrementalStructural` wraps a `Parser` and adds two things: zone metadata on the output, and an `update` function whose signature is designed for future incremental optimization. Currently `update` delegates to a full reparse — `doc` and `edit` are reserved parameters that will be used once parser-level safe-offset tracking lands.
 
-`createIncrementalStructural` keeps the stateful lifecycle separate:
+The factory exists to lock the API shape now so consumers can adopt it without code changes when the optimization arrives:
 
 ```ts
 import { createParser, createIncrementalStructural } from "yume-dsl-rich-text";
