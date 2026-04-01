@@ -29,39 +29,39 @@ tracker
 
 ### 日常够用的选项
 
-| 选项 | 一句话 | 默认值 |
-|------|-------|-------|
-| `handlers` | 标签名 → handler 映射，**必须有** | `{}` |
-| `onError` | 解析出错时的回调，不传就静默忽略 | 不报错 |
-| `trackPositions` | 要不要给每个 token 打上源码坐标 | `false` |
+| 选项               | 一句话                      | 默认值     |
+|------------------|--------------------------|---------|
+| `handlers`       | 标签名 → handler 映射，**必须有** | `{}`    |
+| `onError`        | 解析出错时的回调，不传就静默忽略         | 不报错     |
+| `trackPositions` | 要不要给每个 token 打上源码坐标      | `false` |
 
 ### 安全/限制相关
 
-| 选项 | 一句话 | 默认值 |
-|------|-------|-------|
+| 选项           | 一句话                            | 默认值  |
+|--------------|--------------------------------|------|
 | `allowForms` | 全局限制哪些标签形式（inline/raw/block）可用 | 全部启用 |
-| `depthLimit` | 嵌套深度上限，防栈溢出 | 50 |
+| `depthLimit` | 嵌套深度上限，防栈溢出                    | 50   |
 
 ### 自定义语法
 
-| 选项 | 一句话 | 默认值 |
-|------|-------|-------|
-| `syntax` | 换掉 `$$`、`(`、`)$$` 等语法符号 | 默认 `$$tag(...)$$` 系列 |
-| `tagName` | 控制标签名允许哪些字符 | 字母+下划线+连字符 |
+| 选项        | 一句话                     | 默认值                  |
+|-----------|-------------------------|----------------------|
+| `syntax`  | 换掉 `$$`、`(`、`)$$` 等语法符号 | 默认 `$$tag(...)$$` 系列 |
+| `tagName` | 控制标签名允许哪些字符             | 字母+下划线+连字符           |
 
 ### 子串解析
 
-| 选项 | 一句话 | 默认值 |
-|------|-------|-------|
-| `baseOffset` | 切片在原文中的起始偏移 | 0 |
-| `tracker` | 从原文建好的行表，配合 baseOffset 用 | 无 |
+| 选项           | 一句话                      | 默认值 |
+|--------------|--------------------------|-----|
+| `baseOffset` | 切片在原文中的起始偏移              | 0   |
+| `tracker`    | 从原文建好的行表，配合 baseOffset 用 | 无   |
 
 ### 仅 parseRichText
 
-| 选项 | 一句话 | 默认值 |
-|------|-------|-------|
-| `createId` | 自定义 token ID 生成方式 | 顺序计数器 `rt-0, rt-1, ...` |
-| `blockTags` | 声明哪些标签做换行规范化（一般自动推导） | 从 handlers 推导 |
+| 选项          | 一句话                  | 默认值                     |
+|-------------|----------------------|-------------------------|
+| `createId`  | 自定义 token ID 生成方式    | 顺序计数器 `rt-0, rt-1, ...` |
+| `blockTags` | 声明哪些标签做换行规范化（一般自动推导） | 从 handlers 推导           |
 
 ---
 
@@ -70,7 +70,7 @@ tracker
 ### `handlers`
 
 ```ts
-handlers?: Record<string, TagHandler>
+handlers ? : Record<string, TagHandler>
 ```
 
 标签名到 handler 的映射。**不在 handlers 里的标签不会报错**——直接把语法当成普通文本输出（优雅降级）。
@@ -80,20 +80,20 @@ handlers?: Record<string, TagHandler>
 ### `allowForms`
 
 ```ts
-allowForms?: readonly ("inline" | "raw" | "block")[]
+allowForms ? : readonly("inline" | "raw" | "block")[]
 ```
 
 全局限制解析器接受哪些标签形式。不在列表里的形式会被降级成字面文本。
 
 ```ts
 // UGC 场景：只允许 inline，block/raw 太危险
-parseRichText(input, { handlers, allowForms: ["inline"] });
+parseRichText(input, {handlers, allowForms: ["inline"]});
 ```
 
 ### `depthLimit`
 
 ```ts
-depthLimit?: number  // 默认 50
+depthLimit ? : number  // 默认 50
 ```
 
 递归嵌套上限。超过时报 `DEPTH_LIMIT` 错误，标签降级为字面文本。防止恶意输入把栈打爆。
@@ -101,7 +101,7 @@ depthLimit?: number  // 默认 50
 ### `syntax`
 
 ```ts
-syntax?: Partial<SyntaxInput>
+syntax ? : Partial<SyntaxInput>
 ```
 
 覆盖 DSL 语法符号。只传你要改的，其余保持默认。详见 [自定义语法](zh-CN-自定义语法)。
@@ -124,7 +124,7 @@ interface SyntaxInput {
 ### `tagName`
 
 ```ts
-tagName?: Partial<TagNameConfig>
+tagName ? : Partial<TagNameConfig>
 ```
 
 控制标签名字符。详见 [自定义标签名字符](zh-CN-自定义标签名字符)。
@@ -138,12 +138,13 @@ interface TagNameConfig {
 
 ### `baseOffset` / `tracker`
 
-解析子字符串时使用。`baseOffset` 移动 offset，配合 `tracker` 一起传才能得到完全正确的 line/column。详见 [源码位置追踪](zh-CN-源码位置追踪)。
+解析子字符串时使用。`baseOffset` 移动 offset，配合 `tracker` 一起传才能得到完全正确的
+line/column。详见 [源码位置追踪](zh-CN-源码位置追踪)。
 
 ### `createId`
 
 ```ts
-createId?: (token: TokenDraft) => string
+createId ? : (token: TokenDraft) => string
 ```
 
 自定义 token ID 生成。默认是顺序计数器 `rt-0, rt-1, ...`。
@@ -152,7 +153,8 @@ createId?: (token: TokenDraft) => string
 ### `blockTags`
 
 ```ts
-blockTags?: readonly BlockTagInput[]
+blockTags ? : readonly
+BlockTagInput[]
 ```
 
 声明哪些标签做首尾换行规范化，防止渲染时出现多余空行。
@@ -160,14 +162,16 @@ blockTags?: readonly BlockTagInput[]
 - **`raw` / `block`**：剥掉多行标签内容开头和结尾各一个边界换行
 - **`inline`**：剥掉 inline close `$$` 后紧跟的 `\n`——适用于用 inline 语法但渲染为块级元素的标签
 
-**一般省略**——解析器从 handlers 自动推导 raw/block 规范化。**inline 规范化不会自动推导**，必须显式声明。传字符串表示三种形式全部规范化（raw + block + inline），传 `{ tag, forms }` 可精细控制。
+**一般省略**——解析器从 handlers 自动推导 raw/block 规范化。传 `blockTags` 时，你的声明会**合并到自动推导之上**
+——只需列出需要特殊处理的标签，不用全部重新列。**inline 规范化不会自动推导**
+，必须显式声明。传字符串表示三种形式全部规范化（raw + block + inline），传 `{ tag, forms }` 可精细控制。
 
 详见 [处理器辅助函数](zh-CN-处理器辅助函数) 中 `declareMultilineTags` 的完整说明。
 
 ### `onError`
 
 ```ts
-onError?: (error: ParseError) => void
+onError ? : (error: ParseError) => void
 ```
 
 解析出错时调用。不传就静默丢弃——解析器照样尽力输出。
@@ -187,7 +191,7 @@ interface ParseError {
 ### `trackPositions`
 
 ```ts
-trackPositions?: boolean  // 默认 false
+trackPositions ? : boolean  // 默认 false
 ```
 
 开了之后每个 token 会多一个 `position` 属性。性能开销几乎为零。详见 [源码位置追踪](zh-CN-源码位置追踪)。
@@ -195,7 +199,7 @@ trackPositions?: boolean  // 默认 false
 ### `mode`（已弃用）
 
 ```ts
-mode?: "render"
+mode ? : "render"
 ```
 
 唯一值 `"render"`，向后兼容用。新代码不要传。
