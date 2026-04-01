@@ -524,7 +524,7 @@ function buildZones(nodes: readonly StructuralNode[]): Zone[];
 
 将顶层 `StructuralNode[]` 分组为连续的 `Zone[]`，用于 zone 级缓存或批处理。
 
-需要 `trackPositions: true` 解析的节点——没有 `position` 的节点会被静默跳过。
+需要 `trackPositions: true` 解析的节点。若首个节点缺少 `position`（通常是忘记开启 `trackPositions`），会抛出错误。空输入返回 `[]`，不会报错。
 
 ### 规则
 

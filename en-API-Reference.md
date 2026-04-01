@@ -538,7 +538,7 @@ function buildZones(nodes: readonly StructuralNode[]): Zone[];
 
 Groups a top-level `StructuralNode[]` into contiguous `Zone[]` for zone-level caching or batch processing.
 
-Requires nodes parsed with `trackPositions: true` — nodes without `position` are silently skipped.
+Requires nodes parsed with `trackPositions: true`. Throws if the first node has no `position` (likely forgot `trackPositions`). Empty input returns `[]` without error.
 
 ### Rules
 
