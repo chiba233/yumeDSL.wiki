@@ -68,6 +68,12 @@ You only change **base tokens**, compound tokens derive automatically:
 | `tagDivider` | `\|` | Pipe separator |
 | `escapeChar` | `\` | Escape character |
 
+> **`escapeChar` gotcha:** The default is `"\\"` in JavaScript source — but that is a single `\` character.
+> The **length of the string** is what the user types in the DSL text.
+> `escapeChar: "\\"` → user types `\|` to get a literal `|` (one keystroke).
+> `escapeChar: "~~"` → user types `~~|` to get a literal `|` (two keystrokes).
+> If you set a multi-character escape, users must type the full sequence every time they escape.
+
 | Compound token | Derivation rule | Default result |
 |---------------|----------------|---------------|
 | `endTag` | `tagClose` + `tagPrefix` | `)$$` |

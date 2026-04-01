@@ -68,6 +68,12 @@ function createEasySyntax(overrides?: Partial<SyntaxInput>): SyntaxConfig
 | `tagDivider` | `\|` | 管道分隔符 |
 | `escapeChar` | `\`  | 转义字符  |
 
+> **`escapeChar` 易混淆点：** 默认值在 JavaScript 源码里写作 `"\\"`——但它实际上是单个 `\` 字符。
+> **字符串的长度**决定了用户在 DSL 文本里要打几个字符才能触发转义。
+> `escapeChar: "\\"` → 用户输入 `\|` 得到字面 `|`（一个按键）。
+> `escapeChar: "~~"` → 用户输入 `~~|` 得到字面 `|`（两个按键）。
+> 如果设置了多字符转义前缀，用户每次转义都要打完整序列。
+
 | 复合 token     | 自动派生规则                    | 默认结果     |
 |--------------|---------------------------|----------|
 | `endTag`     | `tagClose` + `tagPrefix`  | `)$$`    |
