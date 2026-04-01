@@ -4,7 +4,7 @@ Zero-dependency, single-pass rich-text DSL parser.
 Text goes in, token tree comes out — what tags mean, how they render, which framework they live in is entirely up to
 you.
 
-### [▶ Live Demo — DSL Fallback Museum](https://qwwq.org/blog/dsl-fallback-museum)
+### [▶ Interactive Demo — Vue 3 + CodeMirror](https://demo.qwwq.org/) | [DSL Fallback Museum](https://qwwq.org/blog/dsl-fallback-museum)
 
 感谢 Claude 和 Codex 在设计与实现过程中不厌其烦地陪我反复打磨方案。
 
@@ -50,8 +50,9 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 |---------------------------------------------------------|---------------------------------------------------|
 | [Stable Token IDs](en-Stable-Token-IDs)                 | Content-based IDs for UI keying                   |
 | [Token Traversal](en-Token-Traversal)                   | walkTokens, mapTokens — visit and transform trees |
-| [Source Position Tracking](en-Source-Position-Tracking) | Offset/line/column tracking, substring parsing    |
-| [DslContext](en-DslContext)                             | The context object that ties everything together  |
+| [Source Position Tracking](en-Source-Position-Tracking)               | Offset/line/column tracking, substring parsing              |
+| [Incremental Structural Parse](en-Incremental-Structural-Parse)     | Zone-based incremental API, parseSlice pipeline, benchmarks |
+| [DslContext](en-DslContext)                                          | The context object that ties everything together            |
 | [Error Handling](en-Error-Handling)                     | Error codes, graceful degradation scenarios       |
 
 ### Tutorials
@@ -114,6 +115,7 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 | [稳定 Token ID](zh-CN-稳定-Token-ID) | 基于内容的 ID，适用于 UI keying              |
 | [Token 遍历](zh-CN-Token-遍历)       | walkTokens、mapTokens——遍历与变换 token 树 |
 | [源码位置追踪](zh-CN-源码位置追踪)           | offset/line/column 追踪与子串解析          |
+| [增量结构解析](zh-CN-增量结构解析)           | zone 增量 API、parseSlice 管线、性能基准      |
 | [DslContext](zh-CN-DslContext)   | 串联一切的上下文对象                          |
 | [错误处理](zh-CN-错误处理)               | 错误码、优雅降级场景                          |
 
