@@ -513,3 +513,69 @@ dsl.print(tree);  // "@@bold[hello]@@" -- syntax 从 createParser 默认值继�
 打印时忽略位置信息（`position` 字段）。
 
 如果树中包含运行时解析器不支持其形式的节点，它们仍会以完整语法打印，重新解析时会自然降级为纯文本。这是有意为之的——打印器是序列化器，不是验证器。
+
+---
+
+## `buildZones(nodes)` -- zone 分组
+
+```ts
+function buildZones(nodes: readonly StructuralNode[]): Zone[];
+```
+
+将顶层 `StructuralNode[]` 分组为连续的 `Zone[]`，用于 zone 级缓存或批处理。
+
+需要 `trackPositions: true` 解析的节点——没有 `position` 的节点会被静默跳过。
+
+### 规则
+
+- 相邻的 text / escape / separator / inline 节点合并为**一个 zone**
+- 每个 raw 或 block 节点**独占一个 zone**
+- 每个 raw / block 节点之后开始新 zone
+
+### `Zone`
+
+```ts
+interface Zone {
+    startOffset: number;   // 源码偏移（包含）
+    endOffset: number;     // 源码偏移（不包含）
+    nodes: StructuralNode[];
+}
+```
+
+### 示例
+
+```ts
+import { createParser, createSimpleInlineHandlers, createSimpleRawHandlers, buildZones } from "yume-dsl-rich-text";
+
+const parser = createParser({
+    handlers: {
+        ...createSimpleInlineHandlers(["bold"]),
+        ...createSimpleRawHandlers(["code"]),
+    },
+});
+
+const tree = parser.structural(
+    "hello $$bold(world)$$\n$$code(ts)%\nlet x = 1;\n%end$$\nend",
+    { trackPositions: true },
+);
+const zones = buildZones(tree);
+// zones[0]: { startOffset: 0,  endOffset: 22, nodes: [text, inline:bold] }
+// zones[1]: { startOffset: 22, endOffset: 49, nodes: [raw:code] }
+// zones[2]: { startOffset: 49, endOffset: 53, nodes: [text] }
+```
+
+### 使用场景：zone 级渲染缓存
+
+在编辑器中，可以按 zone 缓存渲染结果，只重新渲染与编辑范围重叠的 zone：
+
+```ts
+const tree = parser.structural(source, { trackPositions: true });
+const zones = buildZones(tree);
+
+for (const zone of zones) {
+    const key = source.slice(zone.startOffset, zone.endOffset);
+    if (cache.has(key)) continue;  // 复用缓存
+    const tokens = parseSlice(source, zone.nodes[0].position, parser, tracker);
+    cache.set(key, renderTokens(tokens));
+}
+```

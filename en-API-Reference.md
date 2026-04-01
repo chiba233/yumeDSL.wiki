@@ -528,6 +528,72 @@ The printer switches on each node's `type`:
 
 Position information (`position` fields) is ignored during printing.
 
+---
+
+## `buildZones(nodes)` -- zone grouping
+
+```ts
+function buildZones(nodes: readonly StructuralNode[]): Zone[];
+```
+
+Groups a top-level `StructuralNode[]` into contiguous `Zone[]` for zone-level caching or batch processing.
+
+Requires nodes parsed with `trackPositions: true` — nodes without `position` are silently skipped.
+
+### Rules
+
+- Adjacent text / escape / separator / inline nodes merge into **one zone**
+- Each raw or block node gets a **dedicated zone**
+- A new zone starts after every raw / block node
+
+### `Zone`
+
+```ts
+interface Zone {
+    startOffset: number;   // source offset (inclusive)
+    endOffset: number;     // source offset (exclusive)
+    nodes: StructuralNode[];
+}
+```
+
+### Example
+
+```ts
+import { createParser, createSimpleInlineHandlers, createSimpleRawHandlers, buildZones } from "yume-dsl-rich-text";
+
+const parser = createParser({
+    handlers: {
+        ...createSimpleInlineHandlers(["bold"]),
+        ...createSimpleRawHandlers(["code"]),
+    },
+});
+
+const tree = parser.structural(
+    "hello $$bold(world)$$\n$$code(ts)%\nlet x = 1;\n%end$$\nend",
+    { trackPositions: true },
+);
+const zones = buildZones(tree);
+// zones[0]: { startOffset: 0,  endOffset: 22, nodes: [text, inline:bold] }
+// zones[1]: { startOffset: 22, endOffset: 49, nodes: [raw:code] }
+// zones[2]: { startOffset: 49, endOffset: 53, nodes: [text] }
+```
+
+### Use case: zone-level render caching
+
+In an editor, you can cache rendered HTML per zone and only re-render zones that overlap with the edit range:
+
+```ts
+const tree = parser.structural(source, { trackPositions: true });
+const zones = buildZones(tree);
+
+for (const zone of zones) {
+    const key = source.slice(zone.startOffset, zone.endOffset);
+    if (cache.has(key)) continue;  // reuse cached render
+    const tokens = parseSlice(source, zone.nodes[0].position, parser, tracker);
+    cache.set(key, renderTokens(tokens));
+}
+```
+
 If the tree contains nodes whose form is not supported by the runtime parser, they are still printed with full syntax
 and will naturally degrade to plain text when re-parsed. This is intentional -- the printer is a serializer, not a
 validator.
