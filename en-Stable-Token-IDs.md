@@ -208,3 +208,19 @@ const tokens = parseRichText("$$bold(hi)$$ and $$bold(hi)$$", {
 | `createEasyStableId()` per parse | React/Vue keys, animations, re-render after edits |
 | `createEasyStableId()` shared | Multi-document editors, merging multiple parse results |
 | Custom `CreateId` function | Database IDs, UUIDs, anything the built-ins don't cover |
+
+---
+
+## Performance
+
+Real benchmark numbers (~200 KB input, 2562 tokens, 1281 real tag nodes), comparing `createEasyStableId` against the default sequential ID generator.
+Test environment: HiSilicon TaiShan-v110 (Kunpeng 920) 24-core aarch64 / 32 GB / Node v24.14.0.
+Each item run 3 rounds × 5 iterations per round (with warmup), averaged across all three rounds.
+
+| API | Default ID | stableId | Overhead |
+|-----|-----------|----------|----------|
+| parseRichText | ~1374 ms | ~1381 ms | <1%, within noise |
+| parseStructural | ~39.6 ms | ~39.3 ms | No measurable difference |
+
+stableId has virtually no performance impact — FNV-1a uses a streaming character-by-character feed without building an intermediate fingerprint string, and Map deduplication is O(1).
+Even on a 200 KB document with 2562 tokens, the overhead is completely drowned out by the parsing cost itself.

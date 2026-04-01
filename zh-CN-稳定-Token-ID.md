@@ -211,3 +211,19 @@ const tokens = parseRichText("$$bold(hi)$$ and $$bold(hi)$$", {
 | `createEasyStableId()` 每次解析 | React/Vue key、动画、编辑后重渲染 |
 | `createEasyStableId()` 共享   | 多文档编辑器、合并多次解析结果         |
 | 自定义 `CreateId` 函数           | 数据库 ID、UUID、以上都不够用的场景   |
+
+---
+
+## 性能
+
+下面是实测基准（~200 KB 输入，2562 个 token，含 1281 个真实标签节点），对比开启 `createEasyStableId` 和默认顺序 ID 的开销。
+测试环境：HiSilicon TaiShan-v110（鲲鹏 920）24 核 aarch64 / 32 GB / Node v24.14.0。
+每项跑 3 轮 × 每轮 5 次（含 warmup），取三轮均值。
+
+| API             | 默认 ID       | stableId      | 额外开销       |
+|-----------------|-------------|-------------|------------|
+| parseRichText   | ~1374 ms    | ~1381 ms    | <1%，在噪音范围内 |
+| parseStructural | ~39.6 ms    | ~39.3 ms    | 无可测量差异     |
+
+stableId 对性能几乎没有影响——FNV-1a 的 streaming hash 采用逐字符 feed 模式，不构建中间指纹字符串，Map 查重也是 O(1)。
+即使在 200 KB、2562 个 token 的大文档上，开销也完全淹没在解析本身的耗时里。

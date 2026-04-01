@@ -180,11 +180,138 @@ With tracking off, there's no extra cost at all. With it on, the impact is small
 | `trackPositions: false` (default) | No line table, no position objects, near-zero overhead |
 | `trackPositions: true` | Line table built by scanning the text once, each lookup is a binary search |
 
-Here are rough numbers from the library's internal benchmarks (~48 KB input), for reference:
+### Tracking overhead
+
+Real benchmark numbers (~200 KB input, 2562 tokens, 1281 real tag nodes).
+Test environment: HiSilicon TaiShan-v110 (Kunpeng 920) 24-core aarch64 / 32 GB / Node v24.14.0.
+Each item run 3 rounds × 5 iterations per round (with warmup), averaged across all three rounds.
 
 | API | Without tracking | With tracking | Overhead |
 |-----|-----------------|---------------|----------|
-| parseRichText | ~360 ms | ~360 ms | Within measurement noise |
-| parseStructural | ~7.1 ms | ~7.6 ms | ~7% |
+| parseRichText | ~1387 ms | ~1385 ms | Within measurement noise |
+| parseStructural | ~36.4 ms | ~41.6 ms | ~14% |
 
-For typical text sizes, the extra cost is usually negligible. The 7% on parseStructural comes from having more structural nodes that each need coordinates computed; parseRichText produces fewer tokens, so the overhead is too small to measure reliably.
+parseRichText's tracking overhead is undetectable — the position-object allocation cost is drowned out by the handler pipeline itself.
+parseStructural's 14% comes from having more structural nodes, each requiring a binary-search lookup on the line-offset table.
+
+---
+
+## Incremental parsing in practice: how fast is parseSlice?
+
+The benchmarks above show that "tracking itself is cheap". But the real payoff is: **combined with `parseSlice` (from `yume-dsl-token-walker`), you can re-parse only the changed region instead of the whole document.**
+
+### Scenario
+
+The same ~200 KB document (210K chars, 2562 tokens). The user edits one word inside a `$$bold(...)$$` tag in the middle (a 36-character node). You need the updated token tree.
+
+### Three strategies compared
+
+```
+Strategy A: full parseRichText
+┌──────────────────────────────────────────────┐
+│  Re-parse the entire 200 KB with parseRichText│
+│  ≈ 1382 ms                                    │
+└──────────────────────────────────────────────┘
+
+Strategy B: full parseStructural (rebuild every time)
+┌──────────────────────────────────────────────┐
+│  ~35× faster than A, but still scans the     │
+│  entire document                              │
+│  ≈ 40.9 ms                                    │
+└──────────────────────────────────────────────┘
+
+Strategy C: parseStructural (cached) + parseSlice (incremental)  ← recommended
+┌──────────────────────────────────────────────┐
+│  First time: parseStructural to build tree    │
+│  ≈ 41.6 ms                                    │
+│  Each subsequent edit:                        │
+│    1. nodeAtOffset to locate the node         │
+│       ≈ 0.143 ms                              │
+│    2. parseSlice to parse that node only      │
+│       ≈ 0.025 ms                              │
+│                                               │
+│  Incremental update total ≈ 0.17 ms           │
+└──────────────────────────────────────────────┘
+```
+
+### Measured data
+
+| Step | Time | Notes |
+|------|------|-------|
+| Full `parseRichText` | ~1382 ms | Full 200 KB handler pipeline |
+| Full `parseStructural` + tracking | ~40.9 ms | Tag boundaries only, no handlers |
+| `nodeAtOffset` locate | ~0.143 ms | Traverse structural tree, locate hit node |
+| `parseSlice` incremental parse | ~0.025 ms | Parse only the 36-char slice |
+| `buildPositionTracker` rebuild | ~1.056 ms | Full-text line table scan (only when newlines change) |
+| **Incremental total (locate + slice)** | **~0.17 ms** | **~8000× faster than full parseRichText** |
+
+### Why the difference is so large
+
+parseRichText is a full handler-driven parse — every character in 200 KB goes through the handler pipeline.
+parseSlice extracts just the changed node's span (36 characters here) and runs parseRichText on that tiny slice — the other 200 KB+ is never touched.
+
+parseSlice's cost is proportional to the **slice size**, not the **document size**. A 36-char tag takes ~0.025 ms whether it's in a 10 KB or 200 KB document.
+
+### Code: full vs incremental
+
+```ts
+import { createParser, createSimpleInlineHandlers, buildPositionTracker } from "yume-dsl-rich-text";
+import { parseSlice, nodeAtOffset } from "yume-dsl-token-walker";
+
+const parser = createParser({
+    handlers: createSimpleInlineHandlers(["bold", "italic", "color"]),
+});
+
+// ── 200 KB document ──
+let fullText = buildLargeDocument(); // ~200 KB of DSL text
+
+// ═══════════════════════════════════════════
+// Strategy A: full — re-parse everything on each edit
+// ═══════════════════════════════════════════
+const tokensA = parser.parse(fullText);
+// ≈ 1382 ms, paid on every single edit
+
+// ═══════════════════════════════════════════
+// Strategy C: incremental — build tree once, re-parse only the changed region
+// ═══════════════════════════════════════════
+
+// Step 1: build structural tree (once)
+let tree = parser.structural(fullText, { trackPositions: true });
+// ≈ 41.6 ms
+
+// Step 2: build tracker (once)
+let tracker = buildPositionTracker(fullText);
+
+// ── User edits content near offset 105407 ──
+const editOffset = 105407;
+fullText = applyEdit(fullText, editOffset, "old", "new");
+
+// Step 3: locate which node the edit falls in (≈ 0.14 ms)
+const hitNode = nodeAtOffset(tree, editOffset);
+
+// Step 4: parse only that node (≈ 0.025 ms)
+if (hitNode?.position) {
+    const freshTokens = parseSlice(fullText, hitNode.position, parser, tracker);
+    // freshTokens have correct offset/line/column pointing to the original text
+}
+```
+
+### Key takeaways
+
+1. **Build the tracker once.** `buildPositionTracker` scans the full text to build a line-offset table (200 KB ≈ 1 ms). If the newline structure hasn't changed (only inline content edited), the old tracker is still valid. When newlines are inserted/deleted, rebuild — but 1 ms is trivial compared to a full re-parse.
+
+2. **The structural tree is cheap.** `parseStructural` is ~35× faster than `parseRichText` (200 KB: ~41 ms vs ~1382 ms) because it only identifies tag boundaries and nesting levels without running the handler pipeline. Even occasional full rebuilds of the structural tree cost far less than full parseRichText.
+
+3. **parseSlice cost scales with slice size, not document size.** A 36-char tag takes the same time in a 10 KB or 200 KB document.
+
+4. **Positions auto-map back to the original text.** With a tracker, parseSlice returns tokens whose `position.line` / `position.column` point directly at the original full-text coordinates — no manual conversion needed.
+
+### When to use it (and when not to)
+
+| Scenario | Recommendation |
+|----------|---------------|
+| One-shot parsing (SSG, build time) | Just use `parseRichText` directly, no need for a two-step pipeline |
+| Editor live preview, document < 5 KB | Just use `parseRichText`, small documents parse in a few milliseconds |
+| Editor live preview, document > 10 KB | `parseStructural` + `parseSlice`, the difference becomes significant |
+| Per-keystroke re-render | Must use incremental, otherwise large documents will lag |
+| Batch-linting hundreds of files | `parseStructural` + `lintStructural` is fast enough on its own, use `parseSlice` as needed |
