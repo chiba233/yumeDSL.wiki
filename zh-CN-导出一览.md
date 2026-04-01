@@ -13,6 +13,7 @@
 | createParser    | `(defaults: ParserBaseOptions) => Parser`                              | 带有预填选项的可复用解析器       | [API 参考](zh-CN-API-参考) |
 | parseStructural | `(text: string, options?: StructuralParseOptions) => StructuralNode[]` | 保留形式的结构化树           | [API 参考](zh-CN-API-参考) |
 | printStructural | `(nodes: StructuralNode[], options?: PrintOptions) => string`          | 将结构化树序列化为 DSL       | [API 参考](zh-CN-API-参考) |
+| buildZones      | `(nodes: readonly StructuralNode[]) => Zone[]`                         | 将结构化节点分组为连续 zone    | [API 参考](zh-CN-API-参考) |
 
 ## 配置
 
@@ -96,3 +97,4 @@
 | TokenVisitContext      | `{parent, depth, index}`——传递给 walk/map 访问器的上下文  | [Token 遍历](zh-CN-Token-遍历)               |
 | WalkVisitor            | walkTokens 的访问器类型（函数或 record）                   | [Token 遍历](zh-CN-Token-遍历)               |
 | MapVisitor             | mapTokens 的访问器类型                                | [Token 遍历](zh-CN-Token-遍历)               |
+| Zone                   | 带源码偏移量的连续结构化节点分组                                | [API 参考](zh-CN-API-参考)                   |

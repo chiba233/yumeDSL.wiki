@@ -12,6 +12,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | createParser | `(defaults: ParserBaseOptions) => Parser` | Reusable parser with pre-filled options | [API Reference](en-API-Reference) |
 | parseStructural | `(text: string, options?: StructuralParseOptions) => StructuralNode[]` | Form-preserving structural tree | [API Reference](en-API-Reference) |
 | printStructural | `(nodes: StructuralNode[], options?: PrintOptions) => string` | Serialize structural tree to DSL | [API Reference](en-API-Reference) |
+| buildZones | `(nodes: readonly StructuralNode[]) => Zone[]` | Group structural nodes into contiguous zones | [API Reference](en-API-Reference) |
 
 ## Configuration
 
@@ -95,3 +96,4 @@ Complete export reference. For detailed documentation of each export, follow the
 | TokenVisitContext | `{parent, depth, index}` -- context passed to walk/map visitors | [Token Traversal](en-Token-Traversal) |
 | WalkVisitor | Visitor type for walkTokens (function or record) | [Token Traversal](en-Token-Traversal) |
 | MapVisitor | Visitor type for mapTokens | [Token Traversal](en-Token-Traversal) |
+| Zone | Contiguous group of structural nodes with source offsets | [API Reference](en-API-Reference) |
