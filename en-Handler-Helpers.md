@@ -5,9 +5,12 @@
 You've got a dozen tags to register (bold, link, code…) and each one needs a handler object? That's tedious.
 Handler helpers let you **register tags in bulk** — one line per tag.
 
-> This page covers "how to register quickly". For lower-level control — manual pipe splitting, unescaping, character-level scanning — see [Handler Utilities](en-Handler-Utilities).
+> This page covers "how to register quickly". For lower-level control — manual pipe splitting, unescaping,
+> character-level scanning — see [Handler Utilities](en-Handler-Utilities).
 >
-> **Signature note:** The `createPipeHandlers` callback signatures differ from the raw `TagHandler` interface. `createPipeHandlers` pre-parses pipe arguments for you, so the first parameter is `PipeArgs`, not raw `tokens` or `arg`. For the raw `TagHandler` signatures, see [Writing Tag Handlers](en-Writing-Tag-Handlers).
+> **Signature note:** The `createPipeHandlers` callback signatures differ from the raw `TagHandler` interface.
+`createPipeHandlers` pre-parses pipe arguments for you, so the first parameter is `PipeArgs`, not raw `tokens` or `arg`.
+> For the raw `TagHandler` signatures, see [Writing Tag Handlers](en-Writing-Tag-Handlers).
 
 ---
 
@@ -39,7 +42,7 @@ Handler helpers let you **register tags in bulk** — one line per tag.
 | `createSimpleInlineHandlers` | Pass a name array, get bulk inline wrappers                                                   | Simple tags like `["bold", "italic", "underline"]` that don't need params |
 | `createSimpleBlockHandlers`  | Same, but block form                                                                          | Simple block wrappers                                                     |
 | `createSimpleRawHandlers`    | Same, but raw form                                                                            | `["code", "math"]` — content that shouldn't be recursively parsed         |
-| `declareMultilineTags`       | **Does not create handlers** — just tells the parser which tags need line-break normalization | Only when you need to override auto-derivation (usually you don't)        |
+| `declareMultilineTags`       | **Does not create handlers** — just tells the parser which tags need line-break normalization | Only for tags that need special treatment (merges with auto-derivation)   |
 
 ---
 
@@ -94,7 +97,7 @@ interface PipeArgs {
 ### Full example
 
 ```ts
-import { createPipeHandlers } from "yume-dsl-rich-text";
+import {createPipeHandlers} from "yume-dsl-rich-text";
 
 const handlers = createPipeHandlers({
     // Inline-only: $$link(https://example.com | click here)$$
@@ -159,7 +162,8 @@ function createSimpleBlockHandlers<const T extends readonly string[]>(
 ): Record<T[number], TagHandler>
 ```
 
-Bulk-generate block handlers. Each handler passes through arg and recursively-parsed content directly, without unescaping. Output: `{ type: tagName, arg, value: content }`.
+Bulk-generate block handlers. Each handler passes through arg and recursively-parsed content directly, without
+unescaping. Output: `{ type: tagName, arg, value: content }`.
 
 ```ts
 const handlers = createSimpleBlockHandlers(["info", "warning", "collapse"]);
@@ -193,7 +197,8 @@ function declareMultilineTags<const T extends readonly BlockTagInput[]>(
 
 ### The problem it solves
 
-For any tag with **block-level / container rendering semantics** — dialogue boxes, code blocks, collapsible panels, info cards — the multiline DSL syntax introduces boundary line breaks that don't belong in the content.
+For any tag with **block-level / container rendering semantics** — dialogue boxes, code blocks, collapsible panels, info
+cards — the multiline DSL syntax introduces boundary line breaks that don't belong in the content.
 
 Take the block form as an example:
 
@@ -203,22 +208,27 @@ Hello!
 *end$$
 ```
 
-Authors naturally place `)*` and `*end$$` on their own lines. But from the parser's perspective, there is a `\n` immediately after `)*` and another `\n` immediately before `*end$$` — so the raw content becomes `"\nHello!\n"` instead of `"Hello!"`. These boundary line breaks are an artefact of multiline syntax, not intentional content.
+Authors naturally place `)*` and `*end$$` on their own lines. But from the parser's perspective, there is a `\n`
+immediately after `)*` and another `\n` immediately before `*end$$` — so the raw content becomes `"\nHello!\n"` instead
+of `"Hello!"`. These boundary line breaks are an artefact of multiline syntax, not intentional content.
 
-**Without normalization, every block-level tag produces extra blank lines in the rendered output — an extremely subtle and hard-to-debug visual bug.**
+**Without normalization, every block-level tag produces extra blank lines in the rendered output — an extremely subtle
+and hard-to-debug visual bug.**
 
 ### What line-break normalization does
 
 For declared tags, the parser strips **exactly one** leading and one trailing line break at the content boundaries:
 
-| Position | Raw content | After normalization |
-|----------|-------------|---------------------|
-| After `)*` / `)%` | `\n` or `\r\n` → stripped | Content starts at first actual line |
-| Before `*end$$` / `%end$$` | `\n` or `\r\n` → stripped | Content ends at last actual line |
+| Position                   | Raw content               | After normalization                 |
+|----------------------------|---------------------------|-------------------------------------|
+| After `)*` / `)%`          | `\n` or `\r\n` → stripped | Content starts at first actual line |
+| Before `*end$$` / `%end$$` | `\n` or `\r\n` → stripped | Content ends at last actual line    |
 
-Only **exactly one** line break is stripped at each boundary. If the author deliberately included additional blank lines, only the one touching the boundary is removed; the rest are preserved.
+Only **exactly one** line break is stripped at each boundary. If the author deliberately included additional blank
+lines, only the one touching the boundary is removed; the rest are preserved.
 
-The offset produced by stripping is precisely fed back to the position tracker, so source-location mapping remains accurate even with `trackPositions` enabled.
+The offset produced by stripping is precisely fed back to the position tracker, so source-location mapping remains
+accurate even with `trackPositions` enabled.
 
 ### Default behaviour: auto-derivation
 
@@ -227,22 +237,40 @@ The offset produced by stripping is precisely fed back to the position tracker, 
 - Handler has a `raw` method → that tag is normalized in raw form
 - Handler has a `block` method → that tag is normalized in block form
 
-In other words, as long as you register multiline handlers with `createSimpleBlockHandlers`, `createSimpleRawHandlers`, `createPipeHandlers`, etc., normalization is already in effect.
+In other words, as long as you register multiline handlers with `createSimpleBlockHandlers`, `createSimpleRawHandlers`,
+`createPipeHandlers`, etc., normalization is already in effect.
+
+### How `blockTags` merges with auto-derivation
+
+Auto-derivation always runs as the base. When you pass `blockTags`, your declarations are **merged on top** — not a full
+replacement:
+
+- Tags you **explicitly list** in `blockTags` → your declaration wins (completely replaces auto-derivation for that tag)
+- Tags you **don't mention** → auto-derivation stays in effect
+
+This means you only need to declare the tags that need special treatment. You never have to re-list all your raw/block
+tags just to add inline normalization to one.
+
+```ts
+// Only need to declare center — all other raw/block tags keep auto-derivation
+blockTags: declareMultilineTags([{tag: "center", forms: ["inline"]}])
+```
 
 ### Rule of thumb
 
-For tags with **block-level / container rendering semantics**, always make sure they appear in `blockTags` (whether auto-derived or manually declared). Otherwise boundary line breaks leak into the content, causing extra blank lines at render time.
+For tags with **block-level / container rendering semantics**, always make sure they appear in `blockTags` (whether
+auto-derived or manually declared). Otherwise boundary line breaks leak into the content, causing extra blank lines at
+render time.
 
 ### When to declare manually
 
 When auto-derivation doesn't match your needs:
 
-| Scenario | Action |
-|----------|--------|
-| Tag registered only with `createPassthroughTags`, but you know it will be used in block form | Declare manually |
-| Tag renders as block-level but only has an inline handler — auto-derivation won't cover it | Declare manually |
-| Tag has both raw and block handlers, but you only want normalization in raw form | Use `{ tag, forms }` for fine-grained control |
-| You don't want normalization for a tag (e.g. a leading newline is semantically meaningful) | Pass `blockTags` manually and exclude that tag, overriding auto-derivation |
+| Scenario                                                                                     | Action                                                                      |
+|----------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
+| Tag registered only with `createPassthroughTags`, but you know it will be used in block form | Declare manually                                                            |
+| Tag renders as block-level but only has an inline handler — auto-derivation won't cover it   | Declare with `{ tag, forms: ["inline"] }`                                   |
+| Tag has both raw and block handlers, but you only want normalization in raw form             | Use `{ tag, forms: ["raw"] }` — overrides auto-derivation for that tag only |
 
 ### Usage
 
@@ -257,22 +285,23 @@ blockTags: declareMultilineTags(["info", "warning", "center"])
 ```ts
 blockTags: declareMultilineTags([
     "info",                                // string: all three forms
-    { tag: "code", forms: ["raw"] },       // only raw form
-    { tag: "center", forms: ["inline"] },  // only inline form
+    {tag: "code", forms: ["raw"]},       // only raw form
+    {tag: "center", forms: ["inline"]},  // only inline form
 ])
 ```
 
 `forms` accepts:
 
-| Value | Normalization | Use case |
-|-------|---------------|----------|
-| `"raw"` | Strip leading `\n` after `)%`, trailing `\n` before `%end$$` | Multiline raw tags (`$$code(ts)%\n...\n%end$$`) |
-| `"block"` | Strip leading `\n` after `)*`, trailing `\n` before `*end$$` | Multiline block tags (`$$info()*\n...\n*end$$`) |
-| `"inline"` | Strip trailing `\n` immediately after inline close `$$` | Tags using inline syntax that render as block-level elements (`$$center(...)$$`) |
+| Value      | Normalization                                                | Use case                                                                         |
+|------------|--------------------------------------------------------------|----------------------------------------------------------------------------------|
+| `"raw"`    | Strip leading `\n` after `)%`, trailing `\n` before `%end$$` | Multiline raw tags (`$$code(ts)%\n...\n%end$$`)                                  |
+| `"block"`  | Strip leading `\n` after `)*`, trailing `\n` before `*end$$` | Multiline block tags (`$$info()*\n...\n*end$$`)                                  |
+| `"inline"` | Strip trailing `\n` immediately after inline close `$$`      | Tags using inline syntax that render as block-level elements (`$$center(...)$$`) |
 
 Object form without `forms` defaults to `["raw", "block"]` (backward compatible).
 
-> **Note:** `declareMultilineTags` **does not create handlers** or register tags — it only controls line-break normalization policy. Register tags using the other helpers on this page or custom handlers.
+> **Note:** `declareMultilineTags` **does not create handlers** or register tags — it only controls line-break
+> normalization policy. Register tags using the other helpers on this page or custom handlers.
 
 ---
 
