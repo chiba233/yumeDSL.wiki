@@ -38,18 +38,19 @@
 
 ## Handler 工具函数
 
-| 导出                    | 签名                                                                          | 说明               | 详情                       |
-|-----------------------|-----------------------------------------------------------------------------|------------------|--------------------------|
-| parsePipeArgs         | `(tokens: TextToken[], ctx?: DslContext) => PipeArgs`                       | 按管道分割 token      | [处理器工具函数](zh-CN-处理器工具函数) |
-| parsePipeTextArgs     | `(text: string, ctx?: DslContext) => PipeArgs`                              | 按管道分割文本          | [处理器工具函数](zh-CN-处理器工具函数) |
-| parsePipeTextList     | `(text: string, ctx?: DslContext) => string[]`                              | 分割文本为字符串数组       | [处理器工具函数](zh-CN-处理器工具函数) |
-| extractText           | `(tokens?: TextToken[]) => string`                                          | 递归纯文本提取          | [处理器工具函数](zh-CN-处理器工具函数) |
-| createTextToken       | `(value: string, ctx?: DslContext) => TextToken`                            | 创建文本叶 token      | [处理器工具函数](zh-CN-处理器工具函数) |
-| splitTokensByPipe     | `(tokens: TextToken[], ctx?: DslContext) => TextToken[][]`                  | 原始管道分割           | [处理器工具函数](zh-CN-处理器工具函数) |
-| materializeTextTokens | `(tokens: TextToken[], ctx?: DslContext) => TextToken[]`                    | 反转义文本叶节点         | [处理器工具函数](zh-CN-处理器工具函数) |
-| unescapeInline        | `(str: string, ctx?: DslContext) => string`                                 | 反转义字符串           | [处理器工具函数](zh-CN-处理器工具函数) |
-| readEscapedSequence   | `(text: string, i: number, ctx?: DslContext) => [string \| null, number]`   | 转义扫描器            | [处理器工具函数](zh-CN-处理器工具函数) |
-| createToken           | `(draft: TokenDraft, position?: SourceSpan, ctx?: DslContext) => TextToken` | 从 draft 构建 token | [处理器工具函数](zh-CN-处理器工具函数) |
+| 导出                    | 签名                                                                          | 说明               | 详情                             |
+|-----------------------|-----------------------------------------------------------------------------|------------------|--------------------------------|
+| parsePipeArgs         | `(tokens: TextToken[], ctx?: DslContext) => PipeArgs`                       | 按管道分割 token      | [处理器工具函数](zh-CN-处理器工具函数)       |
+| parsePipeTextArgs     | `(text: string, ctx?: DslContext) => PipeArgs`                              | 按管道分割文本          | [处理器工具函数](zh-CN-处理器工具函数)       |
+| parsePipeTextList     | `(text: string, ctx?: DslContext) => string[]`                              | 分割文本为字符串数组       | [处理器工具函数](zh-CN-处理器工具函数)       |
+| extractText           | `(tokens?: TextToken[]) => string`                                          | 递归纯文本提取          | [处理器工具函数](zh-CN-处理器工具函数)       |
+| createTextToken       | `(value: string, ctx?: DslContext) => TextToken`                            | 创建文本叶 token      | [处理器工具函数](zh-CN-处理器工具函数)       |
+| splitTokensByPipe     | `(tokens: TextToken[], ctx?: DslContext) => TextToken[][]`                  | 原始管道分割           | [处理器工具函数](zh-CN-处理器工具函数)       |
+| materializeTextTokens | `(tokens: TextToken[], ctx?: DslContext) => TextToken[]`                    | 反转义文本叶节点         | [处理器工具函数](zh-CN-处理器工具函数)       |
+| unescapeInline        | `(str: string, ctx?: DslContext) => string`                                 | 反转义字符串           | [处理器工具函数](zh-CN-处理器工具函数)       |
+| readEscapedSequence   | `(text: string, i: number, ctx?: DslContext) => [string \| null, number]`   | 转义扫描器            | [处理器工具函数](zh-CN-处理器工具函数)       |
+| createToken           | `(draft: TokenDraft, position?: SourceSpan, ctx?: DslContext) => TextToken` | 从 draft 构建 token | [处理器工具函数](zh-CN-处理器工具函数)       |
+| createTokenGuard      | `<TMap>() => (token, type) => token is NarrowToken`                         | 类型收窄守卫工厂         | [Token 结构](zh-CN-Token-结构#强类型) |
 
 ## Token 遍历
 
@@ -66,35 +67,38 @@
 
 ## 类型
 
-| 类型                     | 说明                                              | 详情                                       |
-|------------------------|-------------------------------------------------|------------------------------------------|
-| TextToken              | 核心 token 节点，包含 type、value、id 和可选的 position      | [Token 结构](zh-CN-Token-结构)               |
-| TokenDraft             | 作为 createToken 输入的部分 token                      | [处理器工具函数](zh-CN-处理器工具函数)                 |
-| CreateId               | `(draft: TokenDraft) => string`——ID 工厂函数        | [稳定 Token ID](zh-CN-稳定-Token-ID)         |
-| DslContext             | 解析会话的语法配置 + createId 捆绑                         | [DslContext](zh-CN-DslContext)           |
-| TagHandler             | 带有可选 inline、block、raw 方法的 handler 对象            | [编写标签处理器](zh-CN-编写标签处理器)                 |
-| TagForm                | `"inline" \| "block" \| "raw"`——标签使用形式          | [DSL 语法](zh-CN-DSL-语法)                   |
-| ParseOptions           | parseRichText 的选项，包括 handlers、syntax、tracking   | [ParseOptions 选项](zh-CN-ParseOptions-选项) |
-| ParserBaseOptions      | createParser 的选项（ParseOptions 默认值的超集）           | [API 参考](zh-CN-API-参考)                   |
-| StructuralParseOptions | parseStructural 的选项                             | [API 参考](zh-CN-API-参考)                   |
-| Parser                 | createParser 返回的对象，包含 parse/strip/structural 方法 | [API 参考](zh-CN-API-参考)                   |
-| SyntaxInput            | createSyntax / createEasySyntax 的输入形状           | [自定义语法](zh-CN-自定义语法)                     |
-| SyntaxConfig           | 完全解析的语法配置（只读）                                   | [自定义语法](zh-CN-自定义语法)                     |
-| TagNameConfig          | 有效标签名字符规则                                       | [自定义标签名字符](zh-CN-自定义标签名字符)               |
-| BlockTagInput          | declareMultilineTags 的输入形状                      | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
-| BlockTagLookup         | 已解析的 block 标签查找表                                | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
-| MultilineForm          | `"block" \| "raw"`——多行标签形式                      | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
-| ErrorCode              | 所有错误码字符串的联合类型                                   | [错误处理](zh-CN-错误处理)                       |
-| ParseError             | 包含 code、message、line、column、snippet 的错误对象       | [错误处理](zh-CN-错误处理)                       |
-| StructuralNode         | 结构化解析树中的节点                                      | [API 参考](zh-CN-API-参考)                   |
-| SourcePosition         | `{offset, line, column}`——源码中的单个点               | [源码位置追踪](zh-CN-源码位置追踪)                   |
-| SourceSpan             | `{start, end}`——覆盖一个 token 的范围                  | [源码位置追踪](zh-CN-源码位置追踪)                   |
-| PositionTracker        | 带有 resolve(offset) 的对象，用于偏移量到位置的映射              | [源码位置追踪](zh-CN-源码位置追踪)                   |
-| PipeArgs               | 带有文本/token 访问器的已解析管道分隔参数                        | [处理器工具函数](zh-CN-处理器工具函数)                 |
-| PipeHandlerDefinition  | createPipeHandlers 的每标签定义                       | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
-| EasyStableIdOptions    | createEasyStableId 的选项                          | [稳定 Token ID](zh-CN-稳定-Token-ID)         |
-| PrintOptions           | printStructural 的选项                             | [API 参考](zh-CN-API-参考)                   |
-| TokenVisitContext      | `{parent, depth, index}`——传递给 walk/map 访问器的上下文  | [Token 遍历](zh-CN-Token-遍历)               |
-| WalkVisitor            | walkTokens 的访问器类型（函数或 record）                   | [Token 遍历](zh-CN-Token-遍历)               |
-| MapVisitor             | mapTokens 的访问器类型                                | [Token 遍历](zh-CN-Token-遍历)               |
-| Zone                   | 带源码偏移量的连续结构化节点分组                                | [API 参考](zh-CN-API-参考)                   |
+| 类型                     | 说明                                                       | 详情                                       |
+|------------------------|----------------------------------------------------------|------------------------------------------|
+| TextToken              | 核心 token 节点，包含 type、value、id 和可选的 position               | [Token 结构](zh-CN-Token-结构)               |
+| TokenDraft             | 作为 createToken 输入的部分 token                               | [处理器工具函数](zh-CN-处理器工具函数)                 |
+| CreateId               | `(draft: TokenDraft) => string`——ID 工厂函数                 | [稳定 Token ID](zh-CN-稳定-Token-ID)         |
+| DslContext             | 解析会话的语法配置 + createId 捆绑                                  | [DslContext](zh-CN-DslContext)           |
+| TagHandler             | 带有可选 inline、block、raw 方法的 handler 对象                     | [编写标签处理器](zh-CN-编写标签处理器)                 |
+| TagForm                | `"inline" \| "block" \| "raw"`——标签使用形式                   | [DSL 语法](zh-CN-DSL-语法)                   |
+| ParseOptions           | parseRichText 的选项，包括 handlers、syntax、tracking            | [ParseOptions 选项](zh-CN-ParseOptions-选项) |
+| ParserBaseOptions      | createParser 的选项（ParseOptions 默认值的超集）                    | [API 参考](zh-CN-API-参考)                   |
+| StructuralParseOptions | parseStructural 的选项                                      | [API 参考](zh-CN-API-参考)                   |
+| Parser                 | createParser 返回的对象，包含 parse/strip/structural 方法          | [API 参考](zh-CN-API-参考)                   |
+| SyntaxInput            | createSyntax / createEasySyntax 的输入形状                    | [自定义语法](zh-CN-自定义语法)                     |
+| SyntaxConfig           | 完全解析的语法配置（只读）                                            | [自定义语法](zh-CN-自定义语法)                     |
+| TagNameConfig          | 有效标签名字符规则                                                | [自定义标签名字符](zh-CN-自定义标签名字符)               |
+| BlockTagInput          | declareMultilineTags 的输入形状                               | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
+| BlockTagLookup         | 已解析的 block 标签查找表                                         | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
+| MultilineForm          | `"block" \| "raw"`——多行标签形式                               | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
+| ErrorCode              | 所有错误码字符串的联合类型                                            | [错误处理](zh-CN-错误处理)                       |
+| ParseError             | 包含 code、message、line、column、snippet 的错误对象                | [错误处理](zh-CN-错误处理)                       |
+| StructuralNode         | 结构化解析树中的节点                                               | [API 参考](zh-CN-API-参考)                   |
+| SourcePosition         | `{offset, line, column}`——源码中的单个点                        | [源码位置追踪](zh-CN-源码位置追踪)                   |
+| SourceSpan             | `{start, end}`——覆盖一个 token 的范围                           | [源码位置追踪](zh-CN-源码位置追踪)                   |
+| PositionTracker        | 带有 resolve(offset) 的对象，用于偏移量到位置的映射                       | [源码位置追踪](zh-CN-源码位置追踪)                   |
+| PipeArgs               | 带有文本/token 访问器的已解析管道分隔参数                                 | [处理器工具函数](zh-CN-处理器工具函数)                 |
+| PipeHandlerDefinition  | createPipeHandlers 的每标签定义                                | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
+| EasyStableIdOptions    | createEasyStableId 的选项                                   | [稳定 Token ID](zh-CN-稳定-Token-ID)         |
+| PrintOptions           | printStructural 的选项                                      | [API 参考](zh-CN-API-参考)                   |
+| TokenVisitContext      | `{parent, depth, index}`——传递给 walk/map 访问器的上下文           | [Token 遍历](zh-CN-Token-遍历)               |
+| WalkVisitor            | walkTokens 的访问器类型（函数或 record）                            | [Token 遍历](zh-CN-Token-遍历)               |
+| MapVisitor             | mapTokens 的访问器类型                                         | [Token 遍历](zh-CN-Token-遍历)               |
+| Zone                   | 带源码偏移量的连续结构化节点分组                                         | [API 参考](zh-CN-API-参考)                   |
+| NarrowToken            | `TextToken & { type: TType } & TExtra` —— 收窄后的 token 类型  | [Token 结构](zh-CN-Token-结构#强类型)           |
+| NarrowDraft            | `TokenDraft & { type: TType } & TExtra` —— 收窄后的 draft 类型 | [Token 结构](zh-CN-Token-结构#强类型)           |
+| NarrowTokenUnion       | 从 token map 生成的 `NarrowToken` 联合类型                       | [Token 结构](zh-CN-Token-结构#强类型)           |

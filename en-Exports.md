@@ -49,6 +49,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | unescapeInline | `(str: string, ctx?: DslContext) => string` | Unescape a string | [Handler Utilities](en-Handler-Utilities) |
 | readEscapedSequence | `(text: string, i: number, ctx?: DslContext) => [string \| null, number]` | Escape scanner | [Handler Utilities](en-Handler-Utilities) |
 | createToken | `(draft: TokenDraft, position?: SourceSpan, ctx?: DslContext) => TextToken` | Build token from draft | [Handler Utilities](en-Handler-Utilities) |
+| createTokenGuard | `<TMap>() => (token, type) => token is NarrowToken` | Type-narrowing guard factory | [Token Structure](en-Token-Structure#strong-typing) |
 
 ## Token Traversal
 
@@ -97,3 +98,6 @@ Complete export reference. For detailed documentation of each export, follow the
 | WalkVisitor | Visitor type for walkTokens (function or record) | [Token Traversal](en-Token-Traversal) |
 | MapVisitor | Visitor type for mapTokens | [Token Traversal](en-Token-Traversal) |
 | Zone | Contiguous group of structural nodes with source offsets | [API Reference](en-API-Reference) |
+| NarrowToken | `TextToken & { type: TType } & TExtra` — narrowed token type | [Token Structure](en-Token-Structure#strong-typing) |
+| NarrowDraft | `TokenDraft & { type: TType } & TExtra` — narrowed draft type | [Token Structure](en-Token-Structure#strong-typing) |
+| NarrowTokenUnion | Union of `NarrowToken` from a token map | [Token Structure](en-Token-Structure#strong-typing) |

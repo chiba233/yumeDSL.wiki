@@ -87,7 +87,71 @@ return {
 
 基础 `TextToken` 用索引签名保持灵活，但你可以——也应该——给自己的标签定义精确类型。
 
-### 推荐方式：判别联合
+### 推荐方式：`NarrowToken` + `createTokenGuard` <sup>1.1.0+</sup>
+
+定义一份 token map，然后用 `createTokenGuard` 零样板收窄：
+
+```ts
+import {
+    type NarrowToken,
+    type NarrowDraft,
+    type NarrowTokenUnion,
+    createTokenGuard,
+    type TextToken,
+} from "yume-dsl-rich-text";
+
+// 1. 定义 token map —— key 是 type，value 是该类型的额外字段
+interface MyTokenMap {
+    text: {};
+    bold: {};
+    link: { url: string };
+    code: { lang: string };
+}
+
+// 2. 创建类型守卫
+const is = createTokenGuard<MyTokenMap>();
+
+// 3. 在 if 分支里自动收窄 —— TypeScript 自动推导额外字段
+function render(token: TextToken): string {
+    if (is(token, "text")) return token.value as string;
+    if (is(token, "bold")) return `<b>${(token.value as TextToken[]).map(render).join("")}</b>`;
+    if (is(token, "link")) return `<a href="${token.url}">${(token.value as TextToken[]).map(render).join("")}</a>`;
+    if (is(token, "code")) return `<pre data-lang="${token.lang}">${token.value}</pre>`;
+    return "";
+}
+```
+
+**工具类型一览：**
+
+| 类型                            | 作用                                                 |
+|-------------------------------|----------------------------------------------------|
+| `NarrowToken<TType, TExtra?>` | 把 `TextToken` 收窄为特定 `type` 字面量 + 已知额外字段            |
+| `NarrowDraft<TType, TExtra?>` | 把 `TokenDraft` 收窄，用于 handler 返回类型标注                |
+| `NarrowTokenUnion<TMap>`      | 从 token map 批量生成 `NarrowToken` 联合类型，适合 `switch` 穷举 |
+| `createTokenGuard<TMap>()`    | 创建运行时类型守卫，按 `type` 键收窄 `TextToken`                 |
+
+**handler 侧类型安全 —— `NarrowDraft`：**
+
+```ts
+import {type NarrowDraft, type TagHandler, parsePipeArgs} from "yume-dsl-rich-text";
+
+type LinkDraft = NarrowDraft<"link", { url: string }>;
+
+const linkHandler: TagHandler = {
+    inline: (tokens, ctx): LinkDraft => {
+        const args = parsePipeArgs(tokens, ctx);
+        return {
+            type: "link",
+            url: args.text(0),              // ← 漏写 url 会报编译错误
+            value: args.materializedTailTokens(1),
+        };
+    },
+};
+```
+
+### 替代方式：手写判别联合
+
+如果你更喜欢显式接口：
 
 ```ts
 // 1. 给每个标签定义接口

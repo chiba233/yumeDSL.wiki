@@ -86,7 +86,71 @@ return {
 
 The base `TextToken` uses an index signature for flexibility, but you can — and should — define precise types for your tags.
 
-### Recommended: discriminated union
+### Recommended: `NarrowToken` + `createTokenGuard` <sup>1.1.0+</sup>
+
+Define a token map, then use `createTokenGuard` for zero-boilerplate narrowing:
+
+```ts
+import {
+    type NarrowToken,
+    type NarrowDraft,
+    type NarrowTokenUnion,
+    createTokenGuard,
+    type TextToken,
+} from "yume-dsl-rich-text";
+
+// 1. Define a token map — each key is a type, each value is extra fields
+interface MyTokenMap {
+    text: {};
+    bold: {};
+    link: { url: string };
+    code: { lang: string };
+}
+
+// 2. Create a type guard
+const is = createTokenGuard<MyTokenMap>();
+
+// 3. Narrow in if branches — TypeScript infers extra fields automatically
+function render(token: TextToken): string {
+    if (is(token, "text"))  return token.value as string;
+    if (is(token, "bold"))  return `<b>${(token.value as TextToken[]).map(render).join("")}</b>`;
+    if (is(token, "link"))  return `<a href="${token.url}">${(token.value as TextToken[]).map(render).join("")}</a>`;
+    if (is(token, "code"))  return `<pre data-lang="${token.lang}">${token.value}</pre>`;
+    return "";
+}
+```
+
+**Utility types:**
+
+| Type | What it does |
+|------|-------------|
+| `NarrowToken<TType, TExtra?>` | Narrow a `TextToken` to a specific `type` literal + known extra fields |
+| `NarrowDraft<TType, TExtra?>` | Narrow a `TokenDraft` for handler return type annotations |
+| `NarrowTokenUnion<TMap>` | Generate a union of `NarrowToken` from a token map — useful for exhaustive `switch` |
+| `createTokenGuard<TMap>()` | Create a runtime type guard that narrows `TextToken` by `type` key |
+
+**Handler-side type safety with `NarrowDraft`:**
+
+```ts
+import { type NarrowDraft, type TagHandler, parsePipeArgs } from "yume-dsl-rich-text";
+
+type LinkDraft = NarrowDraft<"link", { url: string }>;
+
+const linkHandler: TagHandler = {
+    inline: (tokens, ctx): LinkDraft => {
+        const args = parsePipeArgs(tokens, ctx);
+        return {
+            type: "link",
+            url: args.text(0),              // ← forget this and TS reports an error
+            value: args.materializedTailTokens(1),
+        };
+    },
+};
+```
+
+### Alternative: discriminated union (manual)
+
+If you prefer explicit interfaces:
 
 ```ts
 // 1. Define interfaces per tag
