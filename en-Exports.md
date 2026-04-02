@@ -9,7 +9,7 @@ Complete export reference. For detailed documentation of each export, follow the
 |--------|-----------|-------------|---------|
 | parseRichText | `(text: string, options?: ParseOptions) => TextToken[]` | Parse DSL text into token tree | [API Reference](en-API-Reference) |
 | stripRichText | `(text: string, options?: ParseOptions) => string` | Parse and flatten to plain text | [API Reference](en-API-Reference) |
-| createParser | `(defaults: ParserBaseOptions) => Parser` | Reusable parser with pre-filled options | [API Reference](en-API-Reference) |
+| createParser | `(defaults: ParseOptions) => Parser` | Reusable parser with pre-filled options | [API Reference](en-API-Reference) |
 | parseStructural | `(text: string, options?: StructuralParseOptions) => StructuralNode[]` | Form-preserving structural tree | [API Reference](en-API-Reference) |
 | printStructural | `(nodes: StructuralNode[], options?: PrintOptions) => string` | Serialize structural tree to DSL | [API Reference](en-API-Reference) |
 | buildZones | `(nodes: readonly StructuralNode[]) => Zone[]` | Group structural nodes into contiguous zones | [API Reference](en-API-Reference) |
@@ -33,7 +33,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | createSimpleInlineHandlers | `(names: string[]) => Record<string, TagHandler>` | Bulk inline handlers | [Handler Helpers](en-Handler-Helpers) |
 | createSimpleBlockHandlers | `(names: string[]) => Record<string, TagHandler>` | Bulk block handlers | [Handler Helpers](en-Handler-Helpers) |
 | createSimpleRawHandlers | `(names: string[]) => Record<string, TagHandler>` | Bulk raw handlers | [Handler Helpers](en-Handler-Helpers) |
-| declareMultilineTags | `(names: string[]) => BlockTagInput[]` | Declare multiline normalization | [Handler Helpers](en-Handler-Helpers) |
+| declareMultilineTags | `(names: BlockTagInput[]) => BlockTagInput[]` | Declare multiline normalization | [Handler Helpers](en-Handler-Helpers) |
 
 ## Handler Utilities
 
@@ -46,9 +46,9 @@ Complete export reference. For detailed documentation of each export, follow the
 | createTextToken | `(value: string, ctx?: DslContext) => TextToken` | Create text leaf token | [Handler Utilities](en-Handler-Utilities) |
 | splitTokensByPipe | `(tokens: TextToken[], ctx?: DslContext) => TextToken[][]` | Raw pipe split | [Handler Utilities](en-Handler-Utilities) |
 | materializeTextTokens | `(tokens: TextToken[], ctx?: DslContext) => TextToken[]` | Unescape text leaves | [Handler Utilities](en-Handler-Utilities) |
-| unescapeInline | `(str: string, ctx?: DslContext) => string` | Unescape a string | [Handler Utilities](en-Handler-Utilities) |
-| readEscapedSequence | `(text: string, i: number, ctx?: DslContext) => [string \| null, number]` | Escape scanner | [Handler Utilities](en-Handler-Utilities) |
-| createToken | `(draft: TokenDraft, position?: SourceSpan, ctx?: DslContext) => TextToken` | Build token from draft | [Handler Utilities](en-Handler-Utilities) |
+| unescapeInline | `(str: string, ctx?: DslContext \| SyntaxConfig) => string` | Unescape a string | [Handler Utilities](en-Handler-Utilities) |
+| readEscapedSequence | `(text: string, i: number, ctx?: DslContext \| SyntaxConfig) => [string \| null, number]` | Escape scanner | [Handler Utilities](en-Handler-Utilities) |
+| createToken | `(token: TokenDraft, position?: SourceSpan, ctx?: DslContext \| CreateId) => TextToken` | Build token from draft | [Handler Utilities](en-Handler-Utilities) |
 | createTokenGuard | `<TMap>() => (token, type) => token is NarrowToken` | Type-narrowing guard factory | [Token Structure](en-Token-Structure#strong-typing) |
 
 ## Token Traversal
@@ -104,7 +104,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | PipeHandlerDefinition | Per-tag definition for `createPipeHandlers` | [Handler Helpers](en-Handler-Helpers) |
 | BlockTagInput | Input shape for `declareMultilineTags` | [Handler Helpers](en-Handler-Helpers) |
 | BlockTagLookup | Resolved block tag lookup table | [Handler Helpers](en-Handler-Helpers) |
-| MultilineForm | `"block" \| "raw"` — multiline tag forms | [Handler Helpers](en-Handler-Helpers) |
+| MultilineForm | `"inline" \| "raw" \| "block"` — multiline tag forms (alias of TagForm) | [Handler Helpers](en-Handler-Helpers) |
 
 ### Syntax & Configuration
 

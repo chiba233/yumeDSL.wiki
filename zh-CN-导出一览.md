@@ -10,7 +10,7 @@
 |-----------------|------------------------------------------------------------------------|---------------------|------------------------|
 | parseRichText   | `(text: string, options?: ParseOptions) => TextToken[]`                | 将 DSL 文本解析为 token 树 | [API 参考](zh-CN-API-参考) |
 | stripRichText   | `(text: string, options?: ParseOptions) => string`                     | 解析并展平为纯文本           | [API 参考](zh-CN-API-参考) |
-| createParser    | `(defaults: ParserBaseOptions) => Parser`                              | 带有预填选项的可复用解析器       | [API 参考](zh-CN-API-参考) |
+| createParser    | `(defaults: ParseOptions) => Parser`                                   | 带有预填选项的可复用解析器       | [API 参考](zh-CN-API-参考) |
 | parseStructural | `(text: string, options?: StructuralParseOptions) => StructuralNode[]` | 保留形式的结构化树           | [API 参考](zh-CN-API-参考) |
 | printStructural | `(nodes: StructuralNode[], options?: PrintOptions) => string`          | 将结构化树序列化为 DSL       | [API 参考](zh-CN-API-参考) |
 | buildZones      | `(nodes: readonly StructuralNode[]) => Zone[]`                         | 将结构化节点分组为连续 zone    | [API 参考](zh-CN-API-参考) |
@@ -34,7 +34,7 @@
 | createSimpleInlineHandlers | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 inline handler | [处理器辅助函数](zh-CN-处理器辅助函数) |
 | createSimpleBlockHandlers  | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 block handler  | [处理器辅助函数](zh-CN-处理器辅助函数) |
 | createSimpleRawHandlers    | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 raw handler    | [处理器辅助函数](zh-CN-处理器辅助函数) |
-| declareMultilineTags       | `(names: string[]) => BlockTagInput[]`                                               | 声明多行规范化           | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| declareMultilineTags       | `(names: BlockTagInput[]) => BlockTagInput[]`                                        | 声明多行规范化           | [处理器辅助函数](zh-CN-处理器辅助函数) |
 
 ## Handler 工具函数
 
@@ -47,9 +47,9 @@
 | createTextToken       | `(value: string, ctx?: DslContext) => TextToken`                            | 创建文本叶 token      | [处理器工具函数](zh-CN-处理器工具函数)       |
 | splitTokensByPipe     | `(tokens: TextToken[], ctx?: DslContext) => TextToken[][]`                  | 原始管道分割           | [处理器工具函数](zh-CN-处理器工具函数)       |
 | materializeTextTokens | `(tokens: TextToken[], ctx?: DslContext) => TextToken[]`                    | 反转义文本叶节点         | [处理器工具函数](zh-CN-处理器工具函数)       |
-| unescapeInline        | `(str: string, ctx?: DslContext) => string`                                 | 反转义字符串           | [处理器工具函数](zh-CN-处理器工具函数)       |
-| readEscapedSequence   | `(text: string, i: number, ctx?: DslContext) => [string \| null, number]`   | 转义扫描器            | [处理器工具函数](zh-CN-处理器工具函数)       |
-| createToken           | `(draft: TokenDraft, position?: SourceSpan, ctx?: DslContext) => TextToken` | 从 draft 构建 token | [处理器工具函数](zh-CN-处理器工具函数)       |
+| unescapeInline        | `(str: string, ctx?: DslContext \| SyntaxConfig) => string`                                 | 反转义字符串           | [处理器工具函数](zh-CN-处理器工具函数)       |
+| readEscapedSequence   | `(text: string, i: number, ctx?: DslContext \| SyntaxConfig) => [string \| null, number]`   | 转义扫描器            | [处理器工具函数](zh-CN-处理器工具函数)       |
+| createToken           | `(token: TokenDraft, position?: SourceSpan, ctx?: DslContext \| CreateId) => TextToken`     | 从 draft 构建 token | [处理器工具函数](zh-CN-处理器工具函数)       |
 | createTokenGuard      | `<TMap>() => (token, type) => token is NarrowToken`                         | 类型收窄守卫工厂         | [Token 结构](zh-CN-Token-结构#强类型) |
 
 ## Token 遍历
@@ -105,7 +105,7 @@
 | PipeHandlerDefinition | `createPipeHandlers` 的每标签定义                 | [处理器辅助函数](zh-CN-处理器辅助函数)   |
 | BlockTagInput         | `declareMultilineTags` 的输入形状                | [处理器辅助函数](zh-CN-处理器辅助函数)   |
 | BlockTagLookup        | 已解析的 block 标签查找表                            | [处理器辅助函数](zh-CN-处理器辅助函数)   |
-| MultilineForm         | `"block" \| "raw"` —— 多行标签形式               | [处理器辅助函数](zh-CN-处理器辅助函数)   |
+| MultilineForm         | `"inline" \| "raw" \| "block"` —— 多行标签形式（TagForm 别名） | [处理器辅助函数](zh-CN-处理器辅助函数)   |
 
 ### 语法与配置
 
