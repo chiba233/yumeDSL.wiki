@@ -66,38 +66,75 @@ Complete export reference. For detailed documentation of each export, follow the
 
 ## Types
 
+### Token
+
 | Type | Description | Details |
 |------|-------------|---------|
-| TextToken | Core token node with type, value, id, and optional position | [Token Structure](en-Token-Structure) |
-| TokenDraft | Partial token used as input to createToken | [Handler Utilities](en-Handler-Utilities) |
-| CreateId | `(draft: TokenDraft) => string` -- ID factory function | [Stable Token IDs](en-Stable-Token-IDs) |
-| DslContext | Syntax config + createId bundle for a parse session | [DslContext](en-DslContext) |
-| TagHandler | Handler object with optional inline, block, raw methods | [Writing Tag Handlers](en-Writing-Tag-Handlers) |
-| TagForm | `"inline" \| "block" \| "raw"` -- tag usage form | [DSL Syntax](en-DSL-Syntax) |
-| ParseOptions | Options for parseRichText including handlers, syntax, tracking | [ParseOptions](en-ParseOptions) |
-| ParserBaseOptions | Options for createParser (superset of ParseOptions defaults) | [API Reference](en-API-Reference) |
-| StructuralParseOptions | Options for parseStructural | [API Reference](en-API-Reference) |
-| Parser | Object returned by createParser with parse/strip/structural methods | [API Reference](en-API-Reference) |
-| SyntaxInput | Input shape for createSyntax / createEasySyntax | [Custom Syntax](en-Custom-Syntax) |
-| SyntaxConfig | Fully resolved syntax configuration (read-only) | [Custom Syntax](en-Custom-Syntax) |
-| TagNameConfig | Rules for valid tag name characters | [Custom Tag Name Characters](en-Custom-Tag-Name-Characters) |
-| BlockTagInput | Input shape for declareMultilineTags | [Handler Helpers](en-Handler-Helpers) |
-| BlockTagLookup | Resolved block tag lookup table | [Handler Helpers](en-Handler-Helpers) |
-| MultilineForm | `"block" \| "raw"` -- multiline tag forms | [Handler Helpers](en-Handler-Helpers) |
-| ErrorCode | Union of all error code strings | [Error Handling](en-Error-Handling) |
-| ParseError | Error object with code, message, line, column, snippet | [Error Handling](en-Error-Handling) |
-| StructuralNode | Node in the structural parse tree | [API Reference](en-API-Reference) |
-| SourcePosition | `{offset, line, column}` -- single point in source | [Source Position Tracking](en-Source-Position-Tracking) |
-| SourceSpan | `{start, end}` -- range covering a token | [Source Position Tracking](en-Source-Position-Tracking) |
-| PositionTracker | Object with resolve(offset) for offset-to-position mapping | [Source Position Tracking](en-Source-Position-Tracking) |
-| PipeArgs | Parsed pipe-separated arguments with text/token accessors | [Handler Utilities](en-Handler-Utilities) |
-| PipeHandlerDefinition | Per-tag definition for createPipeHandlers | [Handler Helpers](en-Handler-Helpers) |
-| EasyStableIdOptions | Options for createEasyStableId | [Stable Token IDs](en-Stable-Token-IDs) |
-| PrintOptions | Options for printStructural | [API Reference](en-API-Reference) |
-| TokenVisitContext | `{parent, depth, index}` -- context passed to walk/map visitors | [Token Traversal](en-Token-Traversal) |
-| WalkVisitor | Visitor type for walkTokens (function or record) | [Token Traversal](en-Token-Traversal) |
-| MapVisitor | Visitor type for mapTokens | [Token Traversal](en-Token-Traversal) |
+| TextToken | Core token node — `type`, `value`, `id`, optional `position` | [Token Structure](en-Token-Structure) |
+| TokenDraft | Handler return type — `type`, `value`, plus extra fields | [Token Structure](en-Token-Structure) |
+| StructuralNode | Form-preserving node (inline / raw / block / text / escape / separator) | [API Reference](en-API-Reference) |
 | Zone | Contiguous group of structural nodes with source offsets | [API Reference](en-API-Reference) |
+
+### Type Narrowing
+
+| Type | Description | Details |
+|------|-------------|---------|
 | NarrowToken | `TextToken & { type: TType } & TExtra` — narrowed token type | [Token Structure](en-Token-Structure#strong-typing) |
 | NarrowDraft | `TokenDraft & { type: TType } & TExtra` — narrowed draft type | [Token Structure](en-Token-Structure#strong-typing) |
 | NarrowTokenUnion | Union of `NarrowToken` from a token map | [Token Structure](en-Token-Structure#strong-typing) |
+
+### Parser & Options
+
+| Type | Description | Details |
+|------|-------------|---------|
+| Parser | Object returned by `createParser` — `parse`, `strip`, `structural`, `print` | [API Reference](en-API-Reference) |
+| ParseOptions | Options for `parseRichText` — handlers, syntax, tracking, etc. | [ParseOptions](en-ParseOptions) |
+| ParserBaseOptions | Shared base for `ParseOptions` and `StructuralParseOptions` | [API Reference](en-API-Reference) |
+| StructuralParseOptions | Options for `parseStructural` | [API Reference](en-API-Reference) |
+| PrintOptions | Options for `printStructural` / `parser.print` | [API Reference](en-API-Reference) |
+| DslContext | Syntax config + createId bundle for a parse session | [DslContext](en-DslContext) |
+
+### Handlers
+
+| Type | Description | Details |
+|------|-------------|---------|
+| TagHandler | Handler with optional `inline`, `block`, `raw` methods | [Writing Tag Handlers](en-Writing-Tag-Handlers) |
+| TagForm | `"inline" \| "block" \| "raw"` | [DSL Syntax](en-DSL-Syntax) |
+| PipeArgs | Parsed pipe-separated arguments with text/token accessors | [Handler Utilities](en-Handler-Utilities) |
+| PipeHandlerDefinition | Per-tag definition for `createPipeHandlers` | [Handler Helpers](en-Handler-Helpers) |
+| BlockTagInput | Input shape for `declareMultilineTags` | [Handler Helpers](en-Handler-Helpers) |
+| BlockTagLookup | Resolved block tag lookup table | [Handler Helpers](en-Handler-Helpers) |
+| MultilineForm | `"block" \| "raw"` — multiline tag forms | [Handler Helpers](en-Handler-Helpers) |
+
+### Syntax & Configuration
+
+| Type | Description | Details |
+|------|-------------|---------|
+| SyntaxInput | Input shape for `createSyntax` / `createEasySyntax` | [Custom Syntax](en-Custom-Syntax) |
+| SyntaxConfig | Fully resolved syntax configuration (read-only) | [Custom Syntax](en-Custom-Syntax) |
+| TagNameConfig | Rules for valid tag name characters | [Custom Tag Name Characters](en-Custom-Tag-Name-Characters) |
+| CreateId | `(draft: TokenDraft) => string` — ID factory function | [Stable Token IDs](en-Stable-Token-IDs) |
+| EasyStableIdOptions | Options for `createEasyStableId` | [Stable Token IDs](en-Stable-Token-IDs) |
+
+### Position Tracking
+
+| Type | Description | Details |
+|------|-------------|---------|
+| SourcePosition | `{offset, line, column}` — single point in source | [Source Position Tracking](en-Source-Position-Tracking) |
+| SourceSpan | `{start, end}` — range covering a token | [Source Position Tracking](en-Source-Position-Tracking) |
+| PositionTracker | Object with `resolve(offset)` for offset-to-position mapping | [Source Position Tracking](en-Source-Position-Tracking) |
+
+### Token Traversal
+
+| Type | Description | Details |
+|------|-------------|---------|
+| TokenVisitContext | `{parent, depth, index}` — context passed to walk/map visitors | [Token Traversal](en-Token-Traversal) |
+| WalkVisitor | Visitor type for `walkTokens` (function or record) | [Token Traversal](en-Token-Traversal) |
+| MapVisitor | Visitor type for `mapTokens` | [Token Traversal](en-Token-Traversal) |
+
+### Errors
+
+| Type | Description | Details |
+|------|-------------|---------|
+| ErrorCode | Union of all error code strings | [Error Handling](en-Error-Handling) |
+| ParseError | Error object — `code`, `message`, `line`, `column`, `snippet` | [Error Handling](en-Error-Handling) |

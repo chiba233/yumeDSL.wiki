@@ -65,7 +65,7 @@ interface Parser {
     parse: (text: string, overrides?: ParseOptions) => TextToken[];
     strip: (text: string, overrides?: ParseOptions) => string;
     structural: (text: string, overrides?: StructuralParseOptions) => StructuralNode[];
-    print: (nodes: StructuralNode[]) => string;
+    print: (nodes: StructuralNode[], overrides?: PrintOptions) => string;
 }
 ```
 
@@ -92,7 +92,7 @@ Most of the time you only need to bind `handlers`. The rest tags along for conve
 | `parse`      | DSL text + overrides? | `TextToken[]`      | All `ParseOptions` -- overrides merge one level deep for `syntax`/`tagName`   |
 | `strip`      | DSL text + overrides? | `string`           | Same as `parse`                                                               |
 | `structural` | DSL text + overrides? | `StructuralNode[]` | `handlers`, `allowForms`, `syntax`, `tagName`, `depthLimit`, `trackPositions` |
-| `print`      | `StructuralNode[]`    | `string`           | `syntax` only -- lossless serializer, no gating                               |
+| `print`      | `StructuralNode[]` + overrides? | `string`           | `syntax` only -- overrides merge with defaults. Lossless serializer, no gating |
 
 ### Per-call override merging (since 1.0.11)
 
@@ -498,7 +498,8 @@ printStructural(blockTree);  // "$$info(title|subtitle)*Block content here*end$$
 
 ### `createParser` integration
 
-`parser.print(nodes)` inherits `syntax` from the parser's defaults closure:
+`parser.print(nodes)` inherits `syntax` from the parser's defaults closure.
+Per-call overrides are deep-merged with defaults, matching the behavior of `parse` and `structural`:
 
 ```ts
 import {createParser, createSimpleInlineHandlers} from "yume-dsl-rich-text";
@@ -510,9 +511,14 @@ const dsl = createParser({
 
 const tree = dsl.structural("@@bold[hello]@@");
 dsl.print(tree);  // "@@bold[hello]@@" -- syntax inherited from createParser defaults
+
+// Per-call override: deep-merged with defaults
+dsl.print(tree, { syntax: { tagPrefix: "%%" , endTag: "]%%" } });
+// "%%bold[hello]%%" -- tagPrefix/endTag overridden, tagOpen/tagClose kept from defaults
 ```
 
 This means you do not need to re-specify syntax when round-tripping through a `createParser` instance.
+When you need a different syntax for a single `print` call, pass it as an override — defaults are not mutated.
 
 ### Internal behavior
 

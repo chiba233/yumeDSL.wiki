@@ -63,7 +63,7 @@ interface Parser {
     parse: (text: string, overrides?: ParseOptions) => TextToken[];
     strip: (text: string, overrides?: ParseOptions) => string;
     structural: (text: string, overrides?: StructuralParseOptions) => StructuralNode[];
-    print: (nodes: StructuralNode[]) => string;
+    print: (nodes: StructuralNode[], overrides?: PrintOptions) => string;
 }
 ```
 
@@ -90,7 +90,7 @@ interface Parser {
 | `parse`      | DSL 文本 + overrides? | `TextToken[]`      | 所有 `ParseOptions`——overrides 对 `syntax`/`tagName` 进行一层深合并                |
 | `strip`      | DSL 文本 + overrides? | `string`           | 与 `parse` 相同                                                             |
 | `structural` | DSL 文本 + overrides? | `StructuralNode[]` | `handlers`、`allowForms`、`syntax`、`tagName`、`depthLimit`、`trackPositions` |
-| `print`      | `StructuralNode[]`  | `string`           | 仅 `syntax`——无损序列化器，不进行门控                                                 |
+| `print`      | `StructuralNode[]` + overrides? | `string`           | 仅 `syntax`——overrides 与 defaults 深合并。无损序列化器，不进行门控                       |
 
 ### 按调用覆盖合并（自 1.0.11 起）
 
@@ -483,7 +483,8 @@ printStructural(blockTree);  // "$$info(title|subtitle)*Block content here*end$$
 
 ### `createParser` 集成
 
-`parser.print(nodes)` 从解析器的默认闭包中继承 `syntax`：
+`parser.print(nodes)` 从解析器的默认闭包中继承 `syntax`。
+按调用的 overrides 会与 defaults 深合并，与 `parse`、`structural` 行为一致：
 
 ```ts
 import {createParser, createSimpleInlineHandlers} from "yume-dsl-rich-text";
@@ -495,9 +496,14 @@ const dsl = createParser({
 
 const tree = dsl.structural("@@bold[hello]@@");
 dsl.print(tree);  // "@@bold[hello]@@" -- syntax 从 createParser 默认值继承
+
+// 按调用覆盖：与 defaults 深合并
+dsl.print(tree, { syntax: { tagPrefix: "%%", endTag: "]%%" } });
+// "%%bold[hello]%%" -- tagPrefix/endTag 被覆盖，tagOpen/tagClose 保留 defaults
 ```
 
 这意味着通过 `createParser` 实例进行往返时，你不需要重新指定 syntax。
+需要为单次 `print` 使用不同 syntax 时，作为 override 传入即可——defaults 不会被修改。
 
 ### 内部行为
 
