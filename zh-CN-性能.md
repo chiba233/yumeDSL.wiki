@@ -54,10 +54,12 @@
 
 测试环境：鲲鹏 920 aarch64 / Node v24.14.0，显式设置 `depthLimit: 6000`。
 
-| API                     | 1.1.0    | 1.1.1     | 1.1.2 / 当前 | 说明                    |
-|-------------------------|----------|-----------|------------|-----------------------|
-| `parseStructural(5000)` | 栈溢出      | ~7119 ms  | ~8115 ms   | 全版本迭代化，不再爆栈           |
-| `parseRichText(5000)`   | ~9731 ms | ~17216 ms | ~8122 ms   | WeakSet 消除 O(n²) 重复遍历 |
+| API                      | 1.1.0    | 1.1.1     | 1.1.2 / 当前 |
+|--------------------------|----------|-----------|-------------|
+| `parseStructural(5000)`  | 栈溢出      | ~7119 ms  | **~19 ms**  |
+| `parseRichText(5000)`    | ~9731 ms | ~17216 ms | **~20 ms**  |
+| `parseStructural(20000)` | —        | —         | **~29 ms**  |
+| `parseRichText(20000)`   | —        | —         | **~55 ms**  |
 
 各版本爆栈阈值（同一环境，二分探测，±50 层）：
 
@@ -66,15 +68,17 @@
 | `parseStructural` | ~3172 层 | ~1611 层 | 无上限（全迭代）   |
 | `parseRichText`   | ~3269 层 | ~3221 层 | 无上限（全迭代）   |
 
-1.1.2 修复了两个独立的 O(n²) 来源：
+1.1.2 消除了三个独立的深嵌套瓶颈：
 
-1. **`materializeTextTokens` 重复遍历**（render 层）——1.1.1 每层 handler 调用都递归遍历
-   整棵子树，5000 层时约 1250 万次冗余访问。1.1.2 用 `materializedArrays` WeakSet
-   标记已处理的子树，后续调用直接跳过
-2. **`findInlineClose` 前扫**（structural 层）——每层 inline 标签都调一次
-   `findInlineClose` 从当前位置扫到匹配的闭合符。5000 层时第 1 层扫 ~50000 字符、
-   第 2 层扫 ~49990 字符……总计约 1.25 亿次字符扫描。此项在 1.1.0 / 1.1.1 / 1.1.2
-   均存在，是当前深嵌套瓶颈的主因
+1. **栈溢出**——`parseNodes`、`renderNodes`、`stripMeta`、`extractText`、`materializeTextTokens`
+   五条递归路径全部改为显式栈迭代，嵌套深度仅受堆内存限制
+2. **`materializeTextTokens` O(n²) 重复遍历**（render 层）——每层 handler 调用都递归遍历
+   整棵子树。用 `materializedArrays` WeakSet 标记已处理子树，后续调用跳过 → O(n)
+3. **`findInlineClose` / `findTagArgClose` O(n²) 前扫**（structural 层）——每层 inline
+   标签都要前扫到匹配的关闭符。改为 lazy close：inline 子帧在父帧 text 上继续逐字符
+   扫描，遇到 `)$$` 自动完成；gating 确定 inline-only 时跳过 `getTagCloserType` → O(n)
+
+5000 层 `parseRichText`：1.1.1 ~17 s → 1.1.2 **~20 ms**（提升 ~860 倍）。
 
 这不是日常主 benchmark，而是用来看 **栈安全** 和 **最坏路径** 的 stress case。
 

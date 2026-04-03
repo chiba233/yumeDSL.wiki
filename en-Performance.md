@@ -55,10 +55,12 @@ Input: a single-chain inline nest, `$$bold($$bold(...x...)$$)$$`, repeated 5000 
 
 Measured on Kunpeng 920 aarch64 / Node v24.14.0 with `depthLimit: 6000`.
 
-| API | 1.1.0 | 1.1.1 | 1.1.2 / current | Notes |
-|-----|------|------|------------------|-------|
-| `parseStructural(5000)` | Stack overflow | ~7119 ms | ~8115 ms | Fully iterative, no stack overflow |
-| `parseRichText(5000)` | ~9731 ms | ~17216 ms | ~8122 ms | WeakSet eliminates O(n²) re-traversal |
+| API | 1.1.0 | 1.1.1 | 1.1.2 / current |
+|-----|------|------|------------------|
+| `parseStructural(5000)` | Stack overflow | ~7119 ms | **~19 ms** |
+| `parseRichText(5000)` | ~9731 ms | ~17216 ms | **~20 ms** |
+| `parseStructural(20000)` | — | — | **~29 ms** |
+| `parseRichText(20000)` | — | — | **~55 ms** |
 
 Stack overflow thresholds per version (same environment, binary search, ±50 layers):
 
@@ -67,15 +69,20 @@ Stack overflow thresholds per version (same environment, binary search, ±50 lay
 | `parseStructural` | ~3172 layers | ~1611 layers | No limit (fully iterative) |
 | `parseRichText` | ~3269 layers | ~3221 layers | No limit (fully iterative) |
 
-1.1.2 fixed two independent O(n²) sources:
+1.1.2 eliminated three independent deep-nesting bottlenecks:
 
-1. **`materializeTextTokens` re-traversal** (render layer) — in 1.1.1 every handler
-   invocation recursed into the full subtree, ~12.5 million redundant visits at 5000 levels.
-   1.1.2 uses a `materializedArrays` WeakSet to mark processed subtrees and skip them
-2. **`findInlineClose` forward scan** (structural layer) — each inline nesting level calls
-   `findInlineClose` to scan forward for the matching close. At 5000 levels, layer 1 scans
-   ~50 000 chars, layer 2 ~49 990, …totalling ~125 million character scans. This exists in
-   1.1.0 / 1.1.1 / 1.1.2 alike and is the current bottleneck for deep nesting
+1. **Stack overflow** — `parseNodes`, `renderNodes`, `stripMeta`, `extractText`, and
+   `materializeTextTokens` converted from recursion to explicit stack iteration. Nesting
+   depth is now bounded only by heap memory
+2. **`materializeTextTokens` O(n²) re-traversal** (render layer) — each handler invocation
+   recursed into the full subtree. A `materializedArrays` WeakSet now marks processed
+   subtrees so subsequent calls skip them — O(n)
+3. **`findInlineClose` / `findTagArgClose` O(n²) forward scan** (structural layer) — each
+   inline nesting level scanned forward for the matching close. Now uses lazy close: inline
+   child frames continue scanning on the parent's text and complete when they encounter
+   `)$$`; gating-confirmed inline-only tags skip `getTagCloserType` entirely — O(n)
+
+5000-layer `parseRichText`: 1.1.1 ~17 s → 1.1.2 **~20 ms** (~860x faster).
 
 This is not the day-to-day benchmark. It is a stack-safety and worst-case-path stress test.
 
