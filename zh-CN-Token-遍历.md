@@ -26,6 +26,7 @@
 ```
 
 一句话总结：
+
 - **walkTokens** = 带着笔记本逛博物馆，只看不摸
 - **mapTokens** = 复印一份画，想改哪幅改哪幅，原件不动
 
@@ -81,6 +82,7 @@ interface TokenVisitContext {
 ### 实战例子
 
 收集所有出现过的标签类型：
+
 ```ts
 const types = new Set<string>();
 walkTokens(tokens, (token) => types.add(token.type));
@@ -106,11 +108,11 @@ type MapVisitor = (
 ) => TextToken | TextToken[] | null;
 ```
 
-| 返回值 | 效果 |
-|--------|------|
-| `TextToken` | 保留或替换这个节点 |
+| 返回值           | 效果             |
+|---------------|----------------|
+| `TextToken`   | 保留或替换这个节点      |
 | `TextToken[]` | 把一个节点展开成多个兄弟节点 |
-| `null` | 删掉这个节点 |
+| `null`        | 删掉这个节点         |
 
 ### 为什么是后序？
 
@@ -128,11 +130,13 @@ type MapVisitor = (
 
 ### ctx.parent 注意事项
 
-`ctx.parent` 始终是**原始**父节点（映射之前的）。单次后序遍历在处理子节点时，父节点还没被映射，所以不可能给你映射后的版本。别依赖 `ctx.parent.value` 反映已映射的子节点。
+`ctx.parent` 始终是**原始**父节点（映射之前的）。单次后序遍历在处理子节点时，父节点还没被映射，所以不可能给你映射后的版本。别依赖
+`ctx.parent.value` 反映已映射的子节点。
 
 ### 实战例子
 
 删除所有 `hidden` 节点：
+
 ```ts
 const visible = mapTokens(tokens, (token) =>
     token.type === "hidden" ? null : token,
@@ -140,17 +144,34 @@ const visible = mapTokens(tokens, (token) =>
 ```
 
 文本全部大写：
+
 ```ts
 const shouted = mapTokens(tokens, (token) =>
     token.type === "text" && typeof token.value === "string"
-        ? { ...token, value: token.value.toUpperCase() }
+        ? {...token, value: token.value.toUpperCase()}
         : token,
 );
 ```
 
 去掉包装器，把子节点提升为兄弟节点：
+
 ```ts
 const unwrapped = mapTokens(tokens, (token) =>
     token.type === "wrapper" ? (token.value as TextToken[]) : token,
 );
 ```
+
+---
+
+## 性能
+
+在 ~200 KB 文档上测量（5,486 渲染 token，共访问 10,242 个节点）。
+环境：鲲鹏 920 aarch64 / Node v24.14.0。
+
+| 操作               | 耗时          | 备注                         |
+|------------------|-------------|----------------------------|
+| **walkTokens**   | **0.43 ms** | 先序 DFS，访问所有 10,242 个节点     |
+| **mapTokens** 恒等 | **1.0 ms**  | 返回相同的树，不做变换                |
+| **mapTokens** 变换 | **1.3 ms**  | 将整棵树中的 `bold` 改名为 `strong` |
+
+两者在 200 KB 文档上均低于 2ms——在任何实际管线里相当于免费。

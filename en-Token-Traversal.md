@@ -154,3 +154,18 @@ const unwrapped = mapTokens(tokens, (token) =>
     token.type === "wrapper" ? (token.value as TextToken[]) : token,
 );
 ```
+
+---
+
+## Performance
+
+Measured on a ~200 KB document (5,486 render tokens, 10,242 total nodes visited).
+Environment: Kunpeng 920 aarch64 / Node v24.14.0.
+
+| Operation | Time | Notes |
+|-----------|------|-------|
+| **walkTokens** | **0.43 ms** | Pre-order DFS, visits all 10,242 nodes |
+| **mapTokens** identity | **1.0 ms** | Returns same tree unchanged |
+| **mapTokens** transform | **1.3 ms** | Renames `bold` → `strong` across entire tree |
+
+Both are sub-2ms on a 200 KB document — effectively free in any real pipeline.

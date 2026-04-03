@@ -85,12 +85,12 @@ interface Parser {
 
 ### 方法
 
-| 方法           | 输入                  | 输出                 | 从默认值继承的内容                                                                |
-|--------------|---------------------|--------------------|--------------------------------------------------------------------------|
-| `parse`      | DSL 文本 + overrides? | `TextToken[]`      | 所有 `ParseOptions`——overrides 对 `syntax`/`tagName` 进行一层深合并                |
-| `strip`      | DSL 文本 + overrides? | `string`           | 与 `parse` 相同                                                             |
-| `structural` | DSL 文本 + overrides? | `StructuralNode[]` | `handlers`、`allowForms`、`syntax`、`tagName`、`depthLimit`、`trackPositions` |
-| `print`      | `StructuralNode[]` + overrides? | `string`           | 仅 `syntax`——overrides 与 defaults 深合并。无损序列化器，不进行门控                       |
+| 方法           | 输入                              | 输出                 | 从默认值继承的内容                                                                |
+|--------------|---------------------------------|--------------------|--------------------------------------------------------------------------|
+| `parse`      | DSL 文本 + overrides?             | `TextToken[]`      | 所有 `ParseOptions`——overrides 对 `syntax`/`tagName` 进行一层深合并                |
+| `strip`      | DSL 文本 + overrides?             | `string`           | 与 `parse` 相同                                                             |
+| `structural` | DSL 文本 + overrides?             | `StructuralNode[]` | `handlers`、`allowForms`、`syntax`、`tagName`、`depthLimit`、`trackPositions` |
+| `print`      | `StructuralNode[]` + overrides? | `string`           | 仅 `syntax`——overrides 与 defaults 深合并。无损序列化器，不进行门控                        |
 
 ### 按调用覆盖合并（自 1.0.11 起）
 
@@ -266,9 +266,9 @@ stripRichText("");
 
 - **空字符串**：立即返回 `""`。
 - 降级行为继承自 `parseRichText`，因此会影响 strip 输出：
-  - 未注册 inline 标签：strip 输出内部内容（定界符去掉）
-  - 未注册 raw/block 标签：strip 输出整段原始标记（包括定界符）
-  - 不支持的形式或 allowForms 限制：strip 输出整段原始标记
+    - 未注册 inline 标签：strip 输出内部内容（定界符去掉）
+    - 未注册 raw/block 标签：strip 输出整段原始标记（包括定界符）
+    - 不支持的形式或 allowForms 限制：strip 输出整段原始标记
 
 ### 使用场景
 
@@ -498,7 +498,7 @@ const tree = dsl.structural("@@bold[hello]@@");
 dsl.print(tree);  // "@@bold[hello]@@" -- syntax 从 createParser 默认值继承
 
 // 按调用覆盖：与 defaults 深合并
-dsl.print(tree, { syntax: { tagPrefix: "%%", endTag: "]%%" } });
+dsl.print(tree, {syntax: {tagPrefix: "%%", endTag: "]%%"}});
 // "%%bold[hello]%%" -- tagPrefix/endTag 被覆盖，tagOpen/tagClose 保留 defaults
 ```
 
@@ -530,7 +530,8 @@ function buildZones(nodes: readonly StructuralNode[]): Zone[];
 
 将顶层 `StructuralNode[]` 分组为连续的 `Zone[]`，用于 zone 级缓存或批处理。
 
-需要 `trackPositions: true` 解析的节点。若首个节点缺少 `position`（通常是忘记开启 `trackPositions`），会抛出错误。空输入返回 `[]`，不会报错。
+需要 `trackPositions: true` 解析的节点。若首个节点缺少 `position`（通常是忘记开启 `trackPositions`），会抛出错误。空输入返回
+`[]`，不会报错。
 
 ### 规则
 
@@ -551,7 +552,7 @@ interface Zone {
 ### 示例
 
 ```ts
-import { createParser, createSimpleInlineHandlers, createSimpleRawHandlers, buildZones } from "yume-dsl-rich-text";
+import {createParser, createSimpleInlineHandlers, createSimpleRawHandlers, buildZones} from "yume-dsl-rich-text";
 
 const parser = createParser({
     handlers: {
@@ -562,7 +563,7 @@ const parser = createParser({
 
 const tree = parser.structural(
     "hello $$bold(world)$$\n$$code(ts)%\nlet x = 1;\n%end$$\nend",
-    { trackPositions: true },
+    {trackPositions: true},
 );
 const zones = buildZones(tree);
 // zones[0]: { startOffset: 0,  endOffset: 22, nodes: [text, inline:bold] }
@@ -575,7 +576,7 @@ const zones = buildZones(tree);
 在编辑器中，可以按 zone 缓存渲染结果，只重新渲染与编辑范围重叠的 zone：
 
 ```ts
-const tree = parser.structural(source, { trackPositions: true });
+const tree = parser.structural(source, {trackPositions: true});
 const zones = buildZones(tree);
 
 for (const zone of zones) {
@@ -585,3 +586,25 @@ for (const zone of zones) {
     cache.set(key, renderTokens(tokens));
 }
 ```
+
+---
+
+## 性能：printStructural、buildZones、walkTokens、mapTokens
+
+在 ~200 KB 文档上测量（200,031 字符，14,261 结构节点，5,486 渲染 token）。
+环境：鲲鹏 920 aarch64 / Node v24.14.0——3 轮 x 3 次迭代取平均。
+
+| 操作                             | 耗时          | 备注                         |
+|--------------------------------|-------------|----------------------------|
+| **printStructural**（14,261 节点） | **1.4 ms**  | 无损 round-trip 已验证          |
+| **buildZones**（→ 2,921 zones）  | **0.66 ms** | 从 6,581 个顶层结构节点分组          |
+| **walkTokens**（访问 10,242 个）    | **0.43 ms** | 对 5,486 个渲染 token 先序 DFS   |
+| **mapTokens** 恒等               | **1.0 ms**  | 返回相同的树，除包装外无额外分配           |
+| **mapTokens** 变换               | **1.3 ms**  | 将整棵树中的 `bold` 改名为 `strong` |
+
+五个操作在 200 KB 文档上均低于 2ms。在编辑器管线中 `parseStructural`（~33 ms）是瓶颈，`printStructural` / `buildZones` /
+`walkTokens` 相当于免费。
+
+`parseRichText` 和 `parseStructural` 基准见[源码位置追踪——性能](zh-CN-源码位置追踪#性能)。
+`createEasyStableId` 基准见[稳定 Token ID——性能](zh-CN-稳定-Token-ID#性能)。
+`unescapeInline` / `splitTokensByPipe` 基准见[处理器工具函数——性能](zh-CN-处理器工具函数#性能)。

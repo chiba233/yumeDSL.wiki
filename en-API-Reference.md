@@ -603,3 +603,24 @@ for (const zone of zones) {
 If the tree contains nodes whose form is not supported by the runtime parser, they are still printed with full syntax
 and will naturally degrade to plain text when re-parsed. This is intentional -- the printer is a serializer, not a
 validator.
+
+---
+
+## Performance: printStructural, buildZones, walkTokens, mapTokens
+
+Measured on a ~200 KB document (200,031 chars, 14,261 structural nodes, 5,486 render tokens).
+Environment: Kunpeng 920 aarch64 / Node v24.14.0 — 3 rounds x 3 iterations, averaged.
+
+| Operation | Time | Notes |
+|-----------|------|-------|
+| **printStructural** (14,261 nodes) | **1.4 ms** | Lossless round-trip verified |
+| **buildZones** (→ 2,921 zones) | **0.66 ms** | From 6,581 top-level structural nodes |
+| **walkTokens** (10,242 visited) | **0.43 ms** | Pre-order DFS over 5,486 render tokens |
+| **mapTokens** identity | **1.0 ms** | Returns same tree, no allocations beyond wrapper |
+| **mapTokens** transform | **1.3 ms** | Renames `bold` → `strong` across entire tree |
+
+All five operations are sub-2ms on a 200 KB document. In an editor pipeline where `parseStructural` (~33 ms) is the bottleneck, `printStructural` / `buildZones` / `walkTokens` are effectively free.
+
+For `parseRichText` and `parseStructural` benchmarks, see [Source Position Tracking — Performance](en-Source-Position-Tracking#performance).
+For `createEasyStableId` benchmarks, see [Stable Token IDs — Performance](en-Stable-Token-IDs#performance).
+For `unescapeInline` / `splitTokensByPipe` benchmarks, see [Handler Utilities — Performance](en-Handler-Utilities#performance).
