@@ -58,9 +58,18 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0 with `depthLimit: 6000`.
 | API | 1.1.0 | 1.1.1 | 1.1.2 / current |
 |-----|------|------|------------------|
 | `parseStructural(5000)` | Stack overflow | ~7119 ms | **~19 ms** |
-| `parseRichText(5000)` | ~9731 ms | ~17216 ms | **~20 ms** |
-| `parseStructural(20000)` | — | — | **~29 ms** |
-| `parseRichText(20000)` | — | — | **~55 ms** |
+| `parseRichText(5000)` | ~9731 ms | ~17216 ms | **~23 ms** |
+| `parseStructural(20000)` | — | — | **~61 ms** |
+| `parseRichText(20000)` | — | — | **~61 ms** |
+| `parseStructural(200000)` | — | — | **~667 ms** |
+| `parseRichText(200000)` | — | — | **~844 ms** |
+| `parseStructural(1000000)` | — | — | **~2.8 s** |
+| `parseRichText(1000000)` | — | — | **~6.4 s** |
+| `parseStructural(10000000)` | — | — | **~28.6 s** |
+| `parseRichText(10000000)` | — | — | **~50 s** |
+
+Note: at 20 million layers, `parseStructural`'s `stripMeta` hits the V8 Map capacity limit
+(~16.77 M entries). `parseStructuralInternal` (no strip) and `parseRichText` are unaffected.
 
 Stack overflow thresholds per version (same environment, binary search, ±50 layers):
 
@@ -82,7 +91,7 @@ Stack overflow thresholds per version (same environment, binary search, ±50 lay
    child frames continue scanning on the parent's text and complete when they encounter
    `)$$`; gating-confirmed inline-only tags skip `getTagCloserType` entirely — O(n)
 
-5000-layer `parseRichText`: 1.1.1 ~17 s → 1.1.2 **~20 ms** (~860x faster).
+5000-layer `parseRichText`: 1.1.1 ~17 s → 1.1.2 **~23 ms** (~740x faster).
 
 This is not the day-to-day benchmark. It is a stack-safety and worst-case-path stress test.
 

@@ -57,9 +57,18 @@
 | API                      | 1.1.0    | 1.1.1     | 1.1.2 / 当前 |
 |--------------------------|----------|-----------|-------------|
 | `parseStructural(5000)`  | 栈溢出      | ~7119 ms  | **~19 ms**  |
-| `parseRichText(5000)`    | ~9731 ms | ~17216 ms | **~20 ms**  |
-| `parseStructural(20000)` | —        | —         | **~29 ms**  |
-| `parseRichText(20000)`   | —        | —         | **~55 ms**  |
+| `parseRichText(5000)`    | ~9731 ms | ~17216 ms | **~23 ms**  |
+| `parseStructural(20000)` | —        | —         | **~61 ms**   |
+| `parseRichText(20000)`   | —        | —         | **~61 ms**   |
+| `parseStructural(200000)`  | —       | —         | **~667 ms**  |
+| `parseRichText(200000)`   | —        | —         | **~844 ms**  |
+| `parseStructural(1000000)` | —       | —         | **~2.8 s**   |
+| `parseRichText(1000000)`  | —        | —         | **~6.4 s**   |
+| `parseStructural(10000000)` | —      | —         | **~28.6 s**  |
+| `parseRichText(10000000)` | —        | —         | **~50 s**    |
+
+注：2000 万层时 `parseStructural` 的 `stripMeta` 内部 Map 超过 V8 容量上限（~1677 万条目）。
+`parseStructuralInternal`（不 strip）和 `parseRichText` 不受此限制。
 
 各版本爆栈阈值（同一环境，二分探测，±50 层）：
 
@@ -78,7 +87,7 @@
    标签都要前扫到匹配的关闭符。改为 lazy close：inline 子帧在父帧 text 上继续逐字符
    扫描，遇到 `)$$` 自动完成；gating 确定 inline-only 时跳过 `getTagCloserType` → O(n)
 
-5000 层 `parseRichText`：1.1.1 ~17 s → 1.1.2 **~20 ms**（提升 ~860 倍）。
+5000 层 `parseRichText`：1.1.1 ~17 s → 1.1.2 **~23 ms**（提升 ~740 倍）。
 
 这不是日常主 benchmark，而是用来看 **栈安全** 和 **最坏路径** 的 stress case。
 
