@@ -54,9 +54,12 @@ size.
 
 ## Pathological Deep-Nesting Stress
 
-Input: a single-chain inline nest, `$$bold($$bold(...x...)$$)$$`, repeated 5000 levels.
+Input shape: a single-chain inline nest, `$$bold($$bold(...x...)$$)$$`.
+Each table row below uses the same shape with the listed layer count (5,000 / 20,000 / 200,000 / 1,000,000 / 10,000,000 / 20,000,000 / 30,000,000 / 40,000,000 / 50,000,000).
 
 Measured on Kunpeng 920 aarch64 / Node v24.14.0. `depthLimit` set to each layer count + 100 (no degradation).
+Large-scale high-layer runs in this section use an expanded heap budget; exact memory notes and
+run conditions are listed below the table.
 
 | API | 1.1.0 | 1.1.1 | 1.1.2 / current |
 |-----|------|------|------------------|
@@ -80,6 +83,9 @@ build the public tree directly without the intermediate `Map<IndexedStructuralNo
 The 20 M / 30 M / 40 M / 50 M runs above used `NODE_OPTIONS=--max-old-space-size=12288 / 18432 / 24576 / 32768`
 respectively, and finished at roughly:
 
+- Estimated reference for the 10 M row: roughly `--max-old-space-size=8192` is a reasonable
+  budget for this scale as well. This value was not recorded as a separate benchmark setting, so
+  treat it as an engineering estimate rather than a logged measurement.
 - 20 M: 10.7 GB heap / 11.9 GB RSS
 - 30 M: 16.1 GB heap / 17.0 GB RSS
 - 40 M: 21.4 GB heap / 22.7 GB RSS
