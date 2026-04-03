@@ -14,8 +14,6 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 
 感谢 Claude 和 Codex 在设计与实现过程中不厌其烦地陪我反复打磨方案。
 
----
-
 ## English
 
 ### Getting Started
@@ -57,6 +55,12 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 | [Source Position Tracking](en-Source-Position-Tracking) | Offset/line/column tracking, substring parsing, parseSlice benchmarks |
 | [DslContext](en-DslContext)                             | The context object that ties everything together                      |
 | [Error Handling](en-Error-Handling)                     | Error codes, graceful degradation scenarios                           |
+
+### Performance Notes
+
+| Page | Description |
+|------|-------------|
+| [Source Position Tracking](en-Source-Position-Tracking) | Main performance page: 200 KB full-document benchmark, tracking overhead, incremental `parseSlice`, deep-nesting stress notes |
 
 ### Tutorials
 
@@ -120,6 +124,12 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 | [源码位置追踪](zh-CN-源码位置追踪)           | offset/line/column 追踪与子串解析、parseSlice 性能基准 |
 | [DslContext](zh-CN-DslContext)   | 串联一切的上下文对象                                 |
 | [错误处理](zh-CN-错误处理)               | 错误码、优雅降级场景                                 |
+
+### 性能说明
+
+| 页面 | 说明 |
+|------|------|
+| [源码位置追踪](zh-CN-源码位置追踪) | 性能主页面：200 KB 全量基准、位置追踪开销、`parseSlice` 增量解析、深层嵌套压力测试 |
 
 ### 实战教程
 

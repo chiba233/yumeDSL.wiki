@@ -605,6 +605,9 @@ for (const zone of zones) {
 五个操作在 200 KB 文档上均低于 2ms。在编辑器管线中 `parseStructural`（~33 ms）是瓶颈，`printStructural` / `buildZones` /
 `walkTokens` 相当于免费。
 
+parser 本体的性能基准集中放在[源码位置追踪——性能](zh-CN-源码位置追踪#性能)：
+正常 ~200 KB 文档基准、`parseSlice` 增量解析，以及 5000 层深链 stress case 都在那里统一维护。
+
 `parseRichText` 和 `parseStructural` 基准见[源码位置追踪——性能](zh-CN-源码位置追踪#性能)。
 `createEasyStableId` 基准见[稳定 Token ID——性能](zh-CN-稳定-Token-ID#性能)。
 `unescapeInline` / `splitTokensByPipe` 基准见[处理器工具函数——性能](zh-CN-处理器工具函数#性能)。
