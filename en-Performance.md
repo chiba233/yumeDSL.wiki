@@ -60,11 +60,22 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0 with `depthLimit: 6000`.
 | `parseStructural(5000)` | Stack overflow | ~7119 ms | ~8115 ms | Fully iterative, no stack overflow |
 | `parseRichText(5000)` | ~9731 ms | ~17216 ms | ~8122 ms | WeakSet eliminates O(n²) re-traversal |
 
-- In 1.1.1, `materializeTextTokens` recursed into the entire subtree on every handler
-  invocation, resulting in O(n²) total node visits — ~12.5 million redundant traversals at
-  5000 levels
-- In 1.1.2, a `materializedArrays` WeakSet marks already-processed subtrees so subsequent
-  calls skip them, bringing total complexity back to O(n)
+Stack overflow thresholds per version (same environment, binary search, ±50 layers):
+
+| API | 1.1.0 | 1.1.1 | 1.1.2 / current |
+|-----|-------|-------|------------------|
+| `parseStructural` | ~3172 layers | ~1611 layers | No limit (fully iterative) |
+| `parseRichText` | ~3269 layers | ~3221 layers | No limit (fully iterative) |
+
+1.1.2 fixed two independent O(n²) sources:
+
+1. **`materializeTextTokens` re-traversal** (render layer) — in 1.1.1 every handler
+   invocation recursed into the full subtree, ~12.5 million redundant visits at 5000 levels.
+   1.1.2 uses a `materializedArrays` WeakSet to mark processed subtrees and skip them
+2. **`findInlineClose` forward scan** (structural layer) — each inline nesting level calls
+   `findInlineClose` to scan forward for the matching close. At 5000 levels, layer 1 scans
+   ~50 000 chars, layer 2 ~49 990, …totalling ~125 million character scans. This exists in
+   1.1.0 / 1.1.1 / 1.1.2 alike and is the current bottleneck for deep nesting
 
 This is not the day-to-day benchmark. It is a stack-safety and worst-case-path stress test.
 

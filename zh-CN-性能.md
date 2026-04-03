@@ -59,10 +59,22 @@
 | `parseStructural(5000)` | 栈溢出      | ~7119 ms  | ~8115 ms   | 全版本迭代化，不再爆栈           |
 | `parseRichText(5000)`   | ~9731 ms | ~17216 ms | ~8122 ms   | WeakSet 消除 O(n²) 重复遍历 |
 
-- 1.1.1 的 `parseRichText` 因为 `materializeTextTokens` 在每层 handler 中递归遍历
-  整棵子树，总计 O(n²) 节点访问，5000 层时产生约 1250 万次冗余遍历
-- 1.1.2 用 `materializedArrays` WeakSet 标记已处理的子树，后续调用直接跳过，
-  将总复杂度降回 O(n)
+各版本爆栈阈值（同一环境，二分探测，±50 层）：
+
+| API               | 1.1.0   | 1.1.1   | 1.1.2 / 当前 |
+|-------------------|---------|---------|------------|
+| `parseStructural` | ~3172 层 | ~1611 层 | 无上限（全迭代）   |
+| `parseRichText`   | ~3269 层 | ~3221 层 | 无上限（全迭代）   |
+
+1.1.2 修复了两个独立的 O(n²) 来源：
+
+1. **`materializeTextTokens` 重复遍历**（render 层）——1.1.1 每层 handler 调用都递归遍历
+   整棵子树，5000 层时约 1250 万次冗余访问。1.1.2 用 `materializedArrays` WeakSet
+   标记已处理的子树，后续调用直接跳过
+2. **`findInlineClose` 前扫**（structural 层）——每层 inline 标签都调一次
+   `findInlineClose` 从当前位置扫到匹配的闭合符。5000 层时第 1 层扫 ~50000 字符、
+   第 2 层扫 ~49990 字符……总计约 1.25 亿次字符扫描。此项在 1.1.0 / 1.1.1 / 1.1.2
+   均存在，是当前深嵌套瓶颈的主因
 
 这不是日常主 benchmark，而是用来看 **栈安全** 和 **最坏路径** 的 stress case。
 
