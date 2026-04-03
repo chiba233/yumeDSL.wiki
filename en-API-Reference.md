@@ -619,7 +619,7 @@ Environment: Kunpeng 920 aarch64 / Node v24.14.0 — 3 rounds x 3 iterations, av
 | **mapTokens** identity | **1.0 ms** | Returns same tree, no allocations beyond wrapper |
 | **mapTokens** transform | **1.3 ms** | Renames `bold` → `strong` across entire tree |
 
-All five operations are sub-2ms on a 200 KB document. In an editor pipeline where `parseStructural` (~33 ms) is the bottleneck, `printStructural` / `buildZones` / `walkTokens` are effectively free.
+All five operations are sub-4ms on a 200 KB document. In an editor pipeline where `parseStructural` (~21 ms) is the bottleneck, `printStructural` / `buildZones` / `walkTokens` are effectively free.
 
 For `parseRichText` and `parseStructural` benchmarks, see [Performance](en-Performance).
 For `createEasyStableId` benchmarks, see [Stable Token IDs — Performance](en-Stable-Token-IDs#performance).

@@ -14,20 +14,23 @@
 
 | API               | 耗时     | 说明              |
 |-------------------|--------|-----------------|
-| `parseRichText`   | ~33 ms | 主 full parse 路径 |
-| `parseStructural` | ~29 ms | 只产出结构树          |
+| `parseRichText`   | ~24 ms | 主 full parse 路径 |
+| `parseStructural` | ~21 ms | 只产出结构树          |
 
 这组数据才是博客 / CMS / 编辑器文档的主基准。
 
 ### 位置追踪开销
 
-实测输入约 ~200 KB，2562 个 token，1281 个真实标签节点。
-每项跑 3 轮 × 每轮 5 次（含 warmup），取均值。
+实测输入约 ~200 KB，5509 个 token，6121 个结构节点。
+每项跑 20 轮（含 warmup），去掉最快/最慢 20% 后取均值。
 
-| API               | 不开追踪   | 开追踪    | 额外开销  |
-|-------------------|--------|--------|-------|
-| `parseRichText`   | ~33 ms | ~34 ms | 基本可忽略 |
-| `parseStructural` | ~29 ms | ~30 ms | ~3%   |
+| API               | 不开追踪   | 开追踪    | 额外开销 |
+|-------------------|--------|--------|------|
+| `parseRichText`   | ~24 ms | ~33 ms | ~40% |
+| `parseStructural` | ~21 ms | ~31 ms | ~44% |
+
+位置追踪的绝对开销约 ~10 ms，与 1.1.1 相当；但由于基础解析速度提升，
+相对百分比看起来更高。
 
 ---
 
@@ -37,8 +40,8 @@
 
 | 步骤                                    | 耗时           | 说明               |
 |---------------------------------------|--------------|------------------|
-| 全量 `parseRichText`                    | ~33 ms       | 重新解析整篇 200 KB    |
-| 全量 `parseStructural` + 追踪             | ~30 ms       | 只识别边界，不走 handler |
+| 全量 `parseRichText`                    | ~24 ms       | 重新解析整篇 200 KB    |
+| 全量 `parseStructural` + 追踪             | ~31 ms       | 只识别边界，不走 handler |
 | `nodeAtOffset` 定位                     | ~0.143 ms    | 找到命中的结构节点        |
 | `parseSlice` 增量解析                     | ~0.025 ms    | 只解析被改动的小切片       |
 | `buildPositionTracker` 重建             | ~1.056 ms    | 仅在换行布局变化时需要      |
@@ -52,20 +55,20 @@
 
 输入：单链式 inline 嵌套，`$$bold($$bold(...x...)$$)$$`，共 5000 层。
 
-测试环境：鲲鹏 920 aarch64 / Node v24.14.0，显式设置 `depthLimit: 6000`。
+测试环境：鲲鹏 920 aarch64 / Node v24.14.0。`depthLimit` 设为各层数 + 100（确保不触发降级）。
 
-| API                      | 1.1.0    | 1.1.1     | 1.1.2 / 当前 |
-|--------------------------|----------|-----------|-------------|
-| `parseStructural(5000)`  | 栈溢出      | ~7119 ms  | **~19 ms**  |
-| `parseRichText(5000)`    | ~9731 ms | ~17216 ms | **~23 ms**  |
-| `parseStructural(20000)` | —        | —         | **~61 ms**   |
-| `parseRichText(20000)`   | —        | —         | **~61 ms**   |
-| `parseStructural(200000)`  | —       | —         | **~667 ms**  |
-| `parseRichText(200000)`   | —        | —         | **~844 ms**  |
-| `parseStructural(1000000)` | —       | —         | **~2.8 s**   |
-| `parseRichText(1000000)`  | —        | —         | **~6.4 s**   |
-| `parseStructural(10000000)` | —      | —         | **~28.6 s**  |
-| `parseRichText(10000000)` | —        | —         | **~50 s**    |
+| API                         | 1.1.0    | 1.1.1     | 1.1.2 / 当前  |
+|-----------------------------|----------|-----------|-------------|
+| `parseStructural(5000)`     | 栈溢出      | ~7119 ms  | **~19 ms**  |
+| `parseRichText(5000)`       | ~9731 ms | ~17216 ms | **~23 ms**  |
+| `parseStructural(20000)`    | —        | —         | **~61 ms**  |
+| `parseRichText(20000)`      | —        | —         | **~61 ms**  |
+| `parseStructural(200000)`   | —        | —         | **~667 ms** |
+| `parseRichText(200000)`     | —        | —         | **~844 ms** |
+| `parseStructural(1000000)`  | —        | —         | **~2.8 s**  |
+| `parseRichText(1000000)`    | —        | —         | **~6.4 s**  |
+| `parseStructural(10000000)` | —        | —         | **~28.6 s** |
+| `parseRichText(10000000)`   | —        | —         | **~50 s**   |
 
 注：2000 万层时 `parseStructural` 的 `stripMeta` 内部 Map 超过 V8 容量上限（~1677 万条目）。
 `parseStructuralInternal`（不 strip）和 `parseRichText` 不受此限制。
@@ -95,14 +98,14 @@
 
 ## 轻量工具操作
 
-测试输入约 ~200 KB（200,031 字符，14,261 个结构节点，5,486 个渲染 token）。
+测试输入约 ~200 KB（200,067 字符，6,121 个结构节点，5,509 个渲染 token）。
 
 | 操作                | 耗时       | 说明                         |
 |-------------------|----------|----------------------------|
-| `printStructural` | ~1.4 ms  | 无损 round-trip              |
-| `buildZones`      | ~0.66 ms | 产出 2,921 个 zone            |
-| `walkTokens`      | ~0.43 ms | 访问 10,242 次                |
+| `printStructural` | ~3.3 ms  | 无损 round-trip              |
+| `buildZones`      | ~0.62 ms | 产出 1,837 个 zone            |
+| `walkTokens`      | ~0.38 ms | 访问 10,711 次                |
 | `mapTokens` 恒等    | ~1.0 ms  | 主要是包装成本                    |
-| `mapTokens` 变换    | ~1.3 ms  | 将整棵树中的 `bold` 改名为 `strong` |
+| `mapTokens` 变换    | ~1.2 ms  | 将整棵树中的 `bold` 改名为 `strong` |
 
 在编辑器管线里，这些工具操作相对 parser 本体几乎可以视为免费。

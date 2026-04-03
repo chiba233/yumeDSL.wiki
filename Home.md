@@ -1,8 +1,7 @@
 # yume-dsl-rich-text Wiki
 
-Zero-dependency, near-linear, infinitely nestable rich-text DSL parser.
-Text goes in, token tree comes out — what tags mean, how they render, which framework they live in is entirely up to
-you.
+Zero-dependency, O(n) rich-text DSL parser. 10 million nested layers, still finishes.
+Text in, token tree out — tag semantics, rendering, framework: all yours to define.
 
 **[Live demo](https://demo.qwwq.org/)** — Vue 3 + CodeMirror editor with real-time `parseStructural` + `parseSlice`
 visualization, handler registry toggle, and syntax highlighting.

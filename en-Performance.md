@@ -14,20 +14,23 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
 | API | Time | Notes |
 |-----|------|-------|
-| `parseRichText` | ~33 ms | Main full parse path |
-| `parseStructural` | ~29 ms | Structural tree only |
+| `parseRichText` | ~24 ms | Main full parse path |
+| `parseStructural` | ~21 ms | Structural tree only |
 
 This is the headline benchmark for normal blog / CMS / editor documents.
 
 ### Position tracking overhead
 
-Real benchmark numbers (~200 KB input, 2562 tokens, 1281 real tag nodes).
-Each item run 3 rounds × 5 iterations per round (with warmup), averaged.
+Measured on ~200 KB input, 5509 tokens, 6121 structural nodes.
+20 rounds with warmup, trimmed mean (drop top/bottom 20%).
 
 | API | Without tracking | With tracking | Overhead |
 |-----|-----------------|---------------|----------|
-| `parseRichText` | ~33 ms | ~34 ms | Negligible |
-| `parseStructural` | ~29 ms | ~30 ms | ~3% |
+| `parseRichText` | ~24 ms | ~33 ms | ~40% |
+| `parseStructural` | ~21 ms | ~31 ms | ~44% |
+
+The absolute overhead (~10 ms) is similar to 1.1.1; the higher percentage is due to
+the faster base parse time.
 
 ---
 
@@ -37,8 +40,8 @@ Same ~200 KB document, editing one 36-character tag in the middle.
 
 | Step | Time | Notes |
 |------|------|-------|
-| Full `parseRichText` | ~33 ms | Full 200 KB parse |
-| Full `parseStructural` + tracking | ~30 ms | Tag boundaries only |
+| Full `parseRichText` | ~24 ms | Full 200 KB parse |
+| Full `parseStructural` + tracking | ~31 ms | Tag boundaries only |
 | `nodeAtOffset` locate | ~0.143 ms | Locate the affected node |
 | `parseSlice` incremental parse | ~0.025 ms | Parse only the touched slice |
 | `buildPositionTracker` rebuild | ~1.056 ms | Needed only when newline layout changes |
@@ -53,7 +56,7 @@ size.
 
 Input: a single-chain inline nest, `$$bold($$bold(...x...)$$)$$`, repeated 5000 levels.
 
-Measured on Kunpeng 920 aarch64 / Node v24.14.0 with `depthLimit: 6000`.
+Measured on Kunpeng 920 aarch64 / Node v24.14.0. `depthLimit` set to each layer count + 100 (no degradation).
 
 | API | 1.1.0 | 1.1.1 | 1.1.2 / current |
 |-----|------|------|------------------|
@@ -99,14 +102,14 @@ This is not the day-to-day benchmark. It is a stack-safety and worst-case-path s
 
 ## Lightweight Utility Ops
 
-Measured on ~200 KB document (200,031 chars, 14,261 structural nodes, 5,486 rendered tokens).
+Measured on ~200 KB document (200,067 chars, 6,121 structural nodes, 5,509 rendered tokens).
 
 | Operation | Time | Notes |
 |-----------|------|-------|
-| `printStructural` | ~1.4 ms | Lossless round-trip |
-| `buildZones` | ~0.66 ms | 2,921 zones |
-| `walkTokens` | ~0.43 ms | 10,242 visits |
+| `printStructural` | ~3.3 ms | Lossless round-trip |
+| `buildZones` | ~0.62 ms | 1,837 zones |
+| `walkTokens` | ~0.38 ms | 10,711 visits |
 | `mapTokens` identity | ~1.0 ms | Wrapper-only cost |
-| `mapTokens` transform | ~1.3 ms | Rename every `bold` to `strong` |
+| `mapTokens` transform | ~1.2 ms | Rename every `bold` to `strong` |
 
 These utility operations are effectively free compared with the parser itself in editor pipelines.

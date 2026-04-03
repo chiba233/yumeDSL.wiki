@@ -602,7 +602,7 @@ for (const zone of zones) {
 | **mapTokens** 恒等               | **1.0 ms**  | 返回相同的树，除包装外无额外分配           |
 | **mapTokens** 变换               | **1.3 ms**  | 将整棵树中的 `bold` 改名为 `strong` |
 
-五个操作在 200 KB 文档上均低于 2ms。在编辑器管线中 `parseStructural`（~33 ms）是瓶颈，`printStructural` / `buildZones` /
+五个操作在 200 KB 文档上均低于 4ms。在编辑器管线中 `parseStructural`（~21 ms）是瓶颈，`printStructural` / `buildZones` /
 `walkTokens` 相当于免费。
 
 parser 本体的性能基准集中放在[性能](zh-CN-性能)：

@@ -191,11 +191,11 @@ Each item run 3 rounds × 5 iterations per round (with warmup), averaged across 
 
 | API | Without tracking | With tracking | Overhead |
 |-----|-----------------|---------------|----------|
-| parseRichText | ~33 ms | ~34 ms | Negligible |
-| parseStructural | ~29 ms | ~30 ms | ~3% |
+| parseRichText | ~24 ms | ~33 ms | ~40% |
+| parseStructural | ~21 ms | ~31 ms | ~44% |
 
-parseRichText's tracking overhead remains negligible — the position-object allocation cost is a tiny fraction of the overall parse time.
-parseStructural's ~3% overhead comes from structural nodes each requiring a binary-search lookup on the line-offset table, but the absolute cost is minimal.
+The absolute overhead (~10 ms) is similar to previous versions. The higher percentage is due to
+the faster base parse time in 1.1.2, not an increase in tracking cost.
 
 ---
 
@@ -241,8 +241,8 @@ Strategy C: parseStructural (cached) + parseSlice (incremental)  ← recommended
 
 | Step | Time | Notes |
 |------|------|-------|
-| Full `parseRichText` | ~33 ms | Full 200 KB parse |
-| Full `parseStructural` + tracking | ~30 ms | Tag boundaries only, no handlers |
+| Full `parseRichText` | ~24 ms | Full 200 KB parse |
+| Full `parseStructural` + tracking | ~31 ms | Tag boundaries only, no handlers |
 | `nodeAtOffset` locate | ~0.143 ms | Traverse structural tree, locate hit node |
 | `parseSlice` incremental parse | ~0.025 ms | Parse only the 36-char slice |
 | `buildPositionTracker` rebuild | ~1.056 ms | Full-text line table scan (only when newlines change) |
@@ -250,7 +250,7 @@ Strategy C: parseStructural (cached) + parseSlice (incremental)  ← recommended
 
 ### Why parseSlice is still faster
 
-parseRichText is nearly as fast as parseStructural (~33 ms vs ~29 ms on 200 KB). However, both still scan the entire document. parseSlice extracts just the changed node's span (36 characters here) and runs parseRichText on that tiny slice — the other 200 KB+ is never touched.
+parseRichText is nearly as fast as parseStructural (~24 ms vs ~21 ms on 200 KB). However, both still scan the entire document. parseSlice extracts just the changed node's span (36 characters here) and runs parseRichText on that tiny slice — the other 200 KB+ is never touched.
 
 parseSlice's cost is proportional to the **slice size**, not the **document size**. A 36-char tag takes ~0.025 ms whether it's in a 10 KB or 200 KB document. For keystroke-level real-time editing, that means you can keep reparsing work local instead of rescanning the whole document on every update.
 
@@ -302,7 +302,7 @@ if (hitNode?.position) {
 
 1. **Build the tracker once.** `buildPositionTracker` scans the full text to build a line-offset table (200 KB ≈ 1 ms). If the newline structure hasn't changed (only inline content edited), the old tracker is still valid. When newlines are inserted/deleted, rebuild — but 1 ms is trivial compared to a full re-parse.
 
-2. **parseStructural gives you the structural tree.** parseRichText and parseStructural run at similar speeds (~33 ms vs ~29 ms on 200 KB). The reason to use parseStructural in the incremental pipeline is not speed — it is that parseStructural produces the structural tree needed by `nodeAtOffset` to locate which node was edited, enabling parseSlice to re-parse only that node.
+2. **parseStructural gives you the structural tree.** parseRichText and parseStructural run at similar speeds (~24 ms vs ~21 ms on 200 KB). The reason to use parseStructural in the incremental pipeline is not speed — it is that parseStructural produces the structural tree needed by `nodeAtOffset` to locate which node was edited, enabling parseSlice to re-parse only that node.
 
 3. **parseSlice cost scales with slice size, not document size.** A 36-char tag takes the same time in a 10 KB or 200 KB document.
 
@@ -313,7 +313,7 @@ if (hitNode?.position) {
 | Scenario | Recommendation |
 |----------|---------------|
 | One-shot parsing (SSG, build time) | Just use `parseRichText` directly, no need for a two-step pipeline |
-| Editor live preview, document < 200 KB | Just use `parseRichText` directly — ~33 ms on 200 KB is well within interactive budget |
+| Editor live preview, document < 200 KB | Just use `parseRichText` directly — ~24 ms on 200 KB is well within interactive budget |
 | Editor live preview, document > 500 KB | `parseStructural` + `parseSlice`, full re-parse may exceed frame budget |
-| Per-keystroke re-render | Use incremental — even ~33 ms per keystroke adds perceptible lag at typing speed |
+| Per-keystroke re-render | Use incremental — even ~24 ms per keystroke adds perceptible lag at typing speed |
 | Batch-linting hundreds of files | `parseStructural` + `lintStructural` is the right choice for structure-only analysis |

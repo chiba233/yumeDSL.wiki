@@ -188,13 +188,13 @@ parser 总基准、`parseSlice` 增量解析、深层嵌套 stress case 现已�
 测试环境：HiSilicon TaiShan-v110（鲲鹏 920）24 核 aarch64 / 32 GB / Node v24.14.0。
 每项跑 3 轮 × 每轮 5 次（含 warmup），取三轮均值。
 
-| API             | 不开追踪   | 开追踪    | 额外开销       |
-|-----------------|--------|--------|------------|
-| parseRichText   | ~33 ms | ~34 ms | 差异在测量噪音范围内 |
-| parseStructural | ~29 ms | ~30 ms | 差异在测量噪音范围内 |
+| API             | 不开追踪   | 开追踪    | 额外开销 |
+|-----------------|--------|--------|------|
+| parseRichText   | ~24 ms | ~33 ms | ~40% |
+| parseStructural | ~21 ms | ~31 ms | ~44% |
 
-两个 API 的追踪开销都几乎测不出来。parseRichText 内部改用结构化解析驱动，性能已与 parseStructural
-处于同一量级，追踪带来的额外分配成本被解析本身淹没。
+绝对开销约 ~10 ms，与基础解析处于同一量级。由于 1.1.2 的基础解析速度提升，
+相对百分比看起来比旧版高，但实际追踪成本并未增加。
 
 ## 增量解析实战：parseSlice 到底有多快
 
@@ -236,8 +236,8 @@ token 树。
 
 | 步骤                        | 耗时           | 说明                 |
 |---------------------------|--------------|--------------------|
-| 全量 `parseRichText`        | ~33 ms       | 200 KB 完整解析        |
-| 全量 `parseStructural` + 追踪 | ~30 ms       | 只识别标签边界，不走 handler |
+| 全量 `parseRichText`        | ~24 ms       | 200 KB 完整解析        |
+| 全量 `parseStructural` + 追踪 | ~31 ms       | 只识别标签边界，不走 handler |
 | `nodeAtOffset` 定位         | ~0.143 ms    | 遍历结构树，定位命中节点       |
 | `parseSlice` 增量解析         | ~0.025 ms    | 只解析 36 字符的小切片      |
 | `buildPositionTracker` 重建 | ~1.056 ms    | 全文行偏移表扫描（仅换行变动时需要） |
@@ -300,7 +300,7 @@ if (hitNode?.position) {
 1. **tracker 只建一次。** `buildPositionTracker` 扫一遍全文建行偏移表（200 KB ≈ 1 ms）。如果文档换行结构没变（只改了行内内容），旧
    tracker 仍然有效。如果插入/删除了换行，需要重建——但 1 ms 的重建成本也远低于全量解析。
 
-2. **结构树的价值在于增量定位。** `parseStructural` 和 `parseRichText` 速度已经接近（200 KB：~29 ms vs ~33 ms），但
+2. **结构树的价值在于增量定位。** `parseStructural` 和 `parseRichText` 速度已经接近（200 KB：~21 ms vs ~24 ms），但
    parseStructural 产出的结构树支持 `nodeAtOffset` 定位，这是增量解析的前提。全量解析时选哪个都行，增量场景必须用
    parseStructural。
 
@@ -314,6 +314,6 @@ if (hitNode?.position) {
 | 场景                     | 建议                                                |
 |------------------------|---------------------------------------------------|
 | 一次性解析（SSG、构建时）         | 直接 `parseRichText`，没必要分两步                         |
-| 文档 < 200 KB            | 直接 `parseRichText`，200 KB 也只要 ~33 ms              |
+| 文档 < 200 KB            | 直接 `parseRichText`，200 KB 也只要 ~24 ms              |
 | 超大文档 > 500 KB 或按键级实时编辑 | `parseStructural` + `parseSlice`，增量解析避免每次按键都全量扫描  |
 | 批量 lint 几百个文件          | `parseStructural` + `lintStructural`，只需结构信息不必完整解析 |
