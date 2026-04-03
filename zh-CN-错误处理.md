@@ -132,3 +132,34 @@ dsl.parse("$$code(ts)$$");
 ### 未关闭标签
 
 解析器报告错误（通过 `onError`），开标记作为纯文本恢复。不抛出异常。
+
+---
+
+## 1.1.1 变更
+
+### parseStructural 现在也会上报错误
+
+1.1.1 之前，`parseStructural` 从不调用 `onError`——只有 `parseRichText` 会。
+从 1.1.1 开始，`parseStructural` 对格式错误的输入上报错误：
+
+- `INLINE_NOT_CLOSED` — 未闭合 inline 标签
+- `BLOCK_NOT_CLOSED` — 缺少 block 关闭标记
+- `BLOCK_CLOSE_MALFORMED` — block 关闭标记格式不对
+- `RAW_NOT_CLOSED` — 缺少 raw 关闭标记
+- `RAW_CLOSE_MALFORMED` — raw 关闭标记格式不对
+- `UNEXPECTED_CLOSE` — 游离的关闭标签
+- `DEPTH_LIMIT` — 嵌套太深
+
+用法和 `parseRichText` 一样——在 options 里传 `onError`：
+
+```ts
+const errors: ParseError[] = [];
+parseStructural("$$bold(unclosed", {
+    onError: (error) => errors.push(error),
+});
+```
+
+### parseRichText 移除 4 个误报
+
+`parseRichText` 之前在遇到 complex form 标签（raw/block 语法）的某些退化场景时，
+会错误地上报 `INLINE_NOT_CLOSED`。这 4 个误报已移除——正确走 complex form 退化路径的标签不再触发错误。

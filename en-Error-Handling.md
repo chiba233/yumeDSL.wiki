@@ -132,3 +132,36 @@ Forms disabled by `allowForms` are treated as unsupported — **same behavior as
 ### Unclosed tags
 
 Parser reports error (via `onError`), opening markup recovered as plain text. No exception thrown.
+
+---
+
+## Changes in 1.1.1
+
+### parseStructural now reports errors
+
+Before 1.1.1, `parseStructural` never called `onError` — only `parseRichText` did.
+Starting from 1.1.1, `parseStructural` reports errors for malformed input:
+
+- `INLINE_NOT_CLOSED` — unclosed inline tag
+- `BLOCK_NOT_CLOSED` — missing block close marker
+- `BLOCK_CLOSE_MALFORMED` — block close marker in wrong format
+- `RAW_NOT_CLOSED` — missing raw close marker
+- `RAW_CLOSE_MALFORMED` — raw close marker in wrong format
+- `UNEXPECTED_CLOSE` — stray close tag
+- `DEPTH_LIMIT` — nesting too deep
+
+Usage is the same — pass `onError` in options:
+
+```ts
+const errors: ParseError[] = [];
+parseStructural("$$bold(unclosed", {
+    onError: (error) => errors.push(error),
+});
+```
+
+### 4 false-positive errors removed from parseRichText
+
+`parseRichText` previously emitted a spurious `INLINE_NOT_CLOSED` when encountering
+complex-form tags (raw/block syntax) in certain degradation scenarios. These 4 false
+positives are removed — the parser no longer reports an error for tags that are correctly
+degrading through the complex-form path.
