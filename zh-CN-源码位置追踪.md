@@ -185,13 +185,13 @@ $$info()*\nhello\n*end$$\n next
 测试环境：HiSilicon TaiShan-v110（鲲鹏 920）24 核 aarch64 / 32 GB / Node v24.14.0。
 每项跑 3 轮 × 每轮 5 次（含 warmup），取三轮均值。
 
-| API             | 不开追踪     | 开追踪      | 额外开销       |
-|-----------------|----------|----------|------------|
-| parseRichText   | ~1387 ms | ~1385 ms | 差异在测量噪音范围内 |
-| parseStructural | ~36.4 ms | ~41.6 ms | 约 14%      |
+| API             | 不开追踪   | 开追踪    | 额外开销       |
+|-----------------|--------|--------|------------|
+| parseRichText   | ~33 ms | ~34 ms | 差异在测量噪音范围内 |
+| parseStructural | ~29 ms | ~30 ms | 差异在测量噪音范围内 |
 
-parseRichText 的追踪开销几乎测不出来——token 数量相对少，position 对象分配成本被 handler 管线本身淹没。
-parseStructural 的 14% 来自结构化节点更多，每个都要查行偏移表做二分定位。
+两个 API 的追踪开销都几乎测不出来。parseRichText 1.1.1 内部改用结构化解析驱动，性能已与 parseStructural
+处于同一量级，追踪带来的额外分配成本被解析本身淹没。
 
 ---
 
@@ -211,12 +211,12 @@ token 树。
 策略 A：全量 parseRichText
 ┌──────────────────────────────────────────────┐
 │  把 200 KB 全部重新走一遍 parseRichText        │
-│  ≈ 1382 ms                                    │
+│  ≈ 33 ms                                      │
 └──────────────────────────────────────────────┘
 
 策略 B：全量 parseStructural（每次重建）
 ┌──────────────────────────────────────────────┐
-│  比 A 快 ~35 倍，但仍然扫完整篇文档             │
+│  和 A 速度接近，但产出结构树可供增量查找         │
 │  ≈ 40.9 ms                                    │
 └──────────────────────────────────────────────┘
 
@@ -233,22 +233,22 @@ token 树。
 
 ### 实测数据
 
-| 步骤                        | 耗时           | 说明                               |
-|---------------------------|--------------|----------------------------------|
-| 全量 `parseRichText`        | ~1382 ms     | 200 KB 完整 handler 管线             |
-| 全量 `parseStructural` + 追踪 | ~40.9 ms     | 只识别标签边界，不走 handler               |
-| `nodeAtOffset` 定位         | ~0.143 ms    | 遍历结构树，定位命中节点                     |
-| `parseSlice` 增量解析         | ~0.025 ms    | 只解析 36 字符的小切片                    |
-| `buildPositionTracker` 重建 | ~1.056 ms    | 全文行偏移表扫描（仅换行变动时需要）               |
-| **增量总计（定位 + 切片）**         | **~0.17 ms** | **对比全量 parseRichText 快 ~8000 倍** |
+| 步骤                        | 耗时           | 说明                              |
+|---------------------------|--------------|---------------------------------|
+| 全量 `parseRichText`        | ~33 ms       | 200 KB 完整解析                     |
+| 全量 `parseStructural` + 追踪 | ~30 ms       | 只识别标签边界，不走 handler              |
+| `nodeAtOffset` 定位         | ~0.143 ms    | 遍历结构树，定位命中节点                    |
+| `parseSlice` 增量解析         | ~0.025 ms    | 只解析 36 字符的小切片                   |
+| `buildPositionTracker` 重建 | ~1.056 ms    | 全文行偏移表扫描（仅换行变动时需要）              |
+| **增量总计（定位 + 切片）**         | **~0.17 ms** | **只重解析命中的局部区域** |
 
-### 为什么差这么多
+### 为什么还有差距
 
-parseRichText 是完整的 handler 驱动解析——200 KB 里每个字符都要过 handler 管线。
+parseRichText 1.1.1 虽然已经很快（200 KB ≈ 33 ms），但它仍要扫描整篇文档。
 parseSlice 只切出改动节点覆盖的那一小段（这里只有 36 个字符），在这个小切片上跑 parseRichText——其余 200 KB 完全不碰。
 
 parseSlice 的耗时和**切片大小**成正比，和**文档大小**无关。一个 36 字符的标签，无论在 10 KB 还是 200 KB
-的文档里，解析时间都是 ~0.025 ms。
+的文档里，解析时间都是 ~0.025 ms。对于单节点编辑场景，关键收益是把重解析工作限制在局部，而不是每次都重新扫描整篇文档。
 
 ### 代码：全量 vs 增量
 
@@ -267,7 +267,7 @@ let fullText = buildLargeDocument(); // ~200 KB 的 DSL 文本
 // 策略 A：全量——每次编辑都重新解析整篇
 // ═══════════════════════════════════════════
 const tokensA = parser.parse(fullText);
-// ≈ 1382 ms，每次编辑都要付这个代价
+// ≈ 33 ms，每次编辑都要付这个代价
 
 // ═══════════════════════════════════════════
 // 策略 C：增量——首次建树，之后只解析改动区域
@@ -275,7 +275,7 @@ const tokensA = parser.parse(fullText);
 
 // 第一步：建结构树（只做一次）
 let tree = parser.structural(fullText, {trackPositions: true});
-// ≈ 41.6 ms
+// ≈ 29 ms
 
 // 第二步：建 tracker（只做一次）
 let tracker = buildPositionTracker(fullText);
@@ -299,8 +299,9 @@ if (hitNode?.position) {
 1. **tracker 只建一次。** `buildPositionTracker` 扫一遍全文建行偏移表（200 KB ≈ 1 ms）。如果文档换行结构没变（只改了行内内容），旧
    tracker 仍然有效。如果插入/删除了换行，需要重建——但 1 ms 的重建成本也远低于全量解析。
 
-2. **结构树是廉价的。** `parseStructural` 比 `parseRichText` 快 ~35 倍（200 KB：~41 ms vs ~1382 ms），因为它只识别标签边界和嵌套层级，不走
-   handler 管线。即使需要偶尔重建整棵结构树，成本也远低于全量 parseRichText。
+2. **结构树的价值在于增量定位。** `parseStructural` 和 `parseRichText` 速度已经接近（200 KB：~29 ms vs ~33 ms），但
+   parseStructural 产出的结构树支持 `nodeAtOffset` 定位，这是增量解析的前提。全量解析时选哪个都行，增量场景必须用
+   parseStructural。
 
 3. **parseSlice 的耗时和切片大小成正比，和文档大小无关。** 36 字符的标签无论在 10 KB 还是 200 KB 的文档里，解析时间都一样。
 
@@ -309,10 +310,9 @@ if (hitNode?.position) {
 
 ### 什么时候该用、什么时候不该用
 
-| 场景                 | 建议                                                         |
-|--------------------|------------------------------------------------------------|
-| 一次性解析（SSG、构建时）     | 直接 `parseRichText`，没必要分两步                                  |
-| 编辑器实时预览，文档 < 5 KB  | 直接 `parseRichText`，小文档只要几毫秒                                |
-| 编辑器实时预览，文档 > 10 KB | `parseStructural` + `parseSlice`，差距开始明显                    |
-| 每次按键都要重新渲染的场景      | 必须用增量，否则大文档会卡                                              |
-| 批量 lint 几百个文件      | `parseStructural` + `lintStructural` 本身就够快，按需 `parseSlice` |
+| 场景                     | 建议                                                |
+|------------------------|---------------------------------------------------|
+| 一次性解析（SSG、构建时）         | 直接 `parseRichText`，没必要分两步                         |
+| 文档 < 200 KB            | 直接 `parseRichText`，200 KB 也只要 ~33 ms              |
+| 超大文档 > 500 KB 或按键级实时编辑 | `parseStructural` + `parseSlice`，增量解析避免每次按键都全量扫描  |
+| 批量 lint 几百个文件          | `parseStructural` + `lintStructural`，只需结构信息不必完整解析 |
