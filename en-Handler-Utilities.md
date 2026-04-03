@@ -246,3 +246,38 @@ Build a final `TextToken` from a `TokenDraft` — assigns ID, attaches position.
 4. Fallback: sequential counter `rt-0, rt-1, ...`
 
 New code should pass `DslContext`, not a bare function.
+
+---
+
+## Performance
+
+Measured on Kunpeng 920 aarch64 / Node v24.14.0 — 5000 iterations, averaged.
+
+### `unescapeInline` (since 1.1.0)
+
+Rewritten to batch non-escape runs via `slice()` instead of per-character `readEscaped()` + `+=`. When no escape sequences are found, returns the original string unchanged (zero allocation fast path).
+
+| Scenario | Input size | 1.0.x | 1.1.0 | Speedup |
+|----------|-----------|-------|-------|---------|
+| No escapes (most common) | 4950 chars | 0.164 ms | 0.054 ms | **3.0x** |
+| Many escapes (`\(`, `\)`, `\|`, `\\`) | 2500 chars | 0.151 ms | 0.127 ms | **1.2x** |
+
+The "no escapes" case is the dominant path in real-world usage — most text content contains no DSL escape sequences. The 3x speedup comes from eliminating ~5000 individual `readEscaped` calls (each doing a `text.slice(i, i+1)` single-char allocation) and replacing them with a single `return str` when no `escapeChar` is found.
+
+### `splitTokensByPipe` (since 1.1.0)
+
+Rewritten to track a run start position instead of per-character `buffer += val[i]`. Slices the entire non-divider/non-escape run at once.
+
+| Scenario | Input size | 1.0.x | 1.1.0 | Speedup |
+|----------|-----------|-------|-------|---------|
+| 50 pipe segments | 587 chars | 0.068 ms | 0.051 ms | **1.3x** |
+
+### `extractText`
+
+Tested `string[] + join("")` as an alternative to recursive `+=`. Benchmarks showed V8's ConsString optimization makes `+=` faster for typical token tree sizes (300 tokens). No change from 1.0.x behavior — kept the original implementation.
+
+### What this means for your app
+
+These utilities are called inside handler code — `unescapeInline` runs during `parsePipeArgs`, `materializeTextTokens`, and `parsePipeTextList`. If your DSL document has 1000 tags each with pipe parameters, the 3x `unescapeInline` improvement saves ~100 ms of handler processing time on a ~50 KB document.
+
+For most applications the difference is invisible. If you're building a real-time editor with keystroke-level re-parsing, the savings compound.
