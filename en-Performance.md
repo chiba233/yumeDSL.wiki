@@ -70,9 +70,23 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0. `depthLimit` set to each layer 
 | `parseRichText(1000000)` | — | — | **~6.4 s** |
 | `parseStructural(10000000)` | — | — | **~28.6 s** |
 | `parseRichText(10000000)` | — | — | **~50 s** |
+| `parseStructural(20000000)` | — | — | **~89.9 s** (`--max-old-space-size=12288`) |
+| `parseStructural(30000000)` | — | — | **~163.1 s** (`--max-old-space-size=18432`) |
+| `parseStructural(40000000)` | — | — | **~210.0 s** (`--max-old-space-size=24576`) |
+| `parseStructural(50000000)` | — | — | **~224.1 s** (`--max-old-space-size=32768`) |
 
-Note: at 20 million layers, `parseStructural`'s `stripMeta` hits the V8 Map capacity limit
-(~16.77 M entries). `parseStructuralInternal` (no strip) and `parseRichText` are unaffected.
+Note: the public `parseStructural(20000000)` path now completes after `stripMeta` was rewritten to
+build the public tree directly without the intermediate `Map<IndexedStructuralNode, StructuralNode>`.
+The 20 M / 30 M / 40 M / 50 M runs above used `NODE_OPTIONS=--max-old-space-size=12288 / 18432 / 24576 / 32768`
+respectively, and finished at roughly:
+
+- 20 M: 10.7 GB heap / 11.9 GB RSS
+- 30 M: 16.1 GB heap / 17.0 GB RSS
+- 40 M: 21.4 GB heap / 22.7 GB RSS
+- 50 M: 26.8 GB heap / 28.0 GB RSS
+
+Under Node's default heap limit, high-layer public-tree runs may still OOM depending on machine
+limits.
 
 Stack overflow thresholds per version (same environment, binary search, ±50 layers):
 

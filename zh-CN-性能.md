@@ -57,21 +57,33 @@
 
 测试环境：鲲鹏 920 aarch64 / Node v24.14.0。`depthLimit` 设为各层数 + 100（确保不触发降级）。
 
-| API                         | 1.1.0    | 1.1.1     | 1.1.2 / 当前  |
-|-----------------------------|----------|-----------|-------------|
-| `parseStructural(5000)`     | 栈溢出      | ~7119 ms  | **~19 ms**  |
-| `parseRichText(5000)`       | ~9731 ms | ~17216 ms | **~23 ms**  |
-| `parseStructural(20000)`    | —        | —         | **~61 ms**  |
-| `parseRichText(20000)`      | —        | —         | **~61 ms**  |
-| `parseStructural(200000)`   | —        | —         | **~667 ms** |
-| `parseRichText(200000)`     | —        | —         | **~844 ms** |
-| `parseStructural(1000000)`  | —        | —         | **~2.8 s**  |
-| `parseRichText(1000000)`    | —        | —         | **~6.4 s**  |
-| `parseStructural(10000000)` | —        | —         | **~28.6 s** |
-| `parseRichText(10000000)`   | —        | —         | **~50 s**   |
+| API                         | 1.1.0    | 1.1.1     | 1.1.2 / 当前                                 |
+|-----------------------------|----------|-----------|--------------------------------------------|
+| `parseStructural(5000)`     | 栈溢出      | ~7119 ms  | **~19 ms**                                 |
+| `parseRichText(5000)`       | ~9731 ms | ~17216 ms | **~23 ms**                                 |
+| `parseStructural(20000)`    | —        | —         | **~61 ms**                                 |
+| `parseRichText(20000)`      | —        | —         | **~61 ms**                                 |
+| `parseStructural(200000)`   | —        | —         | **~667 ms**                                |
+| `parseRichText(200000)`     | —        | —         | **~844 ms**                                |
+| `parseStructural(1000000)`  | —        | —         | **~2.8 s**                                 |
+| `parseRichText(1000000)`    | —        | —         | **~6.4 s**                                 |
+| `parseStructural(10000000)` | —        | —         | **~28.6 s**                                |
+| `parseRichText(10000000)`   | —        | —         | **~50 s**                                  |
+| `parseStructural(20000000)` | —        | —         | **~89.9 s**（`--max-old-space-size=12288`）  |
+| `parseStructural(30000000)` | —        | —         | **~163.1 s**（`--max-old-space-size=18432`） |
+| `parseStructural(40000000)` | —        | —         | **~210.0 s**（`--max-old-space-size=24576`） |
+| `parseStructural(50000000)` | —        | —         | **~224.1 s**（`--max-old-space-size=32768`） |
 
-注：2000 万层时 `parseStructural` 的 `stripMeta` 内部 Map 超过 V8 容量上限（~1677 万条目）。
-`parseStructuralInternal`（不 strip）和 `parseRichText` 不受此限制。
+注：现在 public `parseStructural(2000 万)` 已可完成，因为 `stripMeta` 改成了直接构造 public tree，
+不再经过 `Map<IndexedStructuralNode, StructuralNode>` 中间映射。上面的 2000 万 / 3000 万 /
+4000 万 / 5000 万层成绩分别使用 `NODE_OPTIONS=--max-old-space-size=12288 / 18432 / 24576 / 32768`，结束时大约占用：
+
+- 2000 万：10.7 GB heap / 11.9 GB RSS
+- 3000 万：16.1 GB heap / 17.0 GB RSS
+- 4000 万：21.4 GB heap / 22.7 GB RSS
+- 5000 万：26.8 GB heap / 28.0 GB RSS
+
+如果仍使用 Node 默认堆上限，高层 public tree 路径仍可能因内存预算不足而 OOM。
 
 各版本爆栈阈值（同一环境，二分探测，±50 层）：
 
