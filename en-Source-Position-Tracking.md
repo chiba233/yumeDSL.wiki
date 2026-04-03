@@ -173,6 +173,9 @@ $$info()*\nhello\n*end$$\n next
 
 ## Performance
 
+Parser-core benchmarks are now centralized on [Performance](en-Performance).
+This page mainly keeps the position-tracking-specific cost model and examples.
+
 With tracking off, there's no extra cost at all. With it on, the impact is small for most use cases.
 
 | State | Cost |

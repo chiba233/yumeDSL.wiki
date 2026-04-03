@@ -621,6 +621,6 @@ Environment: Kunpeng 920 aarch64 / Node v24.14.0 — 3 rounds x 3 iterations, av
 
 All five operations are sub-2ms on a 200 KB document. In an editor pipeline where `parseStructural` (~33 ms) is the bottleneck, `printStructural` / `buildZones` / `walkTokens` are effectively free.
 
-For `parseRichText` and `parseStructural` benchmarks, see [Source Position Tracking — Performance](en-Source-Position-Tracking#performance).
+For `parseRichText` and `parseStructural` benchmarks, see [Performance](en-Performance).
 For `createEasyStableId` benchmarks, see [Stable Token IDs — Performance](en-Stable-Token-IDs#performance).
 For `unescapeInline` / `splitTokensByPipe` benchmarks, see [Handler Utilities — Performance](en-Handler-Utilities#performance).

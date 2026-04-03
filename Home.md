@@ -52,7 +52,7 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 |---------------------------------------------------------|-----------------------------------------------------------------------|
 | [Stable Token IDs](en-Stable-Token-IDs)                 | Content-based IDs for UI keying                                       |
 | [Token Traversal](en-Token-Traversal)                   | walkTokens, mapTokens — visit and transform trees                     |
-| [Source Position Tracking](en-Source-Position-Tracking) | Offset/line/column tracking, substring parsing, parseSlice benchmarks |
+| [Source Position Tracking](en-Source-Position-Tracking) | Offset/line/column tracking and substring position mapping |
 | [DslContext](en-DslContext)                             | The context object that ties everything together                      |
 | [Error Handling](en-Error-Handling)                     | Error codes, graceful degradation scenarios                           |
 
@@ -60,7 +60,7 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 
 | Page | Description |
 |------|-------------|
-| [Source Position Tracking](en-Source-Position-Tracking) | Main performance page: 200 KB full-document benchmark, tracking overhead, incremental `parseSlice`, deep-nesting stress notes |
+| [Performance](en-Performance) | Main benchmark page: 200 KB full-document parse, tracking overhead, `parseSlice`, deep-nesting stress |
 
 ### Tutorials
 
@@ -121,7 +121,7 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 |----------------------------------|--------------------------------------------|
 | [稳定 Token ID](zh-CN-稳定-Token-ID) | 基于内容的 ID，适用于 UI keying                     |
 | [Token 遍历](zh-CN-Token-遍历)       | walkTokens、mapTokens——遍历与变换 token 树        |
-| [源码位置追踪](zh-CN-源码位置追踪)           | offset/line/column 追踪与子串解析、parseSlice 性能基准 |
+| [源码位置追踪](zh-CN-源码位置追踪)           | offset/line/column 追踪与子串位置映射 |
 | [DslContext](zh-CN-DslContext)   | 串联一切的上下文对象                                 |
 | [错误处理](zh-CN-错误处理)               | 错误码、优雅降级场景                                 |
 
@@ -129,7 +129,7 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 
 | 页面 | 说明 |
 |------|------|
-| [源码位置追踪](zh-CN-源码位置追踪) | 性能主页面：200 KB 全量基准、位置追踪开销、`parseSlice` 增量解析、深层嵌套压力测试 |
+| [性能](zh-CN-性能) | 性能主页面：200 KB 全量基准、位置追踪开销、`parseSlice` 增量解析、深层嵌套压力测试 |
 
 ### 实战教程
 

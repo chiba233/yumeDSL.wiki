@@ -1,0 +1,79 @@
+# Performance
+
+[Home](Home) | [API Reference](en-API-Reference) | [Source Position Tracking](en-Source-Position-Tracking)
+
+This page collects the parser performance notes that used to be scattered across multiple wiki pages.
+
+---
+
+## Daily Document Benchmark
+
+Measured on Kunpeng 920 aarch64 / Node v24.14.0.
+
+### Full-document parse (~200 KB)
+
+| API | Time | Notes |
+|-----|------|-------|
+| `parseRichText` | ~33 ms | Main full parse path |
+| `parseStructural` | ~29 ms | Structural tree only |
+
+This is the headline benchmark for normal blog / CMS / editor documents.
+
+### Position tracking overhead
+
+Real benchmark numbers (~200 KB input, 2562 tokens, 1281 real tag nodes).
+Each item run 3 rounds × 5 iterations per round (with warmup), averaged.
+
+| API | Without tracking | With tracking | Overhead |
+|-----|-----------------|---------------|----------|
+| `parseRichText` | ~33 ms | ~34 ms | Negligible |
+| `parseStructural` | ~29 ms | ~30 ms | ~3% |
+
+---
+
+## Incremental Parsing
+
+Same ~200 KB document, editing one 36-character tag in the middle.
+
+| Step | Time | Notes |
+|------|------|-------|
+| Full `parseRichText` | ~33 ms | Full 200 KB parse |
+| Full `parseStructural` + tracking | ~30 ms | Tag boundaries only |
+| `nodeAtOffset` locate | ~0.143 ms | Locate the affected node |
+| `parseSlice` incremental parse | ~0.025 ms | Parse only the touched slice |
+| `buildPositionTracker` rebuild | ~1.056 ms | Needed only when newline layout changes |
+| **Incremental total (`nodeAtOffset + parseSlice`)** | **~0.17 ms** | Cursor-local reparse |
+
+The important distinction is simple: full parse cost scales with document size; `parseSlice` cost scales with slice
+size.
+
+---
+
+## Pathological Deep-Nesting Stress
+
+Input: a single-chain inline nest, `$$bold($$bold(...x...)$$)$$`, repeated 5000 levels.
+
+Measured on Node v24.14.0 with `depthLimit: 6000`.
+
+| API | 1.1.0 | 1.1.1 / current | Notes |
+|-----|------|------------------|-------|
+| `parseStructural(5000)` | Stack overflow | ~7119 ms | Current version completes again |
+| `parseRichText(5000)` | ~10125 ms | ~17216 ms | Current version is correct but still slower on this pathological chain |
+
+This is not the day-to-day benchmark. It is a stack-safety and worst-case-path stress test.
+
+---
+
+## Lightweight Utility Ops
+
+Measured on ~200 KB document (200,031 chars, 14,261 structural nodes, 5,486 rendered tokens).
+
+| Operation | Time | Notes |
+|-----------|------|-------|
+| `printStructural` | ~1.4 ms | Lossless round-trip |
+| `buildZones` | ~0.66 ms | 2,921 zones |
+| `walkTokens` | ~0.43 ms | 10,242 visits |
+| `mapTokens` identity | ~1.0 ms | Wrapper-only cost |
+| `mapTokens` transform | ~1.3 ms | Rename every `bold` to `strong` |
+
+These utility operations are effectively free compared with the parser itself in editor pipelines.
