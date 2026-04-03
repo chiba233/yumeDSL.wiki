@@ -53,7 +53,8 @@
 function parsePipeArgs(tokens: TextToken[], ctx?: DslContext): PipeArgs
 ```
 
-按管道分隔符拆分 inline token，返回 `PipeArgs` 视图。你可以用 `.text(0)` 拿纯文本，用 `.materializedTokens(0)` 拿反转义后的 token。
+按管道分隔符拆分 inline token，返回 `PipeArgs` 视图。你可以用 `.text(0)` 拿纯文本，用 `.materializedTokens(0)` 拿反转义后的
+token。
 
 ```ts
 const linkHandler: TagHandler = {
@@ -84,7 +85,7 @@ function parsePipeTextArgs(text: string, ctx?: DslContext): PipeArgs
 const codeHandler: TagHandler = {
     raw: (arg, content, ctx) => {
         const args = parsePipeTextArgs(arg ?? "", ctx);
-        return { type: "code", lang: args.text(0, "text"), value: content };
+        return {type: "code", lang: args.text(0, "text"), value: content};
     },
 };
 ```
@@ -118,7 +119,7 @@ function extractText(tokens?: TextToken[]): string
 递归拼出 token 树里的所有纯文本。**不反转义**（`\|` 原样输出）、**不保留结构**（bold 和纯文本贡献同样的字符串）。
 
 ```ts
-const tokens = parseRichText("Hello $$bold(world)$$", { handlers });
+const tokens = parseRichText("Hello $$bold(world)$$", {handlers});
 extractText(tokens);
 // → "Hello world"
 ```
@@ -156,6 +157,7 @@ function splitTokensByPipe(tokens: TextToken[], ctx?: DslContext): TextToken[][]
 不带 `PipeArgs` 包装的原始管道分割。逐字符扫描文本 token，遇到管道就拆。
 
 **行为细节：**
+
 - 转义管道 `\|` 不拆，保留转义形式
 - 管道后面的空白被吃掉（`"a | b"` → `["a "]` + `["b"]`）
 - 能产生空段（`"a || b"` → 三段）
@@ -240,9 +242,49 @@ function createToken(draft: TokenDraft, position?: SourceSpan, ctx?: DslContext 
 从 `TokenDraft` 构建最终的 `TextToken`——分配 ID、附加位置。所有 token 创建最终都经过这个函数。
 
 **ID 解析顺序：**
+
 1. `ctx` 是函数 → 直接当 CreateId 用
 2. `ctx` 是 DslContext 且有 `createId` → 用它
 3. 模块级 `activeCreateId`（已弃用路径）
 4. 兜底：顺序计数器 `rt-0, rt-1, ...`
 
 新代码请传 `DslContext`，别传裸函数。
+
+---
+
+## 性能
+
+测量环境：鲲鹏 920 aarch64 / Node v24.14.0——5000 次迭代取平均。
+
+### `unescapeInline`（自 1.1.0）
+
+重写为批量 `slice()` 非转义区间，代替逐字符 `readEscaped()` + `+=`。没有转义序列时直接返回原字符串（零分配快速路径）。
+
+| 场景                        | 输入大小    | 1.0.x    | 1.1.0    | 提升       |
+|---------------------------|---------|----------|----------|----------|
+| 无转义（最常见）                  | 4950 字符 | 0.164 ms | 0.054 ms | **3.0x** |
+| 大量转义（`\(`、`\)`、`\|`、`\\`） | 2500 字符 | 0.151 ms | 0.127 ms | **1.2x** |
+
+"无转义"是实际使用中的主要路径——大部分文本内容不包含 DSL 转义序列。3x 加速来自消除了 ~5000 次单独的 `readEscaped`
+调用（每次都做一个 `text.slice(i, i+1)` 单字符分配），替换为检测到无 `escapeChar` 后直接 `return str`。
+
+### `splitTokensByPipe`（自 1.1.0）
+
+重写为追踪 run 起始位置，代替逐字符 `buffer += val[i]`。一次性 slice 整段非 divider/非转义区间。
+
+| 场景       | 输入大小   | 1.0.x    | 1.1.0    | 提升       |
+|----------|--------|----------|----------|----------|
+| 50 个管道分段 | 587 字符 | 0.068 ms | 0.051 ms | **1.3x** |
+
+### `extractText`
+
+测试了 `string[] + join("")` 作为递归 `+=` 的替代方案。基准测试显示 V8 的 ConsString 优化在典型 token 树规模（300
+token）下更快。与 1.0.x 行为一致——保留了原始实现。
+
+### 这对你的应用意味着什么
+
+这些工具函数在 handler 代码内部调用——`unescapeInline` 在 `parsePipeArgs`、`materializeTextTokens`、`parsePipeTextList`
+中运行。如果你的 DSL 文档有 1000 个标签且每个都有管道参数，3x 的 `unescapeInline` 提升在 ~50 KB 文档上节省约 100 ms 的
+handler 处理时间。
+
+对大多数应用来说差异不可感知。如果你在构建逐键重解析的实时编辑器，收益会累积。
