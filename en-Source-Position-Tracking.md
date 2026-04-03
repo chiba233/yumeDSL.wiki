@@ -250,7 +250,7 @@ Strategy C: parseStructural (cached) + parseSlice (incremental)  ← recommended
 
 ### Why parseSlice is still faster
 
-Since v1.1.1, parseRichText is nearly as fast as parseStructural (~33 ms vs ~29 ms on 200 KB) thanks to internal optimizations. However, both still scan the entire document. parseSlice extracts just the changed node's span (36 characters here) and runs parseRichText on that tiny slice — the other 200 KB+ is never touched.
+parseRichText is nearly as fast as parseStructural (~33 ms vs ~29 ms on 200 KB). However, both still scan the entire document. parseSlice extracts just the changed node's span (36 characters here) and runs parseRichText on that tiny slice — the other 200 KB+ is never touched.
 
 parseSlice's cost is proportional to the **slice size**, not the **document size**. A 36-char tag takes ~0.025 ms whether it's in a 10 KB or 200 KB document. For keystroke-level real-time editing, that means you can keep reparsing work local instead of rescanning the whole document on every update.
 
@@ -302,7 +302,7 @@ if (hitNode?.position) {
 
 1. **Build the tracker once.** `buildPositionTracker` scans the full text to build a line-offset table (200 KB ≈ 1 ms). If the newline structure hasn't changed (only inline content edited), the old tracker is still valid. When newlines are inserted/deleted, rebuild — but 1 ms is trivial compared to a full re-parse.
 
-2. **parseStructural gives you the structural tree.** Since v1.1.1, parseRichText and parseStructural run at similar speeds (~33 ms vs ~29 ms on 200 KB). The reason to use parseStructural in the incremental pipeline is not speed — it is that parseStructural produces the structural tree needed by `nodeAtOffset` to locate which node was edited, enabling parseSlice to re-parse only that node.
+2. **parseStructural gives you the structural tree.** parseRichText and parseStructural run at similar speeds (~33 ms vs ~29 ms on 200 KB). The reason to use parseStructural in the incremental pipeline is not speed — it is that parseStructural produces the structural tree needed by `nodeAtOffset` to locate which node was edited, enabling parseSlice to re-parse only that node.
 
 3. **parseSlice cost scales with slice size, not document size.** A 36-char tag takes the same time in a 10 KB or 200 KB document.
 

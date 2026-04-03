@@ -12,10 +12,10 @@
 
 ### 全量解析（~200 KB）
 
-| API | 耗时 | 说明 |
-|-----|------|------|
-| `parseRichText` | ~33 ms | 主 full parse 路径 |
-| `parseStructural` | ~29 ms | 只产出结构树 |
+| API               | 耗时     | 说明              |
+|-------------------|--------|-----------------|
+| `parseRichText`   | ~33 ms | 主 full parse 路径 |
+| `parseStructural` | ~29 ms | 只产出结构树          |
 
 这组数据才是博客 / CMS / 编辑器文档的主基准。
 
@@ -24,10 +24,10 @@
 实测输入约 ~200 KB，2562 个 token，1281 个真实标签节点。
 每项跑 3 轮 × 每轮 5 次（含 warmup），取均值。
 
-| API | 不开追踪 | 开追踪 | 额外开销 |
-|-----|---------|--------|----------|
-| `parseRichText` | ~33 ms | ~34 ms | 基本可忽略 |
-| `parseStructural` | ~29 ms | ~30 ms | ~3% |
+| API               | 不开追踪   | 开追踪    | 额外开销  |
+|-------------------|--------|--------|-------|
+| `parseRichText`   | ~33 ms | ~34 ms | 基本可忽略 |
+| `parseStructural` | ~29 ms | ~30 ms | ~3%   |
 
 ---
 
@@ -35,14 +35,14 @@
 
 场景：同一份 ~200 KB 文档，只改中间一个 36 字符标签。
 
-| 步骤 | 耗时 | 说明 |
-|------|------|------|
-| 全量 `parseRichText` | ~33 ms | 重新解析整篇 200 KB |
-| 全量 `parseStructural` + 追踪 | ~30 ms | 只识别边界，不走 handler |
-| `nodeAtOffset` 定位 | ~0.143 ms | 找到命中的结构节点 |
-| `parseSlice` 增量解析 | ~0.025 ms | 只解析被改动的小切片 |
-| `buildPositionTracker` 重建 | ~1.056 ms | 仅在换行布局变化时需要 |
-| **增量总计（`nodeAtOffset + parseSlice`）** | **~0.17 ms** | 光标局部重解析 |
+| 步骤                                    | 耗时           | 说明               |
+|---------------------------------------|--------------|------------------|
+| 全量 `parseRichText`                    | ~33 ms       | 重新解析整篇 200 KB    |
+| 全量 `parseStructural` + 追踪             | ~30 ms       | 只识别边界，不走 handler |
+| `nodeAtOffset` 定位                     | ~0.143 ms    | 找到命中的结构节点        |
+| `parseSlice` 增量解析                     | ~0.025 ms    | 只解析被改动的小切片       |
+| `buildPositionTracker` 重建             | ~1.056 ms    | 仅在换行布局变化时需要      |
+| **增量总计（`nodeAtOffset + parseSlice`）** | **~0.17 ms** | 光标局部重解析          |
 
 关键点很简单：全量解析的成本跟文档大小走，`parseSlice` 的成本跟切片大小走。
 
@@ -52,12 +52,17 @@
 
 输入：单链式 inline 嵌套，`$$bold($$bold(...x...)$$)$$`，共 5000 层。
 
-测试环境：Node v24.14.0，显式设置 `depthLimit: 6000`。
+测试环境：鲲鹏 920 aarch64 / Node v24.14.0，显式设置 `depthLimit: 6000`。
 
-| API | 1.1.0 | 1.1.1 / 当前 | 说明 |
-|-----|------|---------------|------|
-| `parseStructural(5000)` | 栈溢出 | ~7119 ms | 当前版本至少恢复到“能跑完” |
-| `parseRichText(5000)` | ~10125 ms | ~17216 ms | 当前版本在这个病理单链上仍然更慢 |
+| API                     | 1.1.0    | 1.1.1     | 1.1.2 / 当前 | 说明                    |
+|-------------------------|----------|-----------|------------|-----------------------|
+| `parseStructural(5000)` | 栈溢出      | ~7119 ms  | ~8115 ms   | 全版本迭代化，不再爆栈           |
+| `parseRichText(5000)`   | ~9731 ms | ~17216 ms | ~8122 ms   | WeakSet 消除 O(n²) 重复遍历 |
+
+- 1.1.1 的 `parseRichText` 因为 `materializeTextTokens` 在每层 handler 中递归遍历
+  整棵子树，总计 O(n²) 节点访问，5000 层时产生约 1250 万次冗余遍历
+- 1.1.2 用 `materializedArrays` WeakSet 标记已处理的子树，后续调用直接跳过，
+  将总复杂度降回 O(n)
 
 这不是日常主 benchmark，而是用来看 **栈安全** 和 **最坏路径** 的 stress case。
 
@@ -67,12 +72,12 @@
 
 测试输入约 ~200 KB（200,031 字符，14,261 个结构节点，5,486 个渲染 token）。
 
-| 操作 | 耗时 | 说明 |
-|------|------|------|
-| `printStructural` | ~1.4 ms | 无损 round-trip |
-| `buildZones` | ~0.66 ms | 产出 2,921 个 zone |
-| `walkTokens` | ~0.43 ms | 访问 10,242 次 |
-| `mapTokens` 恒等 | ~1.0 ms | 主要是包装成本 |
-| `mapTokens` 变换 | ~1.3 ms | 将整棵树中的 `bold` 改名为 `strong` |
+| 操作                | 耗时       | 说明                         |
+|-------------------|----------|----------------------------|
+| `printStructural` | ~1.4 ms  | 无损 round-trip              |
+| `buildZones`      | ~0.66 ms | 产出 2,921 个 zone            |
+| `walkTokens`      | ~0.43 ms | 访问 10,242 次                |
+| `mapTokens` 恒等    | ~1.0 ms  | 主要是包装成本                    |
+| `mapTokens` 变换    | ~1.3 ms  | 将整棵树中的 `bold` 改名为 `strong` |
 
 在编辑器管线里，这些工具操作相对 parser 本体几乎可以视为免费。

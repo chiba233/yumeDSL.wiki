@@ -53,12 +53,18 @@ size.
 
 Input: a single-chain inline nest, `$$bold($$bold(...x...)$$)$$`, repeated 5000 levels.
 
-Measured on Node v24.14.0 with `depthLimit: 6000`.
+Measured on Kunpeng 920 aarch64 / Node v24.14.0 with `depthLimit: 6000`.
 
-| API | 1.1.0 | 1.1.1 / current | Notes |
-|-----|------|------------------|-------|
-| `parseStructural(5000)` | Stack overflow | ~7119 ms | Current version completes again |
-| `parseRichText(5000)` | ~10125 ms | ~17216 ms | Current version is correct but still slower on this pathological chain |
+| API | 1.1.0 | 1.1.1 | 1.1.2 / current | Notes |
+|-----|------|------|------------------|-------|
+| `parseStructural(5000)` | Stack overflow | ~7119 ms | ~8115 ms | Fully iterative, no stack overflow |
+| `parseRichText(5000)` | ~9731 ms | ~17216 ms | ~8122 ms | WeakSet eliminates O(n²) re-traversal |
+
+- In 1.1.1, `materializeTextTokens` recursed into the entire subtree on every handler
+  invocation, resulting in O(n²) total node visits — ~12.5 million redundant traversals at
+  5000 levels
+- In 1.1.2, a `materializedArrays` WeakSet marks already-processed subtrees so subsequent
+  calls skip them, bringing total complexity back to O(n)
 
 This is not the day-to-day benchmark. It is a stack-safety and worst-case-path stress test.
 

@@ -193,7 +193,7 @@ parser 总基准、`parseSlice` 增量解析、深层嵌套 stress case 现已�
 | parseRichText   | ~33 ms | ~34 ms | 差异在测量噪音范围内 |
 | parseStructural | ~29 ms | ~30 ms | 差异在测量噪音范围内 |
 
-两个 API 的追踪开销都几乎测不出来。parseRichText 1.1.1 内部改用结构化解析驱动，性能已与 parseStructural
+两个 API 的追踪开销都几乎测不出来。parseRichText 内部改用结构化解析驱动，性能已与 parseStructural
 处于同一量级，追踪带来的额外分配成本被解析本身淹没。
 
 ## 增量解析实战：parseSlice 到底有多快
@@ -245,7 +245,7 @@ token 树。
 
 ### 为什么还有差距
 
-parseRichText 1.1.1 虽然已经很快（200 KB ≈ 33 ms），但它仍要扫描整篇文档。
+parseRichText 虽然已经很快（200 KB ≈ 33 ms），但它仍要扫描整篇文档。
 parseSlice 只切出改动节点覆盖的那一小段（这里只有 36 个字符），在这个小切片上跑 parseRichText——其余 200 KB 完全不碰。
 
 parseSlice 的耗时和**切片大小**成正比，和**文档大小**无关。一个 36 字符的标签，无论在 10 KB 还是 200 KB
