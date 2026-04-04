@@ -213,6 +213,25 @@ The updated measurements show:
 - `parseStructural` tracking is cheaper than the older numbers previously documented here
 - substring paths with `baseOffset + tracker` are still flat relative to `1.1.3`, so there is no sign of a position-tracking regression there
 
+### Why is tracking more expensive in `parseRichText`?
+
+Because it is not just "the same tracking work as `parseStructural`, plus tokens". It also has to carry positions through render semantics and normalize them for the final output contract.
+
+- `parseStructural` mainly pays for two things:
+  - scan the text once to build a `PositionTracker`
+  - attach raw-source positions to structural nodes
+- `parseRichText` pays for both of those, and then adds render-layer work on top:
+  - map structural positions onto final `TextToken.position`
+  - maintain spans while adjacent text tokens are merged
+  - adjust offsets again when block normalization trims leading/trailing line breaks
+
+The key point is that `parseRichText.position` and `parseStructural.position` are not the same contract.
+
+- `parseStructural.position` reports raw source ranges
+- `parseRichText.position` reports normalized render ranges
+
+So the higher tracking cost in `parseRichText` is expected: its position semantics are heavier by design.
+
 ---
 
 ## Incremental parsing in practice: how fast is parseSlice?

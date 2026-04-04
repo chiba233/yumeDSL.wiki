@@ -208,6 +208,25 @@ parser 总基准、`parseSlice` 增量解析、深层嵌套 stress case 现已�
 - `parseStructural` 的追踪开销比之前文档里写得更低
 - 子字符串场景下，`baseOffset + tracker` 路径和 `1.1.3` 相比基本持平，没有位置追踪回归
 
+### 为什么 `parseRichText` 开追踪更贵？
+
+因为它不只是“像 `parseStructural` 一样挂上坐标”，还要把坐标带进渲染语义里重新结算一遍。
+
+- `parseStructural` 的追踪成本主要是两笔：
+  - 扫一遍文本，建 `PositionTracker`
+  - 给结构节点挂上原始源码位置
+- `parseRichText` 除了这两笔，还要继续支付 render 层的额外成本：
+  - 把 structural 节点的位置再映射到最终 `TextToken.position`
+  - 相邻文本合并时同步维护 span
+  - block 规范化时修正前导 / 尾部换行带来的位置偏移
+
+最重要的一点是：`parseRichText.position` 和 `parseStructural.position` 不是同一种东西。
+
+- `parseStructural.position` 表示原始源码范围
+- `parseRichText.position` 表示规范化后的渲染范围
+
+所以 `parseRichText` 在开追踪时更贵，不是因为实现异常，而是因为它的 position contract 本来就更重。
+
 ## 增量解析实战：parseSlice 到底有多快
 
 上面的基准说明了"追踪本身不贵"，但真正能救命的是：**配合 `parseSlice`（来自 `yume-dsl-token-walker`
