@@ -157,6 +157,79 @@ So the rule remains:
 - `baseOffset` shifts the slice back into the original document
 - `tracker` determines whether `line` / `column` also resolve against the original document
 
+If you omit one of the pieces, behavior degrades immediately:
+
+- Omit `trackPositions`
+  - no `position` is produced at all
+  - `baseOffset` and `tracker` have no effect
+- Pass only `trackPositions: true`
+  - you get `position`
+  - but coordinates are still local to the slice
+- Pass `trackPositions: true` + `baseOffset`
+  - `offset` shifts back to the original document
+  - `line` / `column` still stay slice-local
+- Pass `trackPositions: true` + `baseOffset` + `tracker`
+  - only then do `offset`, `line`, and `column` all map fully back to the original document
+
+### See the drift directly: without tracker vs with tracker
+
+The easiest way to remember this is not the "recommended" version, but the broken one.
+
+Take the same full text:
+
+```txt
+first line
+prefix $$bold(world)$$ suffix
+```
+
+We only parse the slice `"$$bold(world)$$"`, which starts at `offset 18` in the original document.
+
+#### ❌ `baseOffset` only, no `tracker`
+
+```ts
+const tokens = parseRichText(slice, {
+    handlers: { bold: { inline: (t, ctx) => ({ type: "bold", value: t }) } },
+    trackPositions: true,
+    baseOffset: 18,
+});
+
+// tokens[0].position.start
+// → { offset: 18, line: 1, column: 1 }
+```
+
+This is the trap:
+
+- `offset` already looks correct
+- but `line` / `column` are still slice-local
+- so it feels like positions were mapped back, but only half of that mapping actually happened
+
+#### ✅ `baseOffset` + `tracker`
+
+```ts
+const tracker = buildPositionTracker(fullText);
+
+const tokens = parseRichText(slice, {
+    handlers: { bold: { inline: (t, ctx) => ({ type: "bold", value: t }) } },
+    trackPositions: true,
+    baseOffset: 18,
+    tracker,
+});
+
+// tokens[0].position.start
+// → { offset: 18, line: 2, column: 8 }
+```
+
+Now all three fields are correct together:
+
+- `offset` → absolute offset in the original document
+- `line` → line 2 in the original document
+- `column` → column 8 in the original document
+
+The short version:
+
+- without `tracker`: **positions drift, especially `line` / `column`**
+- with `tracker`: **errors and highlights point back to the real source**
+
 ---
 
 ## parseRichText vs parseStructural position differences
@@ -337,7 +410,13 @@ if (hitNode?.position) {
 
 1. **Build the tracker once.** `buildPositionTracker` scans the full text to build a line-offset table (200 KB ≈ 0.93 ms). If the newline structure hasn't changed (only inline content edited), the old tracker is still valid. When newlines are inserted/deleted, rebuild — but that rebuild cost is still trivial compared to a full re-parse.
 
+   If you omit the tracker, `parseSlice` still works, but the returned tokens only have the correct `offset`;
+   `line` / `column` fall back to slice-local coordinates instead of pointing directly into the original document.
+
 2. **parseStructural gives you the structural tree.** parseRichText and parseStructural run at similar speeds (~24.2 ms vs ~21.4 ms on 200 KB). The reason to use parseStructural in the incremental pipeline is not speed — it is that parseStructural produces the structural tree needed by `nodeAtOffset` to locate which node was edited, enabling parseSlice to re-parse only that node.
+
+   If you do not enable `trackPositions` on `parser.structural(...)`, structural nodes have no `position`,
+   so the `nodeAtOffset` / `parseSlice` pipeline no longer has the `SourceSpan` it needs.
 
 3. **parseSlice cost scales with slice size, not document size.** A 118-char node takes the same time in a 10 KB or 200 KB document.
 

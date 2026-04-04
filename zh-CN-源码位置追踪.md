@@ -154,6 +154,79 @@ const tokens = parseRichText(slice, {
 也就是说，`baseOffset` 只负责把切片坐标平移回原文；  
 `tracker` 决定 `line` / `column` 能不能也一起回指原文。
 
+如果你少传一项，行为会立刻退化：
+
+- 不传 `trackPositions`
+  - 不会产出 `position`
+  - `baseOffset` 和 `tracker` 都不会生效
+- 只传 `trackPositions: true`
+  - 会有 `position`
+  - 但坐标仍然以当前切片为本地原点
+- 传 `trackPositions: true` + `baseOffset`
+  - `offset` 会平移回原文
+  - `line` / `column` 仍然是切片内坐标
+- 传 `trackPositions: true` + `baseOffset` + `tracker`
+  - `offset`、`line`、`column` 才会一起完整回指原文
+
+### 直接看错位：不传 vs 传
+
+真正容易让人记住的不是“推荐写法”，而是“错了会漂到哪里”。
+
+同样还是这段原文：
+
+```txt
+first line
+prefix $$bold(world)$$ suffix
+```
+
+我们只解析切片 `"$$bold(world)$$"`，它在原文里从 `offset 18` 开始。
+
+#### ❌ 只传 `baseOffset`，不传 `tracker`
+
+```ts
+const tokens = parseRichText(slice, {
+    handlers: {bold: {inline: (t, ctx) => ({type: "bold", value: t})}},
+    trackPositions: true,
+    baseOffset: 18,
+});
+
+// tokens[0].position.start
+// → { offset: 18, line: 1, column: 1 }
+```
+
+这里最坑的地方是：
+
+- `offset` 看起来已经对了
+- 但 `line` / `column` 仍然是切片内坐标
+- 用户会误以为“已经回指原文了”，其实只回对了一半
+
+#### ✅ 传 `baseOffset` + `tracker`
+
+```ts
+const tracker = buildPositionTracker(fullText);
+
+const tokens = parseRichText(slice, {
+    handlers: {bold: {inline: (t, ctx) => ({type: "bold", value: t})}},
+    trackPositions: true,
+    baseOffset: 18,
+    tracker,
+});
+
+// tokens[0].position.start
+// → { offset: 18, line: 2, column: 8 }
+```
+
+这时三项才一起正确：
+
+- `offset` → 原文绝对偏移
+- `line` → 原文第 2 行
+- `column` → 原文第 8 列
+
+一句话记忆：
+
+- 不传 `tracker`：**位置会飘，尤其是 `line` / `column`**
+- 传了 `tracker`：**报错和高亮才能真正对回原文**
+
 ---
 
 ## parseRichText vs parseStructural 的位置差异
@@ -331,9 +404,15 @@ if (hitNode?.position) {
 1. **tracker 只建一次。** `buildPositionTracker` 扫一遍全文建行偏移表（200 KB ≈ 0.93 ms）。如果文档换行结构没变（只改了行内内容），旧
    tracker 仍然有效。如果插入/删除了换行，需要重建——但 1 ms 的重建成本也远低于全量解析。
 
+   如果你不传 tracker，`parseSlice` 仍然能工作，但返回的 token 只能拿到正确的 `offset`；
+   `line` / `column` 会退回切片本地坐标，不再直接对应原文。
+
 2. **结构树的价值在于增量定位。** `parseStructural` 和 `parseRichText` 速度已经接近（200 KB：~21.4 ms vs ~24.2 ms），但
    parseStructural 产出的结构树支持 `nodeAtOffset` 定位，这是增量解析的前提。全量解析时选哪个都行，增量场景必须用
    parseStructural。
+
+   如果你不给 `parser.structural(..., {trackPositions: true})` 开位置追踪，结构树里就没有 `node.position`，
+   `nodeAtOffset` / `parseSlice` 这条基于 `SourceSpan` 的增量路径也就没法成立。
 
 3. **parseSlice 的耗时和切片大小成正比，和文档大小无关。** 118 字符的节点无论在 10 KB 还是 200 KB 的文档里，解析时间都一样。
 
