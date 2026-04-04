@@ -145,6 +145,15 @@ const tokens = parseRichText(slice, {
 // tokens[0].position.start.column → 8   （原文第 8 列）
 ```
 
+这组例子已经按当前版本重测过，结果仍然是：
+
+- `offset: 18`
+- `line: 2`
+- `column: 8`
+
+也就是说，`baseOffset` 只负责把切片坐标平移回原文；  
+`tracker` 决定 `line` / `column` 能不能也一起回指原文。
+
 ---
 
 ## parseRichText vs parseStructural 的位置差异
@@ -184,17 +193,20 @@ parser 总基准、`parseSlice` 增量解析、深层嵌套 stress case 现已�
 
 ### 追踪开销
 
-下面是实测基准（~200 KB 输入，2562 个 token，含 1281 个真实标签节点）。
+下面是当前版本重测基准（~200 KB 输入，200,001 bytes）。
 测试环境：HiSilicon TaiShan-v110（鲲鹏 920）24 核 aarch64 / 32 GB / Node v24.14.0。
-每项跑 3 轮 × 每轮 5 次（含 warmup），取三轮均值。
+每项跑 20 轮（含 warmup），去掉最快/最慢 20% 后取均值。
 
-| API             | 不开追踪   | 开追踪    | 额外开销 |
-|-----------------|--------|--------|------|
-| parseRichText   | ~24 ms | ~33 ms | ~40% |
-| parseStructural | ~21 ms | ~31 ms | ~44% |
+| API             | 不开追踪     | 开追踪      | 额外开销 |
+|-----------------|----------|----------|------|
+| parseRichText   | ~25.0 ms | ~31.9 ms | ~28% |
+| parseStructural | ~24.6 ms | ~26.8 ms | ~9%  |
 
-绝对开销约 ~10 ms，与基础解析处于同一量级。由于 1.1.2 的基础解析速度提升，
-相对百分比看起来比旧版高，但实际追踪成本并未增加。
+重测后可以看到：
+
+- `parseRichText` 开追踪仍然有明显成本，但没有异常膨胀
+- `parseStructural` 的追踪开销比之前文档里写得更低
+- 子字符串场景下，`baseOffset + tracker` 路径和 `1.1.3` 相比基本持平，没有位置追踪回归
 
 ## 增量解析实战：parseSlice 到底有多快
 

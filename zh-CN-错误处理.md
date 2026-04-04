@@ -3,7 +3,7 @@
 [源码位置追踪](zh-CN-源码位置追踪) | [Vue 3 渲染](zh-CN-Vue-3-渲染)
 
 解析器**永远不会抛异常**。遇到写错的标签？降级成纯文本，照常输出。
-你可以传一个 `onError` 回调来收集错误，也可以完全不管——默认静默忽略。
+对外暴露错误回调的是 `parseRichText` / `stripRichText`；`parseStructural` 的公开 API 故意不承诺错误语义。
 
 ---
 
@@ -29,6 +29,8 @@ DSL 源文本
 
 ## onError 回调
 
+`onError` 是渲染层 API 的公开能力，用来收集最终解释后的错误语义：
+
 ```ts
 const errors: ParseError[] = [];
 parseRichText("$$bold(unclosed", {
@@ -45,6 +47,23 @@ parseRichText("$$bold(unclosed", {
 ```
 
 如果省略 onError：错误被静默丢弃。解析器永远不会抛出异常。
+
+```ts
+stripRichText("$$bold(unclosed", {
+    onError: (error) => console.log(error.code),
+});
+// INLINE_NOT_CLOSED
+```
+
+### 为什么 `parseStructural` 没有公开 onError
+
+`parseStructural` 的职责是给你**结构视图**，不是给你最终的错误语义。
+
+- `parseStructural` 负责“源码里长什么样”
+- `parseRichText` / `stripRichText` 负责“最终怎么解释、怎么降级、该报什么错”
+
+所以 `parseStructural` 的公开 options 里**故意没有** `onError`。  
+内部扫描阶段确实会经过错误通道，但那是给上层 API 复用的内部实现细节，不是 public contract。
 
 ---
 
@@ -135,31 +154,16 @@ dsl.parse("$$code(ts)$$");
 
 ---
 
-## 1.1.1 变更
-
-### parseStructural 现在也会上报错误
-
-1.1.1 之前，`parseStructural` 从不调用 `onError`——只有 `parseRichText` 会。
-从 1.1.1 开始，`parseStructural` 对格式错误的输入上报错误：
-
-- `INLINE_NOT_CLOSED` — 未闭合 inline 标签
-- `BLOCK_NOT_CLOSED` — 缺少 block 关闭标记
-- `BLOCK_CLOSE_MALFORMED` — block 关闭标记格式不对
-- `RAW_NOT_CLOSED` — 缺少 raw 关闭标记
-- `RAW_CLOSE_MALFORMED` — raw 关闭标记格式不对
-- `UNEXPECTED_CLOSE` — 游离的关闭标签
-- `DEPTH_LIMIT` — 嵌套太深
-
-用法和 `parseRichText` 一样——在 options 里传 `onError`：
-
-```ts
-const errors: ParseError[] = [];
-parseStructural("$$bold(unclosed", {
-    onError: (error) => errors.push(error),
-});
-```
+## 1.1.1 之后的错误语义整理
 
 ### parseRichText 移除 4 个误报
 
 `parseRichText` 之前在遇到 complex form 标签（raw/block 语法）的某些退化场景时，
 会错误地上报 `INLINE_NOT_CLOSED`。这 4 个误报已移除——正确走 complex form 退化路径的标签不再触发错误。
+
+到 `1.1.3` 以及当前版本，这些复杂形态错误码已经稳定下来，例如：
+
+- `$$raw-code(js)%\nconst x = 1` → `RAW_NOT_CLOSED`
+- `$$info(T)*\nhello` → `BLOCK_NOT_CLOSED`
+- `$$raw-code(ts)%\nconst x = 1\n%end$$ trailing` → `RAW_CLOSE_MALFORMED`
+- `$$info()*\nhello\n*end$$ trailing` → `BLOCK_CLOSE_MALFORMED`

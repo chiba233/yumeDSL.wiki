@@ -3,7 +3,8 @@
 [Source Position Tracking](en-Source-Position-Tracking) | [Vue 3 Rendering](en-Vue-3-Rendering)
 
 The parser **never throws**. Broken tags? Degraded to plain text, output continues.
-You can pass an `onError` callback to collect errors, or just ignore them — silent by default.
+The public error callback belongs to the render-facing APIs: `parseRichText` / `stripRichText`.
+`parseStructural` intentionally does not expose error semantics on its public surface.
 
 ---
 
@@ -29,6 +30,8 @@ Parser scans
 
 ## onError Callback
 
+`onError` is a public capability of the render pipeline APIs, used to collect final error semantics:
+
 ```ts
 const errors: ParseError[] = [];
 parseRichText("$$bold(unclosed", {
@@ -45,6 +48,24 @@ parseRichText("$$bold(unclosed", {
 ```
 
 If onError omitted: errors silently discarded. Parser never throws.
+
+```ts
+stripRichText("$$bold(unclosed", {
+    onError: (error) => console.log(error.code),
+});
+// INLINE_NOT_CLOSED
+```
+
+### Why parseStructural has no public onError
+
+`parseStructural` is the **structure view**, not the final error-semantics API.
+
+- `parseStructural` answers "what raw structure is present in the source?"
+- `parseRichText` / `stripRichText` answer "how should this be interpreted, degraded, and reported?"
+
+So `parseStructural` intentionally keeps `onError` out of `StructuralParseOptions`.
+There is still an internal scan-time error channel for upper-layer APIs to reuse, but that is an implementation detail,
+not public contract.
 
 ---
 
@@ -135,29 +156,7 @@ Parser reports error (via `onError`), opening markup recovered as plain text. No
 
 ---
 
-## Changes in 1.1.1
-
-### parseStructural now reports errors
-
-Before 1.1.1, `parseStructural` never called `onError` — only `parseRichText` did.
-Starting from 1.1.1, `parseStructural` reports errors for malformed input:
-
-- `INLINE_NOT_CLOSED` — unclosed inline tag
-- `BLOCK_NOT_CLOSED` — missing block close marker
-- `BLOCK_CLOSE_MALFORMED` — block close marker in wrong format
-- `RAW_NOT_CLOSED` — missing raw close marker
-- `RAW_CLOSE_MALFORMED` — raw close marker in wrong format
-- `UNEXPECTED_CLOSE` — stray close tag
-- `DEPTH_LIMIT` — nesting too deep
-
-Usage is the same — pass `onError` in options:
-
-```ts
-const errors: ParseError[] = [];
-parseStructural("$$bold(unclosed", {
-    onError: (error) => errors.push(error),
-});
-```
+## Error-semantics cleanup after 1.1.1
 
 ### 4 false-positive errors removed from parseRichText
 
@@ -165,3 +164,10 @@ parseStructural("$$bold(unclosed", {
 complex-form tags (raw/block syntax) in certain degradation scenarios. These 4 false
 positives are removed — the parser no longer reports an error for tags that are correctly
 degrading through the complex-form path.
+
+By `1.1.3` and the current version, the complex-form error codes are stable. For example:
+
+- `$$raw-code(js)%\nconst x = 1` → `RAW_NOT_CLOSED`
+- `$$info(T)*\nhello` → `BLOCK_NOT_CLOSED`
+- `$$raw-code(ts)%\nconst x = 1\n%end$$ trailing` → `RAW_CLOSE_MALFORMED`
+- `$$info()*\nhello\n*end$$ trailing` → `BLOCK_CLOSE_MALFORMED`

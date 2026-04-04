@@ -146,11 +146,24 @@ const tokens = parseRichText(slice, {
 // tokens[0].position.start.column → 8   (column 8 in original)
 ```
 
+This exact example was re-checked on the current build and still resolves to:
+
+- `offset: 18`
+- `line: 2`
+- `column: 8`
+
+So the rule remains:
+
+- `baseOffset` shifts the slice back into the original document
+- `tracker` determines whether `line` / `column` also resolve against the original document
+
 ---
 
 ## parseRichText vs parseStructural position differences
 
 The two APIs have different position semantics: **parseRichText reflects the normalized render range, parseStructural reflects the raw source range.**
+
+Hard maintenance rule: share base config and low-level tracker utilities if useful, but do not try to unify their final `SourceSpan` settlement.
 
 This means the same source gives different `position.end` values. Given `$$info()*\nhello\n*end$$\nnext` (27 chars):
 
@@ -185,17 +198,20 @@ With tracking off, there's no extra cost at all. With it on, the impact is small
 
 ### Tracking overhead
 
-Real benchmark numbers (~200 KB input, 2562 tokens, 1281 real tag nodes).
+Re-measured on the current build with ~200 KB input (`200,001` bytes).
 Test environment: HiSilicon TaiShan-v110 (Kunpeng 920) 24-core aarch64 / 32 GB / Node v24.14.0.
-Each item run 3 rounds × 5 iterations per round (with warmup), averaged across all three rounds.
+20 rounds with warmup, trimmed mean (drop top/bottom 20%).
 
 | API | Without tracking | With tracking | Overhead |
 |-----|-----------------|---------------|----------|
-| parseRichText | ~24 ms | ~33 ms | ~40% |
-| parseStructural | ~21 ms | ~31 ms | ~44% |
+| parseRichText | ~25.0 ms | ~31.9 ms | ~28% |
+| parseStructural | ~24.6 ms | ~26.8 ms | ~9% |
 
-The absolute overhead (~10 ms) is similar to previous versions. The higher percentage is due to
-the faster base parse time in 1.1.2, not an increase in tracking cost.
+The updated measurements show:
+
+- `parseRichText` tracking still has a visible cost, but nothing abnormal
+- `parseStructural` tracking is cheaper than the older numbers previously documented here
+- substring paths with `baseOffset + tracker` are still flat relative to `1.1.3`, so there is no sign of a position-tracking regression there
 
 ---
 

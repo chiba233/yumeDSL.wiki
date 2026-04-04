@@ -12,25 +12,45 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
 ### Full-document parse (~200 KB)
 
-| API | Time | Notes |
-|-----|------|-------|
-| `parseRichText` | ~24 ms | Main full parse path |
-| `parseStructural` | ~21 ms | Structural tree only |
+Re-measured against the published `1.1.3` package and the current workspace build on a `200,001`-byte document:
+
+| API | 1.1.3 | Current | Change |
+|-----|-------|---------|--------|
+| `parseRichText` | ~27.4 ms | ~22.6 ms | ~17% faster |
+| `parseStructural` | ~19.3 ms | ~17.8 ms | ~7% faster |
 
 This is the headline benchmark for normal blog / CMS / editor documents.
 
 ### Position tracking overhead
 
-Measured on ~200 KB input, 5509 tokens, 6121 structural nodes.
+Measured on ~200 KB input.
 20 rounds with warmup, trimmed mean (drop top/bottom 20%).
 
 | API | Without tracking | With tracking | Overhead |
 |-----|-----------------|---------------|----------|
-| `parseRichText` | ~24 ms | ~33 ms | ~40% |
-| `parseStructural` | ~21 ms | ~31 ms | ~44% |
+| `parseRichText` | ~25.0 ms | ~31.9 ms | ~28% |
+| `parseStructural` | ~24.6 ms | ~26.8 ms | ~9% |
 
-The absolute overhead (~10 ms) is similar to 1.1.1; the higher percentage is due to
-the faster base parse time.
+Tracking overhead did not blow up. In the current measurements, most of the visible extra cost is on
+`parseRichText`, while `parseStructural` tracking stays relatively cheap.
+
+### Substring parse: `baseOffset` / `tracker`
+
+This run isolates the substring scenarios described in [Source Position Tracking](en-Source-Position-Tracking)
+using a fixed 53-character block slice.
+
+| API | 1.1.3 | Current | Change |
+|-----|-------|---------|--------|
+| `parseRichText` slice + `baseOffset` | ~71.5 µs | ~66.6 µs | ~7% faster |
+| `parseRichText` slice + `baseOffset + tracker` | ~46.7 µs | ~41.1 µs | ~12% faster |
+| `parseStructural` slice + `baseOffset` | ~26.9 µs | ~27.2 µs | roughly flat |
+| `parseStructural` slice + `baseOffset + tracker` | ~24.6 µs | ~24.8 µs | roughly flat |
+
+The practical read is:
+
+- `parseRichText` substring paths are faster than `1.1.3`
+- `parseStructural` substring paths are effectively unchanged
+- `tracker` does not introduce any abnormal extra cost here
 
 ---
 
