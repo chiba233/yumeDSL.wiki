@@ -13,13 +13,13 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 ### Full-document parse (~200 KB)
 
 This round was re-measured version-by-version, process-by-process: `1.1.0` / `1.1.1` / `1.1.2` /
-`1.1.3` / `1.1.4` / `1.1.5` / `1.1.6` each ran in its own Node process, so heap and JIT
-state from one version did not pollute the next. Test input was `204,803` bytes.
+`1.1.3` / `1.1.4` / `1.1.5` / `1.1.6` / `1.1.7` each ran in its own Node process, so heap and JIT
+state from one version did not pollute the next. Earlier columns keep the previous single-process-per-version measurements; `1.1.7` was added in this round with the current `tests/bench.ts` generated input at `200,001` bytes.
 
-| API | 1.1.0 | 1.1.1 | 1.1.2 | 1.1.3 | 1.1.4 | 1.1.5 | 1.1.6 |
-|-----|--------:|------:|------:|------:|------:|------:|--------:|
-| `parseRichText` | ~4514.2 ms | ~40.6 ms | ~47.1 ms | ~40.3 ms | ~48.1 ms | ~52.0 ms | ~39.8 ms |
-| `parseStructural` | ~36.1 ms | ~39.2 ms | ~44.8 ms | ~37.3 ms | ~39.5 ms | ~34.9 ms | ~23.3 ms |
+| API | 1.1.0 | 1.1.1 | 1.1.2 | 1.1.3 | 1.1.4 | 1.1.5 | 1.1.6 | 1.1.7 |
+|-----|--------:|------:|------:|------:|------:|------:|--------:|--------:|
+| `parseRichText` | ~4514.2 ms | ~40.6 ms | ~47.1 ms | ~40.3 ms | ~48.1 ms | ~52.0 ms | ~39.8 ms | ~45 ms |
+| `parseStructural` | ~36.1 ms | ~39.2 ms | ~44.8 ms | ~37.3 ms | ~39.5 ms | ~34.9 ms | ~23.3 ms | ~20 ms |
 
 This is the headline benchmark for normal blog / CMS / editor documents.
 
@@ -28,8 +28,8 @@ Three immediate reads:
 - `1.1.0` has an obviously abnormal `parseRichText` path and should no longer be used as the
   performance reference for the current line
 - within `1.1.1` to `1.1.5`, the fastest `parseRichText` build is `1.1.3`
-- `parseStructural` keeps tightening across the line, and `1.1.6` is the fastest in
-  this set
+- `parseStructural` keeps tightening across the line; in the current data both `1.1.6` and
+  `1.1.7` are now in the ~20 ms class, and the added `1.1.7` re-run measured `~20 ms`
 
 ### `onError` version differences (`1.1.x`)
 
