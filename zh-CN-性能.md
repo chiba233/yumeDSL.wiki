@@ -12,12 +12,14 @@
 
 ### 全量解析（~200 KB）
 
-本次按 `1.1.3` 包和当前工作区重测，输入约 `200,001` bytes：
+本轮改为分版本、分进程重测：`1.1.4` / `1.1.5` / 当前工作区分别单独启动一个 Node 进程，
+避免把三个版本放进同一进程后污染堆和 JIT 状态。测试输入 `204,803` bytes，命令口径为
+`taskset -c 0,1 node .tmp/bench-richtext.mjs <target>`。
 
-| API               | 1.1.3    | 当前       | 变化      |
-|-------------------|----------|----------|---------|
-| `parseRichText`   | ~27.4 ms | ~22.6 ms | ~17% 更快 |
-| `parseStructural` | ~19.3 ms | ~17.8 ms | ~7% 更快  |
+| API               | 1.1.4    | 1.1.5    | 当前       |
+|-------------------|----------|----------|----------|
+| `parseRichText`   | ~41.9 ms | ~68.8 ms | ~44.7 ms |
+| `parseStructural` | ~34.8 ms | ~42.4 ms | ~26.0 ms |
 
 这组数据才是博客 / CMS / 编辑器文档的主基准。
 
@@ -25,27 +27,34 @@
 
 下面单独把最近几版 structural parser 的内存差异拆出来说。
 
-先放目前有同机实测数字的部分：
+先放本轮同机、同口径、单版本单进程实测：
 
-测试环境：鲲鹏 920 aarch64 / Node v24.14.0。`1.1.3` 数据来自已发布包；“当前工作区”数据来自
-最新 workspace build，也就是 public structural 路径已经改成直接产出 `StructuralNode[]`
-之后的实现。
+测试环境：鲲鹏 920 aarch64 / Node v24.14.0。命令口径为
+`taskset -c 0,1 node --expose-gc .tmp/compare-structural-memory.mjs <target>`。
 
-| 场景 | 1.1.3 | 当前工作区 | 变化 |
-|------|--------|------------|------|
-| 200 KB dense inline，parse 后 `heapUsed` | `56.72 MB` | `45.52 MB` | ~19.8% 更低 |
-| 2 MB dense inline，parse 后 `heapUsed` | `241.33 MB` | `142.24 MB` | ~41.1% 更低 |
-| 20k nested inline，parse 后 `heapUsed` | `68.02 MB` | `62.93 MB` | ~7.5% 更低 |
+| 场景                                     | 1.1.4       | 1.1.5       | 当前工作区       |
+|----------------------------------------|-------------|-------------|-------------|
+| 200 KB dense inline，parse 后 `heapUsed` | `59.66 MB`  | `51.58 MB`  | `48.88 MB`  |
+| 2 MB dense inline，parse 后 `heapUsed`   | `232.52 MB` | `180.02 MB` | `147.26 MB` |
+| 20k nested inline，parse 后 `heapUsed`   | `21.80 MB`  | `72.20 MB`  | `14.65 MB`  |
+
+同一轮采样到的 `sampledPeakRss`：
+
+| 场景                  | 1.1.4       | 1.1.5       | 当前工作区       |
+|---------------------|-------------|-------------|-------------|
+| 200 KB dense inline | `127.53 MB` | `119.22 MB` | `117.30 MB` |
+| 2 MB dense inline   | `359.15 MB` | `312.37 MB` | `295.54 MB` |
+| 20k nested inline   | `351.22 MB` | `310.52 MB` | `294.28 MB` |
 
 再看按版本划分的内存形态差异：
 
-| 版本 | public `parseStructural` 的内存形态 | 实际含义 |
-|------|------------------------------------|----------|
-| `1.1.1` | 在 two-phase 重构后的几个版本里，public structural 路径的额外内存负担最高：先建 indexed tree，再走独立 strip 阶段生成 public tree | 吞吐比 `1.1.0` 好很多，但 public tree 的峰值内存还没专门优化 |
-| `1.1.2` | public tree 的分配形态与 `1.1.1` 同类，但已经全迭代、不会再因深嵌套爆调用栈 | 深嵌套的“爆栈问题”解决了，但 public structural 的内存峰值仍然是独立问题 |
-| `1.1.3` | 比 `1.1.1` / `1.1.2` 更低：`stripMeta` 不再给整棵树建 `Map<IndexedStructuralNode, StructuralNode>` | public tree 大规模运行的内存画像明显改善，20 M / 30 M / 40 M / 50 M structural parse 才能在放宽堆预算下跑完 |
-| `1.1.4` | structural 内存等级与 `1.1.3` 基本同类 | `1.1.4` 的重点是共享 base-resolution 和耗时优化，不是再做一次 structural 内存布局调整 |
-| 当前工作区 | 这一组里最低：public API 不再在扫描结束后把 indexed tree 再复制成第二棵 public tree | 这是这条版本线里第一次把 public structural 路径上的 strip 阶段本身拿掉 |
+| 版本      | public `parseStructural` 的内存形态                                                                  | 实际含义                                                                              |
+|---------|-------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
+| `1.1.1` | 在 two-phase 重构后的几个版本里，public structural 路径的额外内存负担最高：先建 indexed tree，再走独立 strip 阶段生成 public tree | 吞吐比 `1.1.0` 好很多，但 public tree 的峰值内存还没专门优化                                         |
+| `1.1.2` | public tree 的分配形态与 `1.1.1` 同类，但已经全迭代、不会再因深嵌套爆调用栈                                                | 深嵌套的“爆栈问题”解决了，但 public structural 的内存峰值仍然是独立问题                                    |
+| `1.1.3` | 比 `1.1.1` / `1.1.2` 更低：`stripMeta` 不再给整棵树建 `Map<IndexedStructuralNode, StructuralNode>`         | public tree 大规模运行的内存画像明显改善，20 M / 30 M / 40 M / 50 M structural parse 才能在放宽堆预算下跑完 |
+| `1.1.4` | structural 内存等级与 `1.1.3` 基本同类                                                                   | `1.1.4` 的重点是共享 base-resolution 和耗时优化，不是再做一次 structural 内存布局调整                     |
+| 当前工作区   | 这一组里最低：public API 不再在扫描结束后把 indexed tree 再复制成第二棵 public tree                                    | 这是这条版本线里第一次把 public structural 路径上的 strip 阶段本身拿掉                                  |
 
 注意：目前“同机、同口径、日常文档”的 `heapUsed` 数字只记录了 `1.1.3` 和当前工作区两组。
 上面 `1.1.1` / `1.1.2` / `1.1.4` 的行是基于版本实现结构做的比较，应理解为架构级内存差异，
@@ -137,6 +146,23 @@
 - 5000 万：26.8 GB heap / 28.0 GB RSS
 
 如果仍使用 Node 默认堆上限，高层 public tree 路径仍可能因内存预算不足而 OOM。
+
+### 本轮 10M single-chain inline 重测（`parseStructural`）
+
+这一轮按 `1.1.4` / `1.1.5` / 当前工作区分别单独起进程，命令口径为：
+`taskset -c 0,1 node --max-old-space-size=12288 --expose-gc .tmp/bench-structural-10m.mjs <target>`。
+
+| 指标                          | 1.1.4       | 1.1.5       | 当前工作区       |
+|-----------------------------|-------------|-------------|-------------|
+| `parseStructural(10000000)` | `~33.7 s`   | `~17.3 s`   | `~18.7 s`   |
+| parse 后 `heapUsed`          | `5.63 GB`   | `4.96 GB`   | `4.96 GB`   |
+| parse 后 RSS                 | `6.70 GB`   | `5.20 GB`   | `5.21 GB`   |
+| GC 后 `heapUsed`             | `103.86 MB` | `103.86 MB` | `103.86 MB` |
+
+这组数据说明两件事：
+
+- `1.1.5` 相比 `1.1.4` 的 10M structural 路径明显更快、也更省内存
+- 当前工作区继续维持 `1.1.5` 这一档的内存等级，但在这轮单机实测里速度略慢于 `1.1.5`
 
 各版本爆栈阈值（同一环境，二分探测，±50 层）：
 
