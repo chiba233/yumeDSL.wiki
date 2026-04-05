@@ -78,8 +78,6 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 | 2 MB dense inline   | `372.37 MB` | `290.79 MB` | `294.80 MB` | `295.41 MB` |
 | 20k nested inline   | `83.82 MB`  | `75.59 MB`  | `77.48 MB`  | `78.53 MB`  |
 
-In this run, `1.1.5` is lower on `2 MB` and `20k nested`, while `1.1.6` / `1.1.7` are lower on `200 KB`.
-
 | Version | Public `parseStructural` memory shape                                                                                                                                                                                                                                                                            | Practical read                                                                                                                                                                                                            |
 |---------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `1.1.1` | Highest overhead among the post-two-phase releases. Public structural parsing still built the indexed tree first, then converted to a public tree through a separate strip phase                                                                                                                                 | Much better throughput than `1.1.0`, but not yet optimized for public-tree memory peak                                                                                                                                    |
@@ -89,8 +87,6 @@ In this run, `1.1.5` is lower on `2 MB` and `20k nested`, while `1.1.6` / `1.1.7
 | `1.1.5` | First release in this line to remove the public API's "second tree": after scanning, the public path no longer duplicates the indexed tree into a public tree                                                                                                                                                    | This is where the main public-structural memory tier drops; 10 M-scale parse time and RSS also improve materially                                                                                                         |
 | `1.1.6` | Same single-public-tree architecture as `1.1.5`, but with a tighter scan-phase allocation strategy: text buffering now accumulates by ranges/segments instead of repeated string concatenation, and raw / block child frames keep sharing source ranges instead of eagerly slicing substrings                    | `200 KB` is lower; `2 MB` and nested are not lower than `1.1.5` |
 | `1.1.7` | Same architecture as `1.1.6`; optimizations focus on the render layer and scan-phase constants: render-layer `trimBlockBoundaryTokens` no longer deep-clones the entire children array; `flushBuffer` uses direct string concatenation for the common 1–2 segment-pair case, avoiding temporary array allocation | `200 KB` is lower; `2 MB` and nested are not lower than `1.1.5` |
-
-`1.1.5` is lower on `2 MB` and `20k nested`, while `1.1.6` / `1.1.7` are lower on `200 KB`.
 
 ### Position tracking overhead
 
