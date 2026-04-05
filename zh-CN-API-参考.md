@@ -591,18 +591,18 @@ for (const zone of zones) {
 
 ## 性能：printStructural、buildZones、walkTokens、mapTokens
 
-在 ~200 KB 文档上测量（200,031 字符，14,261 结构节点，5,486 渲染 token）。
-环境：鲲鹏 920 aarch64 / Node v24.14.0——3 轮 x 3 次迭代取平均。
+在 ~200 KB 文档上测量（126,270 字符，12,161 结构节点，9,042 渲染 token）。
+环境：鲲鹏 920 aarch64 / Node v24.14.0（`1.1.6`）——5 轮 x 5 次迭代取中位数。
 
 | 操作                             | 耗时          | 备注                         |
 |--------------------------------|-------------|----------------------------|
-| **printStructural**（14,261 节点） | **1.4 ms**  | 无损 round-trip 已验证          |
-| **buildZones**（→ 2,921 zones）  | **0.66 ms** | 从 6,581 个顶层结构节点分组          |
-| **walkTokens**（访问 10,242 个）    | **0.43 ms** | 对 5,486 个渲染 token 先序 DFS   |
-| **mapTokens** 恒等               | **1.0 ms**  | 返回相同的树，除包装外无额外分配           |
-| **mapTokens** 变换               | **1.3 ms**  | 将整棵树中的 `bold` 改名为 `strong` |
+| **printStructural**（12,161 节点） | **2.0 ms**  | 无损 round-trip 已验证          |
+| **buildZones**（→ 1,873 zones）  | **0.87 ms** | 从 6,235 个顶层结构节点分组          |
+| **walkTokens**（访问 9,042 个）     | **0.39 ms** | 对 9,042 个渲染 token 先序 DFS   |
+| **mapTokens** 恒等               | **0.86 ms** | 返回相同的树，除包装外无额外分配           |
+| **mapTokens** 变换               | **1.2 ms**  | 将整棵树中的 `bold` 改名为 `strong` |
 
-五个操作在 200 KB 文档上均低于 4ms。在编辑器管线中 `parseStructural`（~21 ms）是瓶颈，`printStructural` / `buildZones` /
+五个操作在 200 KB 文档上均低于 4ms。在编辑器管线中 `parseStructural`（`1.1.6` ~24.6 ms）是瓶颈，`printStructural` / `buildZones` /
 `walkTokens` 相当于免费。
 
 parser 本体的性能基准集中放在[性能](zh-CN-性能)：

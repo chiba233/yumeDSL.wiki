@@ -87,11 +87,11 @@ Most of the time you only need to bind `handlers`. The rest tags along for conve
 
 ### Methods
 
-| Method       | Input                 | Output             | Inherits from defaults                                                        |
-|--------------|-----------------------|--------------------|-------------------------------------------------------------------------------|
-| `parse`      | DSL text + overrides? | `TextToken[]`      | All `ParseOptions` -- overrides merge one level deep for `syntax`/`tagName`   |
-| `strip`      | DSL text + overrides? | `string`           | Same as `parse`                                                               |
-| `structural` | DSL text + overrides? | `StructuralNode[]` | `handlers`, `allowForms`, `syntax`, `tagName`, `depthLimit`, `trackPositions` |
+| Method       | Input                           | Output             | Inherits from defaults                                                         |
+|--------------|---------------------------------|--------------------|--------------------------------------------------------------------------------|
+| `parse`      | DSL text + overrides?           | `TextToken[]`      | All `ParseOptions` -- overrides merge one level deep for `syntax`/`tagName`    |
+| `strip`      | DSL text + overrides?           | `string`           | Same as `parse`                                                                |
+| `structural` | DSL text + overrides?           | `StructuralNode[]` | `handlers`, `allowForms`, `syntax`, `tagName`, `depthLimit`, `trackPositions`  |
 | `print`      | `StructuralNode[]` + overrides? | `string`           | `syntax` only -- overrides merge with defaults. Lossless serializer, no gating |
 
 ### Per-call override merging (since 1.0.11)
@@ -273,9 +273,9 @@ stripRichText("");
 
 - **Empty string**: returns `""` immediately.
 - Degradation behavior is inherited from `parseRichText`, which affects strip output:
-  - Unregistered inline tags: strip outputs the inner content (delimiters stripped)
-  - Unregistered raw/block tags: strip outputs the entire raw markup (including delimiters)
-  - Unsupported forms or allowForms restrictions: strip outputs the entire raw markup
+    - Unregistered inline tags: strip outputs the inner content (delimiters stripped)
+    - Unregistered raw/block tags: strip outputs the entire raw markup (including delimiters)
+    - Unsupported forms or allowForms restrictions: strip outputs the entire raw markup
 
 ### Use cases
 
@@ -381,7 +381,7 @@ These are features, not bugs -- the two parsers serve different audiences.
 | Tag recognition          | Same (shared `ParserBaseOptions`)                           | Same (shared `ParserBaseOptions`)                                |
 | Form gating              | Same                                                        | Same                                                             |
 | Line-break normalization | Always strips (render mode)                                 | Always preserves                                                 |
-| Pipe `\|`                | Part of text (consumed by handlers via `parsePipeArgs`) | `separator` node in args; text elsewhere |
+| Pipe `\|`                | Part of text (consumed by handlers via `parsePipeArgs`)     | `separator` node in args; text elsewhere                         |
 | Error reporting          | `onError` callback                                          | Silent degradation                                               |
 | Escape handling          | Unescaped at root level (produces literal text)             | Structural `escape` nodes (preserves the raw sequence)           |
 | Position tracking        | `trackPositions` on `TextToken.position` (normalized spans) | `trackPositions` on `StructuralNode.position` (raw syntax spans) |
@@ -513,7 +513,7 @@ const tree = dsl.structural("@@bold[hello]@@");
 dsl.print(tree);  // "@@bold[hello]@@" -- syntax inherited from createParser defaults
 
 // Per-call override: deep-merged with defaults
-dsl.print(tree, { syntax: { tagPrefix: "%%" , endTag: "]%%" } });
+dsl.print(tree, {syntax: {tagPrefix: "%%", endTag: "]%%"}});
 // "%%bold[hello]%%" -- tagPrefix/endTag overridden, tagOpen/tagClose kept from defaults
 ```
 
@@ -544,7 +544,8 @@ function buildZones(nodes: readonly StructuralNode[]): Zone[];
 
 Groups a top-level `StructuralNode[]` into contiguous `Zone[]` for zone-level caching or batch processing.
 
-Requires nodes parsed with `trackPositions: true`. Throws if the first node has no `position` (likely forgot `trackPositions`). Empty input returns `[]` without error.
+Requires nodes parsed with `trackPositions: true`. Throws if the first node has no `position` (likely forgot
+`trackPositions`). Empty input returns `[]` without error.
 
 ### Rules
 
@@ -565,7 +566,7 @@ interface Zone {
 ### Example
 
 ```ts
-import { createParser, createSimpleInlineHandlers, createSimpleRawHandlers, buildZones } from "yume-dsl-rich-text";
+import {createParser, createSimpleInlineHandlers, createSimpleRawHandlers, buildZones} from "yume-dsl-rich-text";
 
 const parser = createParser({
     handlers: {
@@ -576,7 +577,7 @@ const parser = createParser({
 
 const tree = parser.structural(
     "hello $$bold(world)$$\n$$code(ts)%\nlet x = 1;\n%end$$\nend",
-    { trackPositions: true },
+    {trackPositions: true},
 );
 const zones = buildZones(tree);
 // zones[0]: { startOffset: 0,  endOffset: 22, nodes: [text, inline:bold] }
@@ -589,7 +590,7 @@ const zones = buildZones(tree);
 In an editor, you can cache rendered HTML per zone and only re-render zones that overlap with the edit range:
 
 ```ts
-const tree = parser.structural(source, { trackPositions: true });
+const tree = parser.structural(source, {trackPositions: true});
 const zones = buildZones(tree);
 
 for (const zone of zones) {
@@ -608,19 +609,21 @@ validator.
 
 ## Performance: printStructural, buildZones, walkTokens, mapTokens
 
-Measured on a ~200 KB document (200,031 chars, 14,261 structural nodes, 5,486 render tokens).
-Environment: Kunpeng 920 aarch64 / Node v24.14.0 — 3 rounds x 3 iterations, averaged.
+Measured on a ~200 KB document (126,270 chars, 12,161 structural nodes, 9,042 render tokens).
+Environment: Kunpeng 920 aarch64 / Node v24.14.0 (`1.1.6`) — 5 rounds x 5 iterations, median.
 
-| Operation | Time | Notes |
-|-----------|------|-------|
-| **printStructural** (14,261 nodes) | **1.4 ms** | Lossless round-trip verified |
-| **buildZones** (→ 2,921 zones) | **0.66 ms** | From 6,581 top-level structural nodes |
-| **walkTokens** (10,242 visited) | **0.43 ms** | Pre-order DFS over 5,486 render tokens |
-| **mapTokens** identity | **1.0 ms** | Returns same tree, no allocations beyond wrapper |
-| **mapTokens** transform | **1.3 ms** | Renames `bold` → `strong` across entire tree |
+| Operation                          | Time        | Notes                                            |
+|------------------------------------|-------------|--------------------------------------------------|
+| **printStructural** (12,161 nodes) | **2.0 ms**  | Lossless round-trip verified                     |
+| **buildZones** (→ 1,873 zones)     | **0.87 ms** | From 6,235 top-level structural nodes            |
+| **walkTokens** (9,042 visited)     | **0.39 ms** | Pre-order DFS over 9,042 render tokens           |
+| **mapTokens** identity             | **0.86 ms** | Returns same tree, no allocations beyond wrapper |
+| **mapTokens** transform            | **1.2 ms**  | Renames `bold` → `strong` across entire tree     |
 
-All five operations are sub-4ms on a 200 KB document. In an editor pipeline where `parseStructural` (~21 ms) is the bottleneck, `printStructural` / `buildZones` / `walkTokens` are effectively free.
+All five operations are sub-4ms on a 200 KB document. In an editor pipeline where `parseStructural` (`1.1.6` ~24.6 ms)
+is the bottleneck, `printStructural` / `buildZones` / `walkTokens` are effectively free.
 
 For `parseRichText` and `parseStructural` benchmarks, see [Performance](en-Performance).
 For `createEasyStableId` benchmarks, see [Stable Token IDs — Performance](en-Stable-Token-IDs#performance).
-For `unescapeInline` / `splitTokensByPipe` benchmarks, see [Handler Utilities — Performance](en-Handler-Utilities#performance).
+For `unescapeInline` / `splitTokensByPipe` benchmarks,
+see [Handler Utilities — Performance](en-Handler-Utilities#performance).
