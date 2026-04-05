@@ -64,19 +64,19 @@ First, the exact same-machine measurements we currently have for normal document
 
 Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
-| Case | 1.1.4 | 1.1.5 | 1.1.6 |
+| Case | 1.1.4 | 1.1.5 | 1.1.7 |
 |------|-------|-------|--------|
-| 200 KB dense inline, `heapUsed` after parse | `52.69 MB` | `46.32 MB` | `40.89 MB` |
-| 2 MB dense inline, `heapUsed` after parse | `216.65 MB` | `145.96 MB` | `137.76 MB` |
-| 20k nested inline, `heapUsed` after parse | `20.69 MB` | `69.85 MB` | `66.81 MB` |
+| 200 KB dense inline, `heapUsed` after parse | `52.77 MB` | `46.32 MB` | `41.03 MB` |
+| 2 MB dense inline, `heapUsed` after parse | `216.65 MB` | `146.08 MB` | `128.73 MB` |
+| 20k nested inline, `heapUsed` after parse | `19.95 MB` | `65.20 MB` | `66.37 MB` |
 
 `sampledPeakRss` from the same run:
 
-| Case | 1.1.4 | 1.1.5 | 1.1.6 |
+| Case | 1.1.4 | 1.1.5 | 1.1.7 |
 |------|-------|-------|--------|
-| 200 KB dense inline | `115.86 MB` | `119.47 MB` | `112.76 MB` |
-| 2 MB dense inline | `348.80 MB` | `287.58 MB` | `294.95 MB` |
-| 20k nested inline | `340.50 MB` | `282.70 MB` | `291.84 MB` |
+| 200 KB dense inline | `116.45 MB` | `119.53 MB` | `113.57 MB` |
+| 2 MB dense inline | `350.50 MB` | `289.46 MB` | `281.85 MB` |
+| 20k nested inline | `348.50 MB` | `288.70 MB` | `281.76 MB` |
 
 Second, the version-to-version memory shape:
 
@@ -88,8 +88,9 @@ Second, the version-to-version memory shape:
 | `1.1.4` | Same structural memory class as `1.1.3` | `1.1.4` focused on shared base-resolution and timing improvements, not another structural-memory-layout change |
 | `1.1.5` | First release in this line to remove the public API's "second tree": after scanning, the public path no longer duplicates the indexed tree into a public tree | This is where the main public-structural memory tier drops; 10 M-scale parse time and RSS also improve materially |
 | `1.1.6` | Same single-public-tree architecture as `1.1.5`, but with a tighter scan-phase allocation strategy: text buffering now accumulates by ranges/segments instead of repeated string concatenation, and raw / block child frames keep sharing source ranges instead of eagerly slicing substrings | Large runs stay in the `1.1.5` memory class, while day-to-day document `heapUsed` / RSS drop further; the reason is not another tree-layout rewrite, but fewer temporary strings and intermediate objects during scanning |
+| `1.1.7` | Same architecture as `1.1.6`; optimizations focus on the render layer and scan-phase constants: render-layer `trimBlockBoundaryTokens` no longer deep-clones the entire children array; `flushBuffer` uses direct string concatenation for the common 1–2 segment-pair case, avoiding temporary array allocation | 2 MB dense inline `heapUsed` drops from `1.1.6`'s ~138 MB to ~129 MB; other cases stay in the same class |
 
-The short read is: `1.1.5` removes the large public-structural memory step, and `1.1.6` keeps that layout while pushing scan-phase constants down further.
+The short read is: `1.1.5` removes the large public-structural memory step, `1.1.6` keeps that layout while pushing scan-phase constants down, and `1.1.7` continues squeezing margins in the render layer and small paths.
 
 ### Position tracking overhead
 
