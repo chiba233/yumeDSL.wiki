@@ -49,6 +49,144 @@
 
 ---
 
+## 形式化上界
+
+"每个字符只扫一次"这个直觉需要更紧的表述。以下是直接从源码推导的证明框架。
+
+### 不变量：每个源码位置恰好被一个帧访问
+
+structural parser（`parseNodesWithFactory`）维护一个显式 `stack: ParseFrame[]`。
+主循环 `while (stack.length > 0)` 的每次迭代恰好做以下之一：
+
+1. **帧完成** — `frame.i >= frame.textEnd`：弹栈（不消费字符）。
+2. **字符消费** — 所有其他分支：`frame.i` 至少前进 1。
+
+inline 子帧从 `info.argStart` 开始，与父帧共享 `textEnd`；子帧完成时 `completeChild` 把
+`parent.i` 设为 `closeStart + endTag.length`，跳过子帧已消费的区间。raw / block 子帧在
+`[contentStart, closeStart)` 上操作，与父帧不重叠。因此所有帧合计，**每个源码字符位置恰好
+被一个帧处理**。
+
+### 总迭代次数上界
+
+- 字符消费迭代 ≤ n（每个位置只访问一次）。
+- 帧完成迭代 = 弹栈次数 = 入栈次数。
+  每次入栈至少消耗 `|tagPrefix| + 1 + |tagOpen|` 个字符（默认 `$$x(` = 4 字符），
+  所以入栈次数 ≤ n/4。
+- **主循环总迭代 ≤ n + n/4 ≤ 2n。**
+
+### 单次迭代工作量上界
+
+每次迭代执行一组固定的 `startsWith` 级联检查（详见下面的[单字符分支预算](#单字符分支预算k)）。
+默认语法下最坏情况是 _k_ ≈ 15 次 `startsWith` 调用，每次 O(1)（所有语法 token 为定长 1–3 字符）。
+
+此外，root/block 级标签会做一次 `findTagArgClose` 前扫来判定 form。这次前扫覆盖的字符与
+后续子帧的解析范围重叠，所以这条路径上每个字符最多被访问**两次**（一次 form 判定，一次实际解析）。
+
+### 闭合公式
+
+组合三个部分：
+
+```
+T_structural(n) ≤ (2n) · k + n
+                = (2k + 1) · n
+                ≤ C₁ · n
+
+其中 k ≤ 15（默认语法下单次迭代分支预算）
+     → C₁ ≤ 31
+```
+
+render 层（`renderNodes`）每个 `IndexedStructuralNode` 恰好访问一次，
+`materializeTextTokens` 每个 `TextToken` 至多访问一次（WeakSet 跳过）。
+由于 nodes ≤ n、tokens ≤ n：
+
+```
+T_render(n) ≤ C₂ · n
+```
+
+因此：
+
+```
+T_parseRichText(n) = T_structural(n) + T_render(n) ≤ (C₁ + C₂) · n = C · n
+```
+
+这就是形式化的 **T(n) ≤ C · n** 闭环。
+
+---
+
+## 最坏输入模型
+
+常数 _C_ 不是均匀的——不同输入形状压测不同分支。以下是三个最坏轴及其对应的具体输入。
+
+### 1. 最大分支密度：转义前缀轰炸
+
+```
+\$\$\$\$\$\$\$\$\$\$...
+```
+
+每个 `\` 触发转义前缀命中路径。`readEscapedSequence` 匹配到转义字符后，依次检查全部 9 个
+`escapableTokens`（默认语法：`)$$`、`)%`、`)*`、`%%`、`**`、`(`、`)`、`|`、`\`，按长度降序），
+直到匹配或全部 miss。这是单字符分支计数最高的输入：**k ≈ 12–15**。
+
+但没有回退扫描——指针每次迭代仍至少前进 1，总工作量 ≤ 15n。
+
+### 2. 最大栈深度：纯 inline 嵌套
+
+```
+$$a($$a($$a($$a($$a($$a(x)$$)$$)$$)$$)$$)$$
+```
+
+每个 `$$a(` 向显式栈 push 一帧。默认语法下最小标签开销 4 字符（`$$` + 1 名字字符 + `(`），
+所以最大栈深度 ≤ n/4。`1.1.2` 起使用数组栈而非调用栈，**任意深度都不会爆栈**，只受堆内存限制。
+
+[性能](zh-CN-性能)页的 5000 万层压力测试已实证。
+
+### 3. 最大 form 判定开销：root 级 inline 标签密铺
+
+```
+$$a(x)$$$$a(x)$$$$a(x)$$$$a(x)$$...
+```
+
+所有标签处于 root 级，每个都触发 `getTagCloserType` → `findTagArgClose`。form 判定扫描覆盖
+的字符与子帧的解析范围重叠，该路径上每个字符被访问 2 次。但因为每个字符最多被一次 form 判定和
+一次解析覆盖，总量仍 ≤ 2n。
+
+### 综合最坏
+
+没有任何单一输入能同时最大化这三个轴（密标签挤占了转义轰炸的空间；深嵌套减少了 root 级 form
+判定的次数）。实际最坏情况总是三者之间的权衡，总量始终在 C · n 以内。
+
+---
+
+## 单字符分支预算（_k_）
+
+主循环在每个字符位置 `i` 执行固定的级联检查。以下是从源码（structural.ts 第 484 行起）
+精确计数的完整序列：
+
+| 步骤 | 检查内容                                                                    | 调用次数  | 触发条件                               |
+|----|-------------------------------------------------------------------------|-------|------------------------------------|
+| 1  | 帧结束：`frame.i >= frame.textEnd`                                          | 1 次比较 | 始终                                 |
+| 2  | 转义：`readEscapedSequence` → `startsWith(escapeChar)`                     | 1 次   | 始终                                 |
+| 2b | escapable 扫描（仅转义字符命中时）                                                  | ≤ E 次 | E = `escapableTokens.length`（默认 9） |
+| 3  | inline argClose：`startsWith(tagClose)`                                  | 1 次   | 仅 inline 帧                         |
+| 3b | 后缀判定：`startsWith(endTag)`、`startsWith(rawOpen)`、`startsWith(blockOpen)` | ≤ 3 次 | tagClose 命中 + parenDepth = 0       |
+| 4  | 意外 endTag：`startsWith(endTag)`                                          | 1 次   | 仅非 inline 帧                        |
+| 5  | 分隔符：`startsWith(tagDivider)`                                            | 1 次   | 仅 `insideArgs`                     |
+| 6  | 标签头：`readTagStartInfo` → `startsWith(tagPrefix)` + 字符类检查                | 1+ 次  | 始终（前面未命中时）                         |
+| 7  | 括号追踪：`startsWith(tagOpen)`                                              | 1 次   | inline 帧且无标签匹配                     |
+
+**按输入类型汇总**（默认语法，E = 9）：
+
+| 输入类型         | 典型 _k_    | 走过的路径                                                  |
+|--------------|-----------|--------------------------------------------------------|
+| 纯文本（无语法字符）   | **3–4**   | escape miss → endTag miss → tagPrefix miss → appendBuf |
+| 常规富文本        | **4–6**   | 偶尔命中标签，增加 gating + form 检查                             |
+| dense inline | **5–8**   | 频繁命中 tagClose / tagPrefix                              |
+| 转义前缀密集       | **12–15** | escape char 命中 → 全部 E 个 token 扫描 → 继续后续检查              |
+
+所以 `T(n) = O(k · n)`，**k ≈ 3–15** 取决于输入形状。对主流场景（常规富文本），k ≈ 4–6。
+
+---
+
 ## _n_ 的定义
 
 ```
