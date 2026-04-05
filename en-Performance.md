@@ -13,7 +13,7 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 ### Full-document parse (~200 KB)
 
 This round was re-measured version-by-version, process-by-process: `1.1.0` / `1.1.1` / `1.1.2` /
-`1.1.3` / `1.1.4` / `1.1.5` / `1.1.6`/ `1.1.7` each ran in its own Node process, so heap and JIT
+`1.1.3` / `1.1.4` / `1.1.5` / `1.1.6` / `1.1.7` each ran in its own Node process, so heap and JIT
 state from one version did not pollute the next. Test input was `204,803` bytes.
 
 | API               |      1.1.0 |    1.1.1 |    1.1.2 |    1.1.3 |    1.1.4 |    1.1.5 |    1.1.6 |    1.1.7 |
@@ -66,17 +66,17 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
 | Case                                        | 1.1.4       | 1.1.5       | 1.1.6       | 1.1.7       |
 |---------------------------------------------|-------------|-------------|-------------|-------------|
-| 200 KB dense inline, `heapUsed` after parse | `52.51 MB`  | `46.29 MB`  | `40.84 MB`  | `40.92 MB`  |
-| 2 MB dense inline, `heapUsed` after parse   | `216.58 MB` | `135.79 MB` | `137.82 MB` | `137.66 MB` |
-| 20k nested inline, `heapUsed` after parse   | `20.67 MB`  | `14.18 MB`  | `66.00 MB`  | `63.70 MB`  |
+| 200 KB dense inline, `heapUsed` after parse | `27.37 MB`  | `22.73 MB`  | `21.44 MB`  | `21.60 MB`  |
+| 2 MB dense inline, `heapUsed` after parse   | `206.96 MB` | `137.83 MB` | `138.54 MB` | `138.51 MB` |
+| 20k nested inline, `heapUsed` after parse   | `24.48 MB`  | `17.84 MB`  | `16.53 MB`  | `16.53 MB`  |
 
 `sampledPeakRss` from the same run:
 
 | Case                | 1.1.4       | 1.1.5       | 1.1.6       | 1.1.7       |
 |---------------------|-------------|-------------|-------------|-------------|
-| 200 KB dense inline | `116.92 MB` | `118.93 MB` | `112.41 MB` | `112.88 MB` |
-| 2 MB dense inline   | `349.95 MB` | `279.98 MB` | `288.73 MB` | `289.37 MB` |
-| 20k nested inline   | `342.12 MB` | `282.09 MB` | `286.93 MB` | `287.16 MB` |
+| 200 KB dense inline | `104.23 MB` | `92.22 MB`  | `97.09 MB`  | `96.69 MB`  |
+| 2 MB dense inline   | `372.37 MB` | `290.79 MB` | `294.80 MB` | `295.41 MB` |
+| 20k nested inline   | `83.82 MB`  | `75.59 MB`  | `77.48 MB`  | `78.53 MB`  |
 
 In this run, `1.1.5` is lower on `2 MB` and `20k nested`, while `1.1.6` / `1.1.7` are lower on `200 KB`.
 
