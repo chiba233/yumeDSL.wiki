@@ -220,10 +220,10 @@ const tokens = parseRichText("$$bold(hi)$$ and $$bold(hi)$$", {
 测试环境：HiSilicon TaiShan-v110（鲲鹏 920）24 核 aarch64 / 32 GB / Node v24.14.0。
 每项跑 3 轮 × 每轮 5 次（含 warmup），取三轮均值。
 
-| API             | 默认 ID    | stableId | 额外开销       |
-|-----------------|----------|----------|------------|
-| parseRichText   | ~51 ms   | ~59 ms   | ~15%        |
-| parseStructural | ~23 ms   | ~23 ms   | 无可测量差异     |
+| API             | 默认路径   | stableId | 说明                    |
+|-----------------|--------|----------|-----------------------|
+| parseRichText   | ~51 ms | ~59 ms   | ~15% 额外开销            |
+| parseStructural | ~23 ms | 不适用      | 结构树不生成 token id，因此不消费 `createId` |
 
-结论需要分开看：`parseStructural` 基本不受影响；`parseRichText` 会为每个 token 额外生成稳定 ID，所以在这组输入上出现了稳定的两位数百分比开销。
-不过绝对值仍然不大——FNV-1a 的 streaming hash 是逐字符 feed，Map 查重也是 O(1)，所以 200 KB 文档里额外成本大约就是十毫秒量级。
+结论需要分开看：`parseRichText` 会为每个 token 额外生成稳定 ID，所以在这组输入上出现了稳定的两位数百分比开销；`parseStructural` 不生成 `id`，因此这里没有“默认 ID vs stableId”的对比意义。
+不过 `parseRichText` 的绝对值仍然不大——FNV-1a 的 streaming hash 是逐字符 feed，Map 查重也是 O(1)，所以 200 KB 文档里额外成本大约就是十毫秒量级。
