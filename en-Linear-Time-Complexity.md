@@ -129,16 +129,20 @@ three worst-case axes and the concrete inputs that maximize them.
 ### 1. Maximum branch density: escape-prefix spam
 
 ```
-\$\$\$\$\$\$\$\$\$\$...
+\z\z\z\z\z\z\z\z\z\z...
 ```
 
 Every `\` triggers the escape-prefix hit path. `readEscapedSequence` matches the escape char, then
-checks all 9 `escapableTokens` (default syntax: `)$$`, `)%`, `)*`, `%%`, `**`, `(`, `)`, `|`,
-`\`, sorted by length) before a match or miss. This is the input that maximizes
+checks all 9 `escapableTokens` in length-descending order (default syntax: `)$$`, `)%`, `)*`,
+`%%`, `**`, `(`, `)`, `|`, `\`). Since `z` doesn't start any of them, all 9 miss. The `\` is
+then treated as a plain character (not an escape). This is the input that maximizes
 per-character branch count: **k ≈ 12–15** per position.
 
-But there is no rescan — the pointer still advances by at least 1 per iteration, so total work
-is still ≤ 15n.
+A valid escape like `\(\(\(\(...` matches `(` after 6 misses (the first 5 tokens plus `%%`/`**`
+don't start with `(`), so the per-`\` cost is lower but still significant.
+
+In both cases there is no rescan — the pointer still advances by at least 1 per iteration, so
+total work is still ≤ 15n.
 
 ### 2. Maximum stack depth: pure inline nesting
 
