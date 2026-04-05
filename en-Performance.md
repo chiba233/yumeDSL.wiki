@@ -13,11 +13,11 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 ### Full-document parse (~200 KB)
 
 This round was re-measured version-by-version, process-by-process: `1.1.0` / `1.1.1` / `1.1.2` /
-`1.1.3` / `1.1.4` / `1.1.5` / current workspace each ran in its own Node process, so heap and JIT
+`1.1.3` / `1.1.4` / `1.1.5` / `1.1.6` each ran in its own Node process, so heap and JIT
 state from one version did not pollute the next. Test input was `204,803` bytes. Command shape:
 `taskset -c 0,1 node .tmp/bench-richtext.mjs <target>`.
 
-| API | 1.1.0 | 1.1.1 | 1.1.2 | 1.1.3 | 1.1.4 | 1.1.5 | Current |
+| API | 1.1.0 | 1.1.1 | 1.1.2 | 1.1.3 | 1.1.4 | 1.1.5 | 1.1.6 |
 |-----|--------:|------:|------:|------:|------:|------:|--------:|
 | `parseRichText` | ~4514.2 ms | ~40.6 ms | ~47.1 ms | ~40.3 ms | ~48.1 ms | ~52.0 ms | ~39.8 ms |
 | `parseStructural` | ~36.1 ms | ~39.2 ms | ~44.8 ms | ~37.3 ms | ~39.5 ms | ~34.9 ms | ~23.3 ms |
@@ -29,7 +29,7 @@ Three immediate reads:
 - `1.1.0` has an obviously abnormal `parseRichText` path and should no longer be used as the
   performance reference for the current line
 - within `1.1.1` to `1.1.5`, the fastest `parseRichText` build is `1.1.3`
-- `parseStructural` keeps tightening across the line, and the current workspace is the fastest in
+- `parseStructural` keeps tightening across the line, and `1.1.6` is the fastest in
   this set
 
 ### `onError` version differences (`1.1.x`)
@@ -63,15 +63,13 @@ Below is the structural-memory comparison across the recent parser rewrites.
 
 First, the exact same-machine measurements we currently have for normal documents:
 
-Measured on Kunpeng 920 aarch64 / Node v24.14.0. The `1.1.3` numbers come from the published
-package; the latest numbers come from the current workspace build after the public structural path
-was changed to parse directly into `StructuralNode[]`.
+Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
-| Case | 1.1.3 | Latest workspace build | Change |
-|------|-------|------------------------|--------|
-| 200 KB dense inline, `heapUsed` after parse | `56.72 MB` | `45.52 MB` | ~19.8% lower |
-| 2 MB dense inline, `heapUsed` after parse | `241.33 MB` | `142.24 MB` | ~41.1% lower |
-| 20k nested inline, `heapUsed` after parse | `68.02 MB` | `62.93 MB` | ~7.5% lower |
+| Case | 1.1.4 | 1.1.5 | 1.1.6 |
+|------|-------|-------|--------|
+| 200 KB dense inline, `heapUsed` after parse | `59.66 MB` | `51.58 MB` | `48.88 MB` |
+| 2 MB dense inline, `heapUsed` after parse | `232.52 MB` | `180.02 MB` | `147.26 MB` |
+| 20k nested inline, `heapUsed` after parse | `21.80 MB` | `72.20 MB` | `14.65 MB` |
 
 Second, the version-to-version memory shape:
 
@@ -82,17 +80,9 @@ Second, the version-to-version memory shape:
 | `1.1.3` | Lower than `1.1.1` / `1.1.2` after `stripMeta` stopped building a whole-tree `Map<IndexedStructuralNode, StructuralNode>` | Large public-tree runs improved enough to make 20 M / 30 M / 40 M / 50 M structural parses complete with expanded heaps |
 | `1.1.4` | Same structural memory class as `1.1.3` | `1.1.4` focused on shared base-resolution and timing improvements, not another structural-memory-layout change |
 | `1.1.5` | First release in this line to remove the public API's "second tree": after scanning, the public path no longer duplicates the indexed tree into a public tree | This is where the main public-structural memory tier drops; 10 M-scale parse time and RSS also improve materially |
-| `1.1.6` | Same single-public-tree architecture as `1.1.5`, but with lower scan-phase transient allocation: text buffering no longer repeatedly concatenates strings, and raw / block child frames no longer eagerly slice substrings | Large runs stay in the `1.1.5` memory class, while day-to-day document `heapUsed` / RSS drop further; the gain is mostly in scan-phase constants and intermediate allocation pressure |
+| `1.1.6` | Same single-public-tree architecture as `1.1.5`, but with a tighter scan-phase allocation strategy: text buffering now accumulates by ranges/segments instead of repeated string concatenation, and raw / block child frames keep sharing source ranges instead of eagerly slicing substrings | Large runs stay in the `1.1.5` memory class, while day-to-day document `heapUsed` / RSS drop further; the reason is not another tree-layout rewrite, but fewer temporary strings and intermediate objects during scanning |
 
-The shortest way to read the `1.1.5` vs `1.1.6` difference is:
-
-- `1.1.5` fixes the large-step problem: duplicated public-structural tree construction
-- `1.1.6` fixes the constant-factor problem: too many temporary strings and intermediate allocations during scanning
-
-So these two releases are not the same kind of optimization:
-
-- `1.1.5` is primarily a memory-layout change
-- `1.1.6` keeps the `1.1.5` layout and pushes transient allocation pressure down further
+The short read is: `1.1.5` removes the large public-structural memory step, and `1.1.6` keeps that layout while pushing scan-phase constants down further.
 
 ### Position tracking overhead
 
@@ -151,22 +141,26 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0. `depthLimit` set to each layer 
 Large-scale high-layer runs in this section use an expanded heap budget; exact memory notes and
 run conditions are listed below the table.
 
-| API | 1.1.0 | 1.1.1 | 1.1.2+ |
-|-----|------|------|------------------|
-| `parseStructural(5000)` | Stack overflow | ~7119 ms | **~19 ms** |
-| `parseRichText(5000)` | ~9731 ms | ~17216 ms | **~23 ms** |
-| `parseStructural(20000)` | — | — | **~61 ms** |
-| `parseRichText(20000)` | — | — | **~61 ms** |
-| `parseStructural(200000)` | — | — | **~667 ms** |
-| `parseRichText(200000)` | — | — | **~844 ms** |
-| `parseStructural(1000000)` | — | — | **~2.8 s** |
-| `parseRichText(1000000)` | — | — | **~6.4 s** |
-| `parseStructural(10000000)` | — | — | **~28.6 s** |
-| `parseRichText(10000000)` | — | — | **~50 s** |
-| `parseStructural(20000000)` | — | — | **~89.9 s** (`--max-old-space-size=12288`) |
-| `parseStructural(30000000)` | — | — | **~163.1 s** (`--max-old-space-size=18432`) |
-| `parseStructural(40000000)` | — | — | **~210.0 s** (`--max-old-space-size=24576`) |
-| `parseStructural(50000000)` | — | — | **~224.1 s** (`--max-old-space-size=32768`) |
+| API | 1.1.0 | 1.1.1 | 1.1.2-1.1.4 | 1.1.5 | 1.1.6 |
+|-----|------|------|------------------|------------------|------------------|
+| `parseStructural(5000)` | Stack overflow | ~7119 ms | **~19 ms** | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseRichText(5000)` | ~9731 ms | ~17216 ms | **~23 ms** | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(20000)` | — | — | **~61 ms** | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseRichText(20000)` | — | — | **~61 ms** | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(200000)` | — | — | **~667 ms** | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseRichText(200000)` | — | — | **~844 ms** | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(1000000)` | — | — | **~2.8 s** | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseRichText(1000000)` | — | — | **~6.4 s** | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(10000000)` | — | — | **~28.6 s** | **~17.3 s** (separately re-measured) | **~18.7 s** (separately re-measured) |
+| `parseRichText(10000000)` | — | — | **~50 s** | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(20000000)` | — | — | **~89.9 s** (`--max-old-space-size=12288`) | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(30000000)` | — | — | **~163.1 s** (`--max-old-space-size=18432`) | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(40000000)` | — | — | **~210.0 s** (`--max-old-space-size=24576`) | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(50000000)` | — | — | **~224.1 s** (`--max-old-space-size=32768`) | Same class, not re-measured separately | Same class, not re-measured separately |
+
+Note: `1.1.5` / `1.1.6` have been separately re-measured for `parseStructural(10000000)`. Other
+high-depth rows remain in the same fully iterative `1.1.2+` class, but were not rerun separately
+for this page.
 
 Note: the public `parseStructural(20000000)` path now completes after `stripMeta` was rewritten to
 build the public tree directly without the intermediate `Map<IndexedStructuralNode, StructuralNode>`.
