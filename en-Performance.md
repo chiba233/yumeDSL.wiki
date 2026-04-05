@@ -12,14 +12,50 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
 ### Full-document parse (~200 KB)
 
-Re-measured against the published `1.1.3` package and the current workspace build on a `200,001`-byte document:
+This round was re-measured version-by-version, process-by-process: `1.1.0` / `1.1.1` / `1.1.2` /
+`1.1.3` / `1.1.4` / `1.1.5` / current workspace each ran in its own Node process, so heap and JIT
+state from one version did not pollute the next. Test input was `204,803` bytes. Command shape:
+`taskset -c 0,1 node .tmp/bench-richtext.mjs <target>`.
 
-| API | 1.1.3 | Current | Change |
-|-----|-------|---------|--------|
-| `parseRichText` | ~27.4 ms | ~22.6 ms | ~17% faster |
-| `parseStructural` | ~19.3 ms | ~17.8 ms | ~7% faster |
+| API | 1.1.0 | 1.1.1 | 1.1.2 | 1.1.3 | 1.1.4 | 1.1.5 | Current |
+|-----|--------:|------:|------:|------:|------:|------:|--------:|
+| `parseRichText` | ~4514.2 ms | ~40.6 ms | ~47.1 ms | ~40.3 ms | ~48.1 ms | ~52.0 ms | ~39.8 ms |
+| `parseStructural` | ~36.1 ms | ~39.2 ms | ~44.8 ms | ~37.3 ms | ~39.5 ms | ~34.9 ms | ~23.3 ms |
 
 This is the headline benchmark for normal blog / CMS / editor documents.
+
+Three immediate reads:
+
+- `1.1.0` has an obviously abnormal `parseRichText` path and should no longer be used as the
+  performance reference for the current line
+- within `1.1.1` to `1.1.5`, the fastest `parseRichText` build is `1.1.3`
+- `parseStructural` keeps tightening across the line, and the current workspace is the fastest in
+  this set
+
+### `onError` version differences (`1.1.x`)
+
+This section is about compatibility, not speed. The summary below compares the same fixture set
+across `parseRichText`, `stripRichText`, and `parseStructural`, looking only at the error-code
+sequence delivered to the `onError` callback.
+
+| Behavior group | Versions |
+|----------------|----------|
+| A | `1.1.0`, `1.1.5` |
+| B | `1.1.1` |
+| C | `1.1.2`, `1.1.3`, `1.1.4` |
+
+So `onError` semantics inside `1.1.x` did not evolve monotonically. There were at least two
+behavior drifts. From this point on, compatibility checks use `1.1.2` / `1.1.3` / `1.1.4` as the
+`onError` baseline.
+
+The practical differences can be summarized in three lines:
+
+- `1.1.0` and `1.1.5` form one group: on `parseRichText` / `stripRichText` they more readily report
+  block-degrade paths as `INLINE_NOT_CLOSED`, while on `parseStructural` they also miss a set of
+  unclosed-tag / recovery-path errors
+- `1.1.1` is its own group: compared with `1.1.2` to `1.1.4`, it does not report
+  `BLOCK_CLOSE_MALFORMED` for the "[Block/Unknown] text mixed with unknown block" class
+- `1.1.2` / `1.1.3` / `1.1.4` match each other exactly and are now the compatibility baseline
 
 ### Version memory profile (`parseStructural`)
 
