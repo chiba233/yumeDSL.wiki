@@ -14,8 +14,7 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
 This round was re-measured version-by-version, process-by-process: `1.1.0` / `1.1.1` / `1.1.2` /
 `1.1.3` / `1.1.4` / `1.1.5` / `1.1.6` each ran in its own Node process, so heap and JIT
-state from one version did not pollute the next. Test input was `204,803` bytes. Command shape:
-`taskset -c 0,1 node .tmp/bench-richtext.mjs <target>`.
+state from one version did not pollute the next. Test input was `204,803` bytes.
 
 | API | 1.1.0 | 1.1.1 | 1.1.2 | 1.1.3 | 1.1.4 | 1.1.5 | 1.1.6 |
 |-----|--------:|------:|------:|------:|------:|------:|--------:|
@@ -86,49 +85,61 @@ The short read is: `1.1.5` removes the large public-structural memory step, and 
 
 ### Position tracking overhead
 
-Measured on ~200 KB input.
+Measured on ~200 KB input (`204,840` bytes), 20 samples per case.
 
-The long-term point is not the exact number from one run, but where the extra work lands:
+| API | Without tracking | With tracking | Overhead |
+|-----|------------------|---------------|----------|
+| `parseRichText` | ~22.45 ms | ~34.07 ms | ~51.8% |
+| `parseStructural` | ~14.88 ms | ~18.49 ms | ~24.3% |
 
-- enabling tracking on `parseRichText` usually costs more, because the render path must finally
-  attach positions onto rendered tokens
-- enabling tracking on `parseStructural` is usually cheaper relative to the base path, because that
-  parser already preserves structural boundaries and source spans
+This run says three practical things:
 
-In practice:
-
-- for editors and annotation tools, enabling `trackPositions` by default is still reasonable
-- if a pipeline needs tighter budgeting, the first place to look is `parseRichText` tracking cost,
-  not `parseStructural`
+- `trackPositions` is still well within normal editor-budget territory, but it is not free
+- the visible overhead is much higher on `parseRichText` than on `parseStructural`
+- if a pipeline needs tighter budgeting, `parseRichText + trackPositions` is the first place to inspect
 
 ### Substring parse: `baseOffset` / `tracker`
 
-The important part here is not a single round of micro-benchmark numbers, but whether the semantics
-or scale regressed. Across the current `1.1.x` line, the stable read is:
+This run uses a fixed 53-character slice, matching the substring scenario from
+[Source Position Tracking](en-Source-Position-Tracking). 800 samples per case.
 
-- the `baseOffset` path remains lightweight and is still the right tool when the slice's origin in
-  the full document is already known
-- the `tracker` path stays in the same performance class; position correction did not inflate
-  substring parsing by an order of magnitude
-- neither `parseStructural` nor `parseRichText` developed any substring-path regression severe
-  enough to require a workaround
+| API | `baseOffset` | `tracker` | Read |
+|-----|--------------|-----------|------|
+| `parseRichText` slice | ~23.78 µs | ~20.62 µs | same performance class |
+| `parseStructural` slice | ~14.26 µs | ~13.47 µs | same performance class |
 
-So `baseOffset` / `tracker` should still be treated as safe building blocks for editor-style
-incremental parsing.
+The measured read is straightforward:
+
+- both `baseOffset` and `tracker` stay in the tens-of-microseconds range
+- `tracker` does not turn substring parsing into a millisecond-scale path
+- `parseStructural` remains lighter than `parseRichText` on substring work
 
 ---
 
 ## Incremental Parsing
 
-The key takeaway matters more than one run's decimal places:
+Scenario: same ~200 KB document, editing one 36-character tag in the middle.
+Sampling:
 
-- full `parseRichText` / `parseStructural` costs scale with document size
-- `nodeAtOffset` + `parseSlice` costs scale with the matched slice size
-- `buildPositionTracker` only needs rebuilding when newline layout changes; for pure inline edits,
-  the existing tracker is often still reusable
+- full parses: 20 samples
+- `nodeAtOffset` / `parseSlice`: 1600 samples
+- `buildPositionTracker`: 400 samples
 
-So incremental parsing is not just "slightly faster than full parse". Its real value is replacing
-"rescan the whole document" with "only touch the affected local region".
+| Step | Time | Notes |
+|------|------|-------|
+| Full `parseRichText` | ~19.45 ms | Re-parse the full 200 KB |
+| Full `parseStructural` + tracking | ~18.85 ms | Rebuild structural tree plus positions |
+| `nodeAtOffset` locate | ~456.76 µs | Find the affected node on the old tree |
+| `parseSlice` incremental parse | ~8.36 µs | Parse only the 36-character hit slice |
+| `buildPositionTracker` rebuild | ~997.18 µs | Needed only when newline layout changes |
+| **Incremental total (`nodeAtOffset + parseSlice`)** | **~465.12 µs** | Local reparse without rebuilding the tracker |
+
+This makes the boundary very clear:
+
+- full parse remains a tens-of-milliseconds operation
+- `nodeAtOffset + parseSlice` stays sub-millisecond
+- the only clearly visible extra step is `buildPositionTracker`, and even that matters only when
+  newline layout changes
 
 ---
 
