@@ -216,14 +216,14 @@ const tokens = parseRichText("$$bold(hi)$$ and $$bold(hi)$$", {
 
 ## 性能
 
-下面是实测基准（~200 KB 输入，2562 个 token，含 1281 个真实标签节点），对比开启 `createEasyStableId` 和默认顺序 ID 的开销。
+下面是当前重跑的实测基准（~200 KB 输入，5480 个 token，含 3348 个真实标签节点），对比开启 `createEasyStableId` 和默认顺序 ID 的开销。
 测试环境：HiSilicon TaiShan-v110（鲲鹏 920）24 核 aarch64 / 32 GB / Node v24.14.0。
 每项跑 3 轮 × 每轮 5 次（含 warmup），取三轮均值。
 
 | API             | 默认 ID    | stableId | 额外开销       |
 |-----------------|----------|----------|------------|
-| parseRichText   | ~1374 ms | ~1381 ms | <1%，在噪音范围内 |
-| parseStructural | ~39.6 ms | ~39.3 ms | 无可测量差异     |
+| parseRichText   | ~51 ms   | ~59 ms   | ~15%        |
+| parseStructural | ~23 ms   | ~23 ms   | 无可测量差异     |
 
-stableId 对性能几乎没有影响——FNV-1a 的 streaming hash 采用逐字符 feed 模式，不构建中间指纹字符串，Map 查重也是 O(1)。
-即使在 200 KB、2562 个 token 的大文档上，开销也完全淹没在解析本身的耗时里。
+结论需要分开看：`parseStructural` 基本不受影响；`parseRichText` 会为每个 token 额外生成稳定 ID，所以在这组输入上出现了稳定的两位数百分比开销。
+不过绝对值仍然不大——FNV-1a 的 streaming hash 是逐字符 feed，Map 查重也是 O(1)，所以 200 KB 文档里额外成本大约就是十毫秒量级。
