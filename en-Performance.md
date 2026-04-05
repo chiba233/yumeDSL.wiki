@@ -81,61 +81,64 @@ Second, the version-to-version memory shape:
 | `1.1.2` | Same public-tree allocation shape as `1.1.1`, but stack-safe and fully iterative | Deep nesting stopped overflowing the call stack, but public structural memory peak was still a separate problem |
 | `1.1.3` | Lower than `1.1.1` / `1.1.2` after `stripMeta` stopped building a whole-tree `Map<IndexedStructuralNode, StructuralNode>` | Large public-tree runs improved enough to make 20 M / 30 M / 40 M / 50 M structural parses complete with expanded heaps |
 | `1.1.4` | Same structural memory class as `1.1.3` | `1.1.4` focused on shared base-resolution and timing improvements, not another structural-memory-layout change |
-| Latest workspace build | Lowest of this group on day-to-day structural parses: the public API no longer duplicates the indexed tree into a second public tree after scanning | This is the first version in this series where the public structural path itself stops paying for the strip stage |
+| `1.1.5` | First release in this line to remove the public API's "second tree": after scanning, the public path no longer duplicates the indexed tree into a public tree | This is where the main public-structural memory tier drops; 10 M-scale parse time and RSS also improve materially |
+| `1.1.6` | Same single-public-tree architecture as `1.1.5`, but with lower scan-phase transient allocation: text buffering no longer repeatedly concatenates strings, and raw / block child frames no longer eagerly slice substrings | Large runs stay in the `1.1.5` memory class, while day-to-day document `heapUsed` / RSS drop further; the gain is mostly in scan-phase constants and intermediate allocation pressure |
 
-Important note: exact same-machine day-to-day `heapUsed` numbers are currently logged for `1.1.3`
-and the latest workspace build. The `1.1.1` / `1.1.2` / `1.1.4` rows above are implementation-based
-comparisons and should be read as architecture-level memory differences, not as separately logged
-benchmark rows.
+The shortest way to read the `1.1.5` vs `1.1.6` difference is:
+
+- `1.1.5` fixes the large-step problem: duplicated public-structural tree construction
+- `1.1.6` fixes the constant-factor problem: too many temporary strings and intermediate allocations during scanning
+
+So these two releases are not the same kind of optimization:
+
+- `1.1.5` is primarily a memory-layout change
+- `1.1.6` keeps the `1.1.5` layout and pushes transient allocation pressure down further
 
 ### Position tracking overhead
 
 Measured on ~200 KB input.
-20 rounds with warmup, trimmed mean (drop top/bottom 20%).
 
-| API | Without tracking | With tracking | Overhead |
-|-----|-----------------|---------------|----------|
-| `parseRichText` | ~25.0 ms | ~31.9 ms | ~28% |
-| `parseStructural` | ~24.6 ms | ~26.8 ms | ~9% |
+The long-term point is not the exact number from one run, but where the extra work lands:
 
-Tracking overhead did not blow up. In the current measurements, most of the visible extra cost is on
-`parseRichText`, while `parseStructural` tracking stays relatively cheap.
+- enabling tracking on `parseRichText` usually costs more, because the render path must finally
+  attach positions onto rendered tokens
+- enabling tracking on `parseStructural` is usually cheaper relative to the base path, because that
+  parser already preserves structural boundaries and source spans
+
+In practice:
+
+- for editors and annotation tools, enabling `trackPositions` by default is still reasonable
+- if a pipeline needs tighter budgeting, the first place to look is `parseRichText` tracking cost,
+  not `parseStructural`
 
 ### Substring parse: `baseOffset` / `tracker`
 
-This run isolates the substring scenarios described in [Source Position Tracking](en-Source-Position-Tracking)
-using a fixed 53-character block slice.
+The important part here is not a single round of micro-benchmark numbers, but whether the semantics
+or scale regressed. Across the current `1.1.x` line, the stable read is:
 
-| API | 1.1.3 | Current | Change |
-|-----|-------|---------|--------|
-| `parseRichText` slice + `baseOffset` | ~71.5 µs | ~66.6 µs | ~7% faster |
-| `parseRichText` slice + `baseOffset + tracker` | ~46.7 µs | ~41.1 µs | ~12% faster |
-| `parseStructural` slice + `baseOffset` | ~26.9 µs | ~27.2 µs | roughly flat |
-| `parseStructural` slice + `baseOffset + tracker` | ~24.6 µs | ~24.8 µs | roughly flat |
+- the `baseOffset` path remains lightweight and is still the right tool when the slice's origin in
+  the full document is already known
+- the `tracker` path stays in the same performance class; position correction did not inflate
+  substring parsing by an order of magnitude
+- neither `parseStructural` nor `parseRichText` developed any substring-path regression severe
+  enough to require a workaround
 
-The practical read is:
-
-- `parseRichText` substring paths are faster than `1.1.3`
-- `parseStructural` substring paths are effectively unchanged
-- `tracker` does not introduce any abnormal extra cost here
+So `baseOffset` / `tracker` should still be treated as safe building blocks for editor-style
+incremental parsing.
 
 ---
 
 ## Incremental Parsing
 
-Same ~200 KB document, editing one 36-character tag in the middle.
+The key takeaway matters more than one run's decimal places:
 
-| Step | Time | Notes |
-|------|------|-------|
-| Full `parseRichText` | ~24 ms | Full 200 KB parse |
-| Full `parseStructural` + tracking | ~31 ms | Tag boundaries only |
-| `nodeAtOffset` locate | ~0.143 ms | Locate the affected node |
-| `parseSlice` incremental parse | ~0.025 ms | Parse only the touched slice |
-| `buildPositionTracker` rebuild | ~1.056 ms | Needed only when newline layout changes |
-| **Incremental total (`nodeAtOffset + parseSlice`)** | **~0.17 ms** | Cursor-local reparse |
+- full `parseRichText` / `parseStructural` costs scale with document size
+- `nodeAtOffset` + `parseSlice` costs scale with the matched slice size
+- `buildPositionTracker` only needs rebuilding when newline layout changes; for pure inline edits,
+  the existing tracker is often still reusable
 
-The important distinction is simple: full parse cost scales with document size; `parseSlice` cost scales with slice
-size.
+So incremental parsing is not just "slightly faster than full parse". Its real value is replacing
+"rescan the whole document" with "only touch the affected local region".
 
 ---
 
@@ -148,7 +151,7 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0. `depthLimit` set to each layer 
 Large-scale high-layer runs in this section use an expanded heap budget; exact memory notes and
 run conditions are listed below the table.
 
-| API | 1.1.0 | 1.1.1 | 1.1.2 / current |
+| API | 1.1.0 | 1.1.1 | 1.1.2+ |
 |-----|------|------|------------------|
 | `parseStructural(5000)` | Stack overflow | ~7119 ms | **~19 ms** |
 | `parseRichText(5000)` | ~9731 ms | ~17216 ms | **~23 ms** |
@@ -183,7 +186,7 @@ limits.
 
 Stack overflow thresholds per version (same environment, binary search, ±50 layers):
 
-| API | 1.1.0 | 1.1.1 | 1.1.2 / current |
+| API | 1.1.0 | 1.1.1 | 1.1.2+ |
 |-----|-------|-------|------------------|
 | `parseStructural` | ~3172 layers | ~1611 layers | No limit (fully iterative) |
 | `parseRichText` | ~3269 layers | ~3221 layers | No limit (fully iterative) |
@@ -203,7 +206,14 @@ Stack overflow thresholds per version (same environment, binary search, ±50 lay
 
 5000-layer `parseRichText`: 1.1.1 ~17 s → 1.1.2 **~23 ms** (~740x faster).
 
-This is not the day-to-day benchmark. It is a stack-safety and worst-case-path stress test.
+From `1.1.2` onward, this version line has effectively crossed a generation boundary on stack
+safety:
+
+- `1.1.0` / `1.1.1` still had to worry about call-stack limits
+- `1.1.2+` mostly turns the problem into a heap-budget question instead
+
+So this section should be read as a long-term note about stack safety and worst-case-path
+complexity, not as a day-to-day patch-by-patch benchmark that needs constant refreshing.
 
 ---
 
