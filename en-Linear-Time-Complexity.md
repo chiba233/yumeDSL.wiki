@@ -268,7 +268,7 @@ fully stack-iterative (explicit stack + `while` loop). However, several utility 
 | Function          | Recursion style                                         | Stack-safe?                  |
 |-------------------|---------------------------------------------------------|------------------------------|
 | `printStructural` | Recursive (`printNodes` calls itself for children)      | No — deep trees can overflow |
-| `walkTokens`      | Recursive (`walk` calls itself for nested token values) | No                           |
+| `walkTokens`      | Iterative (explicit stack + `while` loop)               | Yes                          |
 | `mapTokens`       | Recursive (`map` calls itself for nested token values)  | No                           |
 
 For typical document depths (hundreds of levels) this is not a concern. It only matters for
