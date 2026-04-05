@@ -47,19 +47,20 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 
 ### Advanced
 
-| Page                                                    | Description                                                           |
-|---------------------------------------------------------|-----------------------------------------------------------------------|
-| [Stable Token IDs](en-Stable-Token-IDs)                 | Content-based IDs for UI keying                                       |
-| [Token Traversal](en-Token-Traversal)                   | walkTokens, mapTokens — visit and transform trees                     |
+| Page                                                    | Description                                                |
+|---------------------------------------------------------|------------------------------------------------------------|
+| [Stable Token IDs](en-Stable-Token-IDs)                 | Content-based IDs for UI keying                            |
+| [Token Traversal](en-Token-Traversal)                   | walkTokens, mapTokens — visit and transform trees          |
 | [Source Position Tracking](en-Source-Position-Tracking) | Offset/line/column tracking and substring position mapping |
-| [DslContext](en-DslContext)                             | The context object that ties everything together                      |
-| [Error Handling](en-Error-Handling)                     | Error codes, graceful degradation scenarios                           |
+| [DslContext](en-DslContext)                             | The context object that ties everything together           |
+| [Error Handling](en-Error-Handling)                     | Error codes, graceful degradation scenarios                |
 
 ### Performance Notes
 
-| Page | Description |
-|------|-------------|
-| [Performance](en-Performance) | Main benchmark page: 200 KB full-document parse, tracking overhead, `parseSlice`, deep-nesting stress |
+| Page                                                          | Description                                                                                           |
+|---------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
+| [Performance](en-Performance)                                 | Main benchmark page: 200 KB full-document parse, tracking overhead, `parseSlice`, deep-nesting stress |
+| [Linear-Time Complexity](en-Linear-Time-Complexity)           | Why Θ(n), what _n_ means, empirical constants, and what controls the hidden constant factor           |
 
 ### Tutorials
 
@@ -116,19 +117,20 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 
 ### 进阶
 
-| 页面                               | 说明                                         |
-|----------------------------------|--------------------------------------------|
-| [稳定 Token ID](zh-CN-稳定-Token-ID) | 基于内容的 ID，适用于 UI keying                     |
-| [Token 遍历](zh-CN-Token-遍历)       | walkTokens、mapTokens——遍历与变换 token 树        |
-| [源码位置追踪](zh-CN-源码位置追踪)           | offset/line/column 追踪与子串位置映射 |
-| [DslContext](zh-CN-DslContext)   | 串联一切的上下文对象                                 |
-| [错误处理](zh-CN-错误处理)               | 错误码、优雅降级场景                                 |
+| 页面                               | 说明                                  |
+|----------------------------------|-------------------------------------|
+| [稳定 Token ID](zh-CN-稳定-Token-ID) | 基于内容的 ID，适用于 UI keying              |
+| [Token 遍历](zh-CN-Token-遍历)       | walkTokens、mapTokens——遍历与变换 token 树 |
+| [源码位置追踪](zh-CN-源码位置追踪)           | offset/line/column 追踪与子串位置映射        |
+| [DslContext](zh-CN-DslContext)   | 串联一切的上下文对象                          |
+| [错误处理](zh-CN-错误处理)               | 错误码、优雅降级场景                          |
 
 ### 性能说明
 
-| 页面 | 说明 |
-|------|------|
-| [性能](zh-CN-性能) | 性能主页面：200 KB 全量基准、位置追踪开销、`parseSlice` 增量解析、深层嵌套压力测试 |
+| 页面                              | 说明                                                  |
+|---------------------------------|-----------------------------------------------------|
+| [性能](zh-CN-性能)                  | 性能主页面：200 KB 全量基准、位置追踪开销、`parseSlice` 增量解析、深层嵌套压力测试 |
+| [线性时间复杂度](zh-CN-线性时间复杂度)        | 为什么是 Θ(n)、n 的定义、经验常数、以及常数倍率由什么决定                    |
 
 ### 实战教程
 
