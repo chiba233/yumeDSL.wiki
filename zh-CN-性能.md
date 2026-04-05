@@ -21,6 +21,36 @@
 
 这组数据才是博客 / CMS / 编辑器文档的主基准。
 
+### 版本内存画像（`parseStructural`）
+
+下面单独把最近几版 structural parser 的内存差异拆出来说。
+
+先放目前有同机实测数字的部分：
+
+测试环境：鲲鹏 920 aarch64 / Node v24.14.0。`1.1.3` 数据来自已发布包；“当前工作区”数据来自
+最新 workspace build，也就是 public structural 路径已经改成直接产出 `StructuralNode[]`
+之后的实现。
+
+| 场景 | 1.1.3 | 当前工作区 | 变化 |
+|------|--------|------------|------|
+| 200 KB dense inline，parse 后 `heapUsed` | `56.72 MB` | `45.52 MB` | ~19.8% 更低 |
+| 2 MB dense inline，parse 后 `heapUsed` | `241.33 MB` | `142.24 MB` | ~41.1% 更低 |
+| 20k nested inline，parse 后 `heapUsed` | `68.02 MB` | `62.93 MB` | ~7.5% 更低 |
+
+再看按版本划分的内存形态差异：
+
+| 版本 | public `parseStructural` 的内存形态 | 实际含义 |
+|------|------------------------------------|----------|
+| `1.1.1` | 在 two-phase 重构后的几个版本里，public structural 路径的额外内存负担最高：先建 indexed tree，再走独立 strip 阶段生成 public tree | 吞吐比 `1.1.0` 好很多，但 public tree 的峰值内存还没专门优化 |
+| `1.1.2` | public tree 的分配形态与 `1.1.1` 同类，但已经全迭代、不会再因深嵌套爆调用栈 | 深嵌套的“爆栈问题”解决了，但 public structural 的内存峰值仍然是独立问题 |
+| `1.1.3` | 比 `1.1.1` / `1.1.2` 更低：`stripMeta` 不再给整棵树建 `Map<IndexedStructuralNode, StructuralNode>` | public tree 大规模运行的内存画像明显改善，20 M / 30 M / 40 M / 50 M structural parse 才能在放宽堆预算下跑完 |
+| `1.1.4` | structural 内存等级与 `1.1.3` 基本同类 | `1.1.4` 的重点是共享 base-resolution 和耗时优化，不是再做一次 structural 内存布局调整 |
+| 当前工作区 | 这一组里最低：public API 不再在扫描结束后把 indexed tree 再复制成第二棵 public tree | 这是这条版本线里第一次把 public structural 路径上的 strip 阶段本身拿掉 |
+
+注意：目前“同机、同口径、日常文档”的 `heapUsed` 数字只记录了 `1.1.3` 和当前工作区两组。
+上面 `1.1.1` / `1.1.2` / `1.1.4` 的行是基于版本实现结构做的比较，应理解为架构级内存差异，
+不是单独记录下来的 benchmark 数值。
+
 ### 位置追踪开销
 
 实测输入约 ~200 KB。

@@ -21,6 +21,37 @@ Re-measured against the published `1.1.3` package and the current workspace buil
 
 This is the headline benchmark for normal blog / CMS / editor documents.
 
+### Version memory profile (`parseStructural`)
+
+Below is the structural-memory comparison across the recent parser rewrites.
+
+First, the exact same-machine measurements we currently have for normal documents:
+
+Measured on Kunpeng 920 aarch64 / Node v24.14.0. The `1.1.3` numbers come from the published
+package; the latest numbers come from the current workspace build after the public structural path
+was changed to parse directly into `StructuralNode[]`.
+
+| Case | 1.1.3 | Latest workspace build | Change |
+|------|-------|------------------------|--------|
+| 200 KB dense inline, `heapUsed` after parse | `56.72 MB` | `45.52 MB` | ~19.8% lower |
+| 2 MB dense inline, `heapUsed` after parse | `241.33 MB` | `142.24 MB` | ~41.1% lower |
+| 20k nested inline, `heapUsed` after parse | `68.02 MB` | `62.93 MB` | ~7.5% lower |
+
+Second, the version-to-version memory shape:
+
+| Version | Public `parseStructural` memory shape | Practical read |
+|---------|---------------------------------------|----------------|
+| `1.1.1` | Highest overhead among the post-two-phase releases. Public structural parsing still built the indexed tree first, then converted to a public tree through a separate strip phase | Much better throughput than `1.1.0`, but not yet optimized for public-tree memory peak |
+| `1.1.2` | Same public-tree allocation shape as `1.1.1`, but stack-safe and fully iterative | Deep nesting stopped overflowing the call stack, but public structural memory peak was still a separate problem |
+| `1.1.3` | Lower than `1.1.1` / `1.1.2` after `stripMeta` stopped building a whole-tree `Map<IndexedStructuralNode, StructuralNode>` | Large public-tree runs improved enough to make 20 M / 30 M / 40 M / 50 M structural parses complete with expanded heaps |
+| `1.1.4` | Same structural memory class as `1.1.3` | `1.1.4` focused on shared base-resolution and timing improvements, not another structural-memory-layout change |
+| Latest workspace build | Lowest of this group on day-to-day structural parses: the public API no longer duplicates the indexed tree into a second public tree after scanning | This is the first version in this series where the public structural path itself stops paying for the strip stage |
+
+Important note: exact same-machine day-to-day `heapUsed` numbers are currently logged for `1.1.3`
+and the latest workspace build. The `1.1.1` / `1.1.2` / `1.1.4` rows above are implementation-based
+comparisons and should be read as architecture-level memory differences, not as separately logged
+benchmark rows.
+
 ### Position tracking overhead
 
 Measured on ~200 KB input.
