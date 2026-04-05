@@ -66,9 +66,17 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
 | Case | 1.1.4 | 1.1.5 | 1.1.6 |
 |------|-------|-------|--------|
-| 200 KB dense inline, `heapUsed` after parse | `59.66 MB` | `51.58 MB` | `48.88 MB` |
-| 2 MB dense inline, `heapUsed` after parse | `232.52 MB` | `180.02 MB` | `147.26 MB` |
-| 20k nested inline, `heapUsed` after parse | `21.80 MB` | `72.20 MB` | `14.65 MB` |
+| 200 KB dense inline, `heapUsed` after parse | `52.69 MB` | `46.32 MB` | `40.89 MB` |
+| 2 MB dense inline, `heapUsed` after parse | `216.65 MB` | `145.96 MB` | `137.76 MB` |
+| 20k nested inline, `heapUsed` after parse | `20.69 MB` | `69.85 MB` | `66.81 MB` |
+
+`sampledPeakRss` from the same run:
+
+| Case | 1.1.4 | 1.1.5 | 1.1.6 |
+|------|-------|-------|--------|
+| 200 KB dense inline | `115.86 MB` | `119.47 MB` | `112.76 MB` |
+| 2 MB dense inline | `348.80 MB` | `287.58 MB` | `294.95 MB` |
+| 20k nested inline | `340.50 MB` | `282.70 MB` | `291.84 MB` |
 
 Second, the version-to-version memory shape:
 

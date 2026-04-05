@@ -61,17 +61,17 @@
 
 | 场景                                     | 1.1.4       | 1.1.5       | 1.1.6       |
 |----------------------------------------|-------------|-------------|-------------|
-| 200 KB dense inline，parse 后 `heapUsed` | `59.66 MB`  | `51.58 MB`  | `48.88 MB`  |
-| 2 MB dense inline，parse 后 `heapUsed`   | `232.52 MB` | `180.02 MB` | `147.26 MB` |
-| 20k nested inline，parse 后 `heapUsed`   | `21.80 MB`  | `72.20 MB`  | `14.65 MB`  |
+| 200 KB dense inline，parse 后 `heapUsed` | `52.69 MB`  | `46.32 MB`  | `40.89 MB`  |
+| 2 MB dense inline，parse 后 `heapUsed`   | `216.65 MB` | `145.96 MB` | `137.76 MB` |
+| 20k nested inline，parse 后 `heapUsed`   | `20.69 MB`  | `69.85 MB`  | `66.81 MB`  |
 
 同一轮采样到的 `sampledPeakRss`：
 
 | 场景                  | 1.1.4       | 1.1.5       | 1.1.6       |
 |---------------------|-------------|-------------|-------------|
-| 200 KB dense inline | `127.53 MB` | `119.22 MB` | `117.30 MB` |
-| 2 MB dense inline   | `359.15 MB` | `312.37 MB` | `295.54 MB` |
-| 20k nested inline   | `351.22 MB` | `310.52 MB` | `294.28 MB` |
+| 200 KB dense inline | `115.86 MB` | `119.47 MB` | `112.76 MB` |
+| 2 MB dense inline   | `348.80 MB` | `287.58 MB` | `294.95 MB` |
+| 20k nested inline   | `340.50 MB` | `282.70 MB` | `291.84 MB` |
 
 再看按版本划分的内存形态差异：
 
