@@ -76,15 +76,15 @@
 上一轮把多组版本和场景放进同一进程里跑，`heapUsed` 会受到前一个 case 的残留对象、JIT 状态和 GC 时机影响，尤其容易抬高
 `200 KB` / `20k nested` 这两档的读数。本轮改成分版本分进程、单样本独立采样后，数值回到更稳定的区间。
 
-| 版本      | public `parseStructural` 的内存形态                                                                                                        | 实际含义                                                                              |
-|---------|---------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
-| `1.1.1` | 在 two-phase 重构后的几个版本里，public structural 路径的额外内存负担最高：先建 indexed tree，再走独立 strip 阶段生成 public tree                                       | 吞吐比 `1.1.0` 好很多，但 public tree 的峰值内存还没专门优化                                         |
-| `1.1.2` | public tree 的分配形态与 `1.1.1` 同类，但已经全迭代、不会再因深嵌套爆调用栈                                                                                      | 深嵌套的“爆栈问题”解决了，但 public structural 的内存峰值仍然是独立问题                                    |
-| `1.1.3` | 比 `1.1.1` / `1.1.2` 更低：`stripMeta` 不再给整棵树建 `Map<IndexedStructuralNode, StructuralNode>`                                               | public tree 大规模运行的内存画像明显改善，20 M / 30 M / 40 M / 50 M structural parse 才能在放宽堆预算下跑完 |
-| `1.1.4` | structural 内存等级与 `1.1.3` 基本同类                                                                                                         | `1.1.4` 的重点是共享 base-resolution 和耗时优化，不是再做一次 structural 内存布局调整                     |
-| `1.1.5` | 这一条版本线里第一次把 public API 的“第二棵树”拿掉：扫描结束后不再把 indexed tree 复制成 public tree                                                                | public `parseStructural` 的主内存台阶在这里下降了一次；10M 级别的 parse 时间和 RSS 也一起明显改善             |
-| `1.1.6` | 与 `1.1.5` 属于同一棵 public tree 架构，但扫描期分配策略继续收紧：文本缓冲改成区间/分段累积，不再反复拼接字符串；raw / block 子帧继续共享原始源码区间，不再提前切子串                                  | `200 KB` 更低，`2 MB` 和 `20k nested` 没有低于 `1.1.5`                                    |
-| `1.1.7` | 架构同 `1.1.6`，优化集中在 render 层和扫描期常数：render 层 `trimBlockBoundaryTokens` 不再全量 clone children 数组；`flushBuffer` 对常见 1–2 对 segment 直接拼接避免临时数组 | `200 KB` 更低，`2 MB` 和 `20k nested` 没有低于 `1.1.5`                                    |
+| 版本      | public `parseStructural` 的内存形态                                                                                                        | 读法                                             |
+|---------|---------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------|
+| `1.1.1` | 在 two-phase 重构后的几个版本里，public structural 路径的额外内存负担最高：先建 indexed tree，再走独立 strip 阶段生成 public tree                                       | 这一段里 public tree 的峰值还没有专门压缩                    |
+| `1.1.2` | public tree 的分配形态与 `1.1.1` 同类，但已经全迭代、不会再因深嵌套爆调用栈                                                                                      | 主要变化是栈安全，不是 public memory 峰值下降                 |
+| `1.1.3` | 比 `1.1.1` / `1.1.2` 更低：`stripMeta` 不再给整棵树建 `Map<IndexedStructuralNode, StructuralNode>`                                               | public tree 的内存形态开始收敛                          |
+| `1.1.4` | structural 内存等级与 `1.1.3` 基本同类                                                                                                         | 与 `1.1.3` 属于同一档                                |
+| `1.1.5` | 这一条版本线里第一次把 public API 的“第二棵树”拿掉：扫描结束后不再把 indexed tree 复制成 public tree                                                                | 主内存台阶在这里下降了一次                                  |
+| `1.1.6` | 与 `1.1.5` 属于同一棵 public tree 架构，但扫描期分配策略继续收紧：文本缓冲改成区间/分段累积，不再反复拼接字符串；raw / block 子帧继续共享原始源码区间，不再提前切子串                                  | `200 KB` 更低，`2 MB` 和 `20k nested` 没有低于 `1.1.5` |
+| `1.1.7` | 架构同 `1.1.6`，优化集中在 render 层和扫描期常数：render 层 `trimBlockBoundaryTokens` 不再全量 clone children 数组；`flushBuffer` 对常见 1–2 对 segment 直接拼接避免临时数组 | `200 KB` 更低，`2 MB` 和 `20k nested` 没有低于 `1.1.5` |
 
 ### 位置追踪开销
 
