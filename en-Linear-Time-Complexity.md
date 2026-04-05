@@ -11,10 +11,10 @@ means, and what controls the hidden constant factor in practice.
 
 Since `1.1.2`, both parser entry points have a worst-case **Θ(n)** time complexity:
 
-| API               | Worst-case | Reason                                                               |
-|-------------------|------------|----------------------------------------------------------------------|
+| API               | Worst-case | Reason                                                              |
+|-------------------|------------|---------------------------------------------------------------------|
 | `parseStructural` | Θ(n)       | Single scan pointer `i` in a `while` main loop; no per-level rescan |
-| `parseRichText`   | Θ(n)       | `parseStructural` Θ(n) + render/materialize Θ(n) = Θ(n)            |
+| `parseRichText`   | Θ(n)       | `parseStructural` Θ(n) + render/materialize Θ(n) = Θ(n)             |
 
 ### What changed in 1.1.2
 
@@ -60,11 +60,11 @@ n = text.length          // UTF-16 code units
 
 For ASCII DSL fixtures, bytes ≈ code units ≈ characters. The benchmark inputs:
 
-| Benchmark group       | n         |
-|-----------------------|-----------|
-| Full-document parse   | 204,803   |
-| Position tracking     | 204,840   |
-| Lightweight utilities | 200,067   |
+| Benchmark group       | n       |
+|-----------------------|---------|
+| Full-document parse   | 204,803 |
+| Position tracking     | 204,840 |
+| Lightweight utilities | 200,067 |
 
 For deep-nesting fixtures the test parameter is nesting depth _d_, but each layer adds a constant
 number of source characters, so _n = c · d + O(1)_ and **Θ(n) = Θ(d)**.
@@ -77,10 +77,10 @@ All times are from the [Performance](en-Performance) page, same environment (Kun
 
 ### Full-document parse (~200 KB, n = 204,803)
 
-| API               | Time      | Per code unit |
-|-------------------|-----------|---------------|
-| `parseRichText`   | ~30.6 ms  | ~149 ns       |
-| `parseStructural` | ~23.3 ms  | ~114 ns       |
+| API               | Time     | Per code unit |
+|-------------------|----------|---------------|
+| `parseRichText`   | ~30.6 ms | ~149 ns       |
+| `parseStructural` | ~23.3 ms | ~114 ns       |
 
 ### With position tracking (~200 KB, n = 204,840)
 
@@ -91,11 +91,11 @@ All times are from the [Performance](en-Performance) page, same environment (Kun
 
 ### Lightweight utilities (~200 KB, n = 200,067)
 
-| Operation         | Time     | Per unit                                     |
-|-------------------|----------|----------------------------------------------|
-| `printStructural` | ~3.3 ms  | ~16.5 ns/char — Θ(total node text size)      |
+| Operation         | Time     | Per unit                                         |
+|-------------------|----------|--------------------------------------------------|
+| `printStructural` | ~3.3 ms  | ~16.5 ns/char — Θ(total node text size)          |
 | `buildZones`      | ~0.62 ms | Θ(top-level nodes); 1,837 zones from 6,121 nodes |
-| `walkTokens`      | ~0.38 ms | Θ(total tokens); 10,711 visits               |
+| `walkTokens`      | ~0.38 ms | Θ(total tokens); 10,711 visits                   |
 
 `buildZones` iterates only the top-level `StructuralNode[]` array (zones.ts), so its cost scales
 with the number of top-level nodes, not with source length directly. The per-char figure
@@ -110,11 +110,11 @@ The two parser entry points (`parseStructural`, `parseRichText`) and `materializ
 fully stack-iterative (explicit stack + `while` loop). However, several utility functions still use
 **native recursion**:
 
-| Function           | Recursion style | Stack-safe? |
-|--------------------|-----------------|-------------|
-| `printStructural`  | Recursive (`printNodes` calls itself for children) | No — deep trees can overflow |
-| `walkTokens`       | Recursive (`walk` calls itself for nested token values) | No |
-| `mapTokens`        | Recursive (`map` calls itself for nested token values) | No |
+| Function          | Recursion style                                         | Stack-safe?                  |
+|-------------------|---------------------------------------------------------|------------------------------|
+| `printStructural` | Recursive (`printNodes` calls itself for children)      | No — deep trees can overflow |
+| `walkTokens`      | Recursive (`walk` calls itself for nested token values) | No                           |
+| `mapTokens`       | Recursive (`map` calls itself for nested token values)  | No                           |
 
 For typical document depths (hundreds of levels) this is not a concern. It only matters for
 pathological inputs in the tens-of-thousands range — the same inputs where the parser itself was
@@ -131,12 +131,12 @@ The complexity is always Θ(n), but the wall-clock time for a given _n_ depends 
 
 How often the scanner hits a tag prefix and enters open/close/gating logic.
 
-| Input profile             | Effective multiplier |
-|---------------------------|----------------------|
-| Plain text / low DSL      | ~1×                  |
-| Normal rich text          | ~1.5–3×              |
-| Dense inline tags         | ~3–6×                |
-| Dense inline + deep nest  | ~4–8×                |
+| Input profile            | Effective multiplier |
+|--------------------------|----------------------|
+| Plain text / low DSL     | ~1×                  |
+| Normal rich text         | ~1.5–3×              |
+| Dense inline tags        | ~3–6×                |
+| Dense inline + deep nest | ~4–8×                |
 
 ### 2. Output node density
 
@@ -173,17 +173,17 @@ For `parseRichText`, add `+ ε · n_tokens`.
 All these derived quantities are upper-bounded by `n_chars`, so the asymptotic class stays Θ(n).
 But in practice **these are the knobs that determine fast vs. slow** for a given source length.
 
-| Derived metric    | What it captures                              |
-|-------------------|-----------------------------------------------|
-| `n_chars`         | Baseline scan cost                            |
-| `n_tags`          | Tag-prefix hits, open/close/gating branches   |
-| `n_nodes`         | Object allocation, `children` arrays          |
-| `depth_max`       | Explicit stack frame depth, cache locality    |
-| `n_tokens`        | Render-layer materialization (rich text only)  |
+| Derived metric | What it captures                              |
+|----------------|-----------------------------------------------|
+| `n_chars`      | Baseline scan cost                            |
+| `n_tags`       | Tag-prefix hits, open/close/gating branches   |
+| `n_nodes`      | Object allocation, `children` arrays          |
+| `depth_max`    | Explicit stack frame depth, cache locality    |
+| `n_tokens`     | Render-layer materialization (rich text only) |
 
 ---
 
-## One-sentence summary
+## Summary
 
 > _n_ is always source length; what varies across inputs is the **per-character work density** —
 > driven by tag density, node density, nesting depth, and the render path.
