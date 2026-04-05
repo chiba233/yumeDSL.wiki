@@ -66,19 +66,19 @@ Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
 | Case                                        | 1.1.4       | 1.1.5       | 1.1.6       | 1.1.7       |
 |---------------------------------------------|-------------|-------------|-------------|-------------|
-| 200 KB dense inline, `heapUsed` after parse | `52.77 MB`  | `46.32 MB`  | `40.89 MB`  | `41.03 MB`  |
-| 2 MB dense inline, `heapUsed` after parse   | `216.65 MB` | `146.08 MB` | `137.76 MB` | `128.73 MB` |
-| 20k nested inline, `heapUsed` after parse   | `19.95 MB`  | `65.20 MB`  | `66.81 MB`  | `66.37 MB`  |
+| 200 KB dense inline, `heapUsed` after parse | `52.51 MB`  | `46.29 MB`  | `40.84 MB`  | `40.92 MB`  |
+| 2 MB dense inline, `heapUsed` after parse   | `216.58 MB` | `135.79 MB` | `137.82 MB` | `137.66 MB` |
+| 20k nested inline, `heapUsed` after parse   | `20.67 MB`  | `14.18 MB`  | `66.00 MB`  | `63.70 MB`  |
 
 `sampledPeakRss` from the same run:
 
 | Case                | 1.1.4       | 1.1.5       | 1.1.6       | 1.1.7       |
 |---------------------|-------------|-------------|-------------|-------------|
-| 200 KB dense inline | `116.45 MB` | `119.53 MB` | `112.76 MB` | `113.57 MB` |
-| 2 MB dense inline   | `350.50 MB` | `289.46 MB` | `294.95 MB` | `281.85 MB` |
-| 20k nested inline   | `348.50 MB` | `288.70 MB` | `291.84 MB` | `281.76 MB` |
+| 200 KB dense inline | `116.92 MB` | `118.93 MB` | `112.41 MB` | `112.88 MB` |
+| 2 MB dense inline   | `349.95 MB` | `279.98 MB` | `288.73 MB` | `289.37 MB` |
+| 20k nested inline   | `342.12 MB` | `282.09 MB` | `286.93 MB` | `287.16 MB` |
 
-Second, the version-to-version memory shape:
+In this run, `1.1.5` is lower on `2 MB` and `20k nested`, while `1.1.6` / `1.1.7` are lower on `200 KB`.
 
 | Version | Public `parseStructural` memory shape                                                                                                                                                                                                                                                                            | Practical read                                                                                                                                                                                                            |
 |---------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -87,11 +87,10 @@ Second, the version-to-version memory shape:
 | `1.1.3` | Lower than `1.1.1` / `1.1.2` after `stripMeta` stopped building a whole-tree `Map<IndexedStructuralNode, StructuralNode>`                                                                                                                                                                                        | Large public-tree runs improved enough to make 20 M / 30 M / 40 M / 50 M structural parses complete with expanded heaps                                                                                                   |
 | `1.1.4` | Same structural memory class as `1.1.3`                                                                                                                                                                                                                                                                          | `1.1.4` focused on shared base-resolution and timing improvements, not another structural-memory-layout change                                                                                                            |
 | `1.1.5` | First release in this line to remove the public API's "second tree": after scanning, the public path no longer duplicates the indexed tree into a public tree                                                                                                                                                    | This is where the main public-structural memory tier drops; 10 M-scale parse time and RSS also improve materially                                                                                                         |
-| `1.1.6` | Same single-public-tree architecture as `1.1.5`, but with a tighter scan-phase allocation strategy: text buffering now accumulates by ranges/segments instead of repeated string concatenation, and raw / block child frames keep sharing source ranges instead of eagerly slicing substrings                    | Large runs stay in the `1.1.5` memory class, while day-to-day document `heapUsed` / RSS drop further; the reason is not another tree-layout rewrite, but fewer temporary strings and intermediate objects during scanning |
-| `1.1.7` | Same architecture as `1.1.6`; optimizations focus on the render layer and scan-phase constants: render-layer `trimBlockBoundaryTokens` no longer deep-clones the entire children array; `flushBuffer` uses direct string concatenation for the common 1–2 segment-pair case, avoiding temporary array allocation | 2 MB dense inline `heapUsed` drops from `1.1.6`'s ~138 MB to ~129 MB; other cases stay in the same class                                                                                                                  |
+| `1.1.6` | Same single-public-tree architecture as `1.1.5`, but with a tighter scan-phase allocation strategy: text buffering now accumulates by ranges/segments instead of repeated string concatenation, and raw / block child frames keep sharing source ranges instead of eagerly slicing substrings                    | `200 KB` is lower; `2 MB` and nested are not lower than `1.1.5` |
+| `1.1.7` | Same architecture as `1.1.6`; optimizations focus on the render layer and scan-phase constants: render-layer `trimBlockBoundaryTokens` no longer deep-clones the entire children array; `flushBuffer` uses direct string concatenation for the common 1–2 segment-pair case, avoiding temporary array allocation | `200 KB` is lower; `2 MB` and nested are not lower than `1.1.5` |
 
-The short read is: `1.1.5` removes the large public-structural memory step, `1.1.6` keeps that layout while pushing
-scan-phase constants down, and `1.1.7` continues squeezing margins in the render layer and small paths.
+`1.1.5` is lower on `2 MB` and `20k nested`, while `1.1.6` / `1.1.7` are lower on `200 KB`.
 
 ### Position tracking overhead
 
