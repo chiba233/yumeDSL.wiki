@@ -213,14 +213,16 @@ const tokens = parseRichText("$$bold(hi)$$ and $$bold(hi)$$", {
 
 ## Performance
 
-Fresh benchmark numbers from a current re-run (~200 KB input, 5480 tokens, 3348 real tag nodes), comparing `createEasyStableId` against the default sequential ID generator.
+This section is now fixed to the `1.1.6` baseline and will not be re-measured for later patch releases.
+
+Measured on `1.1.6` with ~200 KB input (`204,804` bytes), comparing `createEasyStableId` against the default sequential ID generator.
 Test environment: HiSilicon TaiShan-v110 (Kunpeng 920) 24-core aarch64 / 32 GB / Node v24.14.0.
-Each item run 3 rounds × 5 iterations per round (with warmup), averaged across all three rounds.
+20 samples per case (with warmup).
 
 | API | Default path | stableId | Notes |
 |-----|--------------|----------|-------|
-| parseRichText | ~51 ms | ~59 ms | ~15% extra overhead |
-| parseStructural | ~23 ms | N/A | Structural trees do not generate token ids, so `createId` is not consumed |
+| parseRichText | ~20.54 ms | ~25.44 ms | ~23.9% extra overhead |
+| parseStructural | ~19.25 ms | N/A | Structural trees do not generate token ids, so `createId` is not consumed |
 
 The conclusion needs to be split by API: `parseRichText` pays a consistent double-digit percentage overhead because it generates a stable ID for every token, while `parseStructural` does not generate ids at all, so there is no meaningful "default ID vs stableId" comparison there.
-The absolute `parseRichText` cost is still modest: FNV-1a is streamed character-by-character and Map-based deduplication is O(1), so on this 200 KB document the extra work is roughly on the order of ten milliseconds.
+The absolute `parseRichText` cost is still modest: FNV-1a is streamed character-by-character and Map-based deduplication is O(1), so on this 200 KB document the extra work is roughly `~4.9 ms`.

@@ -266,20 +266,22 @@ parser 总基准、`parseSlice` 增量解析、深层嵌套 stress case 现已�
 
 ### 追踪开销
 
-下面是当前版本重测基准（~200 KB 输入，200,001 bytes）。
+这一节固定记录 `1.1.6` 基线，不再随之后的补丁版重测。
+
+下面是 `1.1.6` 的实测基准（~200 KB 输入，`204,840` bytes）。
 测试环境：HiSilicon TaiShan-v110（鲲鹏 920）24 核 aarch64 / 32 GB / Node v24.14.0。
-每项跑 20 轮（含 warmup），去掉最快/最慢 20% 后取均值。
+每项 20 次采样。
 
 | API             | 不开追踪   | 开追踪    | 额外开销 |
 |-----------------|--------|--------|------|
-| parseRichText   | ~39 ms | ~50 ms | ~29% |
-| parseStructural | ~31 ms | ~33 ms | ~6%  |
+| parseRichText   | ~22.45 ms | ~34.07 ms | ~51.8% |
+| parseStructural | ~14.88 ms | ~18.49 ms | ~24.3% |
 
-重测后可以看到：
+`1.1.6` 这组实测值说明：
 
-- `parseRichText` 开追踪仍然有明显成本，但没有异常膨胀
-- `parseStructural` 的追踪开销比之前文档里写得更低
-- 子字符串场景下，`baseOffset + tracker` 路径和 `1.1.3` 相比基本持平，没有位置追踪回归
+- `parseRichText` 开追踪确实有明显成本，但仍处在编辑器可接受范围
+- `parseStructural` 的追踪开销更低，不过也不是“零成本”
+- 真正需要省预算时，优先盯 `parseRichText + trackPositions`
 
 ### 为什么 `parseRichText` 开追踪更贵？
 
@@ -307,8 +309,9 @@ parser 总基准、`parseSlice` 增量解析、深层嵌套 stress case 现已�
 
 ### 场景
 
-同一份 ~200 KB 文档（200,017 bytes），用户在文档中间某个 `$$bold(...)$$` 标签里改了一小段文本（118 字符的节点）。你需要拿到更新后的
-token 树。
+这一节同样固定记录 `1.1.6` 基线，不再随之后的补丁版重测。
+
+同一份 ~200 KB 文档（`204,840` bytes），用户在文档中间改动一个 `36` 字符的 `$$bold(...)$$` 标签。你需要拿到更新后的 token 树。
 
 ### 三种策略对比
 
@@ -316,23 +319,23 @@ token 树。
 策略 A：全量 parseRichText
 ┌──────────────────────────────────────────────┐
 │  把 200 KB 全部重新走一遍 parseRichText        │
-│  ≈ 24.2 ms                                    │
+│  ≈ 19.45 ms                                   │
 └──────────────────────────────────────────────┘
 
 策略 B：全量 parseStructural（每次重建）
 ┌──────────────────────────────────────────────┐
 │  和 A 速度接近，但产出结构树可供增量查找         │
-│  ≈ 21.4 ms                                    │
+│  ≈ 18.85 ms                                   │
 └──────────────────────────────────────────────┘
 
 策略 C：parseStructural（缓存）+ parseSlice（增量）  ← 推荐
 ┌──────────────────────────────────────────────┐
-│  首次：parseStructural 建树 ≈ 21.4 ms         │
+│  首次：parseStructural 建树 ≈ 18.85 ms        │
 │  之后每次编辑：                                 │
-│    1. nodeAtOffset 定位改动节点   ≈ 0.137 ms   │
-│    2. parseSlice 只解析那个节点   ≈ 0.024 ms   │
+│    1. nodeAtOffset 定位改动节点   ≈ 0.457 ms   │
+│    2. parseSlice 只解析那个节点   ≈ 0.008 ms   │
 │                                               │
-│  增量更新总耗时 ≈ 0.16 ms                      │
+│  增量更新总耗时 ≈ 0.465 ms                     │
 └──────────────────────────────────────────────┘
 ```
 
@@ -340,20 +343,20 @@ token 树。
 
 | 步骤                        | 耗时           | 说明                 |
 |---------------------------|--------------|--------------------|
-| 全量 `parseRichText`        | ~24.2 ms     | 200 KB 完整解析        |
-| 全量 `parseStructural` + 追踪 | ~21.4 ms     | 只识别标签边界，不走 handler |
-| `nodeAtOffset` 定位         | ~0.137 ms    | 遍历结构树，定位命中节点       |
-| `parseSlice` 增量解析         | ~0.024 ms    | 只解析 118 字符的小切片     |
-| `buildPositionTracker` 重建 | ~0.933 ms    | 全文行偏移表扫描（仅换行变动时需要） |
-| **增量总计（定位 + 切片）**         | **~0.16 ms** | **只重解析命中的局部区域**    |
+| 全量 `parseRichText`        | ~19.45 ms    | 200 KB 完整解析        |
+| 全量 `parseStructural` + 追踪 | ~18.85 ms    | 重建结构树和位置        |
+| `nodeAtOffset` 定位         | ~0.457 ms    | 在旧结构树上定位命中节点       |
+| `parseSlice` 增量解析         | ~0.008 ms    | 只解析 36 字符的小切片     |
+| `buildPositionTracker` 重建 | ~0.997 ms    | 全文行偏移表扫描（仅换行变动时需要） |
+| **增量总计（定位 + 切片）**         | **~0.465 ms** | **只重解析命中的局部区域**    |
 
 ### 为什么还有差距
 
-parseRichText 虽然已经很快（200 KB ≈ 24.2 ms），但它仍要扫描整篇文档。
-parseSlice 只切出改动节点覆盖的那一小段（这里是 118 个字符），在这个小切片上跑 parseRichText——其余 200 KB 完全不碰。
+parseRichText 虽然已经很快（200 KB ≈ 19.45 ms），但它仍要扫描整篇文档。
+parseSlice 只切出改动节点覆盖的那一小段（这里是 36 个字符），在这个小切片上跑 parseRichText——其余 200 KB 完全不碰。
 
-parseSlice 的耗时和**切片大小**成正比，和**文档大小**无关。一个 118 字符的节点，无论在 10 KB 还是 200 KB
-的文档里，解析时间都在 ~0.024 ms 左右。对于单节点编辑场景，关键收益是把重解析工作限制在局部，而不是每次都重新扫描整篇文档。
+parseSlice 的耗时和**切片大小**成正比，和**文档大小**无关。一个 36 字符的节点，无论在 10 KB 还是 200 KB
+的文档里，解析时间都在 ~0.008 ms 左右。对于单节点编辑场景，关键收益是把重解析工作限制在局部，而不是每次都重新扫描整篇文档。
 
 ### 代码：全量 vs 增量
 
@@ -372,7 +375,7 @@ let fullText = buildLargeDocument(); // ~200 KB 的 DSL 文本
 // 策略 A：全量——每次编辑都重新解析整篇
 // ═══════════════════════════════════════════
 const tokensA = parser.parse(fullText);
-// ≈ 24.2 ms，每次编辑都要付这个代价
+// ≈ 19.45 ms，每次编辑都要付这个代价
 
 // ═══════════════════════════════════════════
 // 策略 C：增量——首次建树，之后只解析改动区域
@@ -380,7 +383,7 @@ const tokensA = parser.parse(fullText);
 
 // 第一步：建结构树（只做一次）
 let tree = parser.structural(fullText, {trackPositions: true});
-// ≈ 21.4 ms
+// ≈ 18.85 ms
 
 // 第二步：建 tracker（只做一次）
 let tracker = buildPositionTracker(fullText);
@@ -389,10 +392,10 @@ let tracker = buildPositionTracker(fullText);
 const editOffset = 105407;
 fullText = applyEdit(fullText, editOffset, "旧词", "新词");
 
-// 第三步：定位改动落在哪个节点（≈ 0.137 ms）
+// 第三步：定位改动落在哪个节点（≈ 0.457 ms）
 const hitNode = nodeAtOffset(tree, editOffset);
 
-// 第四步：只解析那个节点（≈ 0.024 ms）
+// 第四步：只解析那个节点（≈ 0.008 ms）
 if (hitNode?.position) {
     const freshTokens = parseSlice(fullText, hitNode.position, parser, tracker);
     // freshTokens 的 position 指向原文的正确行列
@@ -401,20 +404,20 @@ if (hitNode?.position) {
 
 ### 关键要点
 
-1. **tracker 只建一次。** `buildPositionTracker` 扫一遍全文建行偏移表（200 KB ≈ 0.93 ms）。如果文档换行结构没变（只改了行内内容），旧
+1. **tracker 只建一次。** `buildPositionTracker` 扫一遍全文建行偏移表（200 KB ≈ 1.00 ms）。如果文档换行结构没变（只改了行内内容），旧
    tracker 仍然有效。如果插入/删除了换行，需要重建——但 1 ms 的重建成本也远低于全量解析。
 
    如果你不传 tracker，`parseSlice` 仍然能工作，但返回的 token 只能拿到正确的 `offset`；
    `line` / `column` 会退回切片本地坐标，不再直接对应原文。
 
-2. **结构树的价值在于增量定位。** `parseStructural` 和 `parseRichText` 速度已经接近（200 KB：~21.4 ms vs ~24.2 ms），但
+2. **结构树的价值在于增量定位。** `parseStructural` 和 `parseRichText` 速度已经接近（200 KB：~18.85 ms vs ~19.45 ms），但
    parseStructural 产出的结构树支持 `nodeAtOffset` 定位，这是增量解析的前提。全量解析时选哪个都行，增量场景必须用
    parseStructural。
 
    如果你不给 `parser.structural(..., {trackPositions: true})` 开位置追踪，结构树里就没有 `node.position`，
    `nodeAtOffset` / `parseSlice` 这条基于 `SourceSpan` 的增量路径也就没法成立。
 
-3. **parseSlice 的耗时和切片大小成正比，和文档大小无关。** 118 字符的节点无论在 10 KB 还是 200 KB 的文档里，解析时间都一样。
+3. **parseSlice 的耗时和切片大小成正比，和文档大小无关。** 36 字符的节点无论在 10 KB 还是 200 KB 的文档里，解析时间都一样。
 
 4. **位置坐标自动映射回原文。** 传了 tracker 之后，parseSlice 返回的 token 的 `position.line` / `position.column`
    直接指向原始全文的行列，不需要手动换算。
@@ -424,6 +427,6 @@ if (hitNode?.position) {
 | 场景                     | 建议                                                |
 |------------------------|---------------------------------------------------|
 | 一次性解析（SSG、构建时）         | 直接 `parseRichText`，没必要分两步                         |
-| 文档 < 200 KB            | 直接 `parseRichText`，200 KB 也只要 ~24.2 ms            |
+| 文档 < 200 KB            | 直接 `parseRichText`，200 KB 也只要 ~19.45 ms           |
 | 超大文档 > 500 KB 或按键级实时编辑 | `parseStructural` + `parseSlice`，增量解析避免每次按键都全量扫描  |
 | 批量 lint 几百个文件          | `parseStructural` + `lintStructural`，只需结构信息不必完整解析 |
