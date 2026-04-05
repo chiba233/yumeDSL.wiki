@@ -64,19 +64,19 @@ First, the exact same-machine measurements we currently have for normal document
 
 Measured on Kunpeng 920 aarch64 / Node v24.14.0.
 
-| Case | 1.1.4 | 1.1.5 | 1.1.7 |
-|------|-------|-------|--------|
-| 200 KB dense inline, `heapUsed` after parse | `52.77 MB` | `46.32 MB` | `41.03 MB` |
-| 2 MB dense inline, `heapUsed` after parse | `216.65 MB` | `146.08 MB` | `128.73 MB` |
-| 20k nested inline, `heapUsed` after parse | `19.95 MB` | `65.20 MB` | `66.37 MB` |
+| Case | 1.1.4 | 1.1.5 | 1.1.6 | 1.1.7 |
+|------|-------|-------|-------|--------|
+| 200 KB dense inline, `heapUsed` after parse | `52.77 MB` | `46.32 MB` | `40.89 MB` | `41.03 MB` |
+| 2 MB dense inline, `heapUsed` after parse | `216.65 MB` | `146.08 MB` | `137.76 MB` | `128.73 MB` |
+| 20k nested inline, `heapUsed` after parse | `19.95 MB` | `65.20 MB` | `66.81 MB` | `66.37 MB` |
 
 `sampledPeakRss` from the same run:
 
-| Case | 1.1.4 | 1.1.5 | 1.1.7 |
-|------|-------|-------|--------|
-| 200 KB dense inline | `116.45 MB` | `119.53 MB` | `113.57 MB` |
-| 2 MB dense inline | `350.50 MB` | `289.46 MB` | `281.85 MB` |
-| 20k nested inline | `348.50 MB` | `288.70 MB` | `281.76 MB` |
+| Case | 1.1.4 | 1.1.5 | 1.1.6 | 1.1.7 |
+|------|-------|-------|-------|--------|
+| 200 KB dense inline | `116.45 MB` | `119.53 MB` | `112.76 MB` | `113.57 MB` |
+| 2 MB dense inline | `350.50 MB` | `289.46 MB` | `294.95 MB` | `281.85 MB` |
+| 20k nested inline | `348.50 MB` | `288.70 MB` | `291.84 MB` | `281.76 MB` |
 
 Second, the version-to-version memory shape:
 
