@@ -230,14 +230,14 @@ complexity, not as a day-to-day patch-by-patch benchmark that needs constant ref
 
 ## Lightweight Utility Ops
 
-Measured on ~200 KB document (200,067 chars, 6,121 structural nodes, 5,509 rendered tokens).
+Measured on ~200 KB document (200,067 chars, 6,321 structural nodes, 9,165 rendered tokens). Data represents the average of 5 independent process runs.
 
 | Operation             | Time     | Notes                           |
 |-----------------------|----------|---------------------------------|
-| `printStructural`     | ~3.3 ms  | Lossless round-trip             |
-| `buildZones`          | ~0.62 ms | 1,837 zones                     |
-| `walkTokens`          | ~0.38 ms | 10,711 visits                   |
-| `mapTokens` identity  | ~1.0 ms  | Wrapper-only cost               |
-| `mapTokens` transform | ~1.2 ms  | Rename every `bold` to `strong` |
+| `printStructural`     | ~2.00 ms | Lossless round-trip             |
+| `buildZones`          | ~0.74 ms | 1,897 zones                     |
+| `walkTokens`          | ~0.50 ms | 9,165 visits                   |
+| `mapTokens` identity  | ~1.21 ms | Wrapper-only cost               |
+| `mapTokens` transform | ~1.55 ms | Rename every `bold` to `strong` |
 
 These utility operations are effectively free compared with the parser itself in editor pipelines.

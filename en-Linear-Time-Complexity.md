@@ -246,15 +246,17 @@ All times are from the [Performance](en-Performance) page, same environment (Kun
 
 ### Lightweight utilities (~200 KB, n = 200,067)
 
+Data represents the average of 5 independent process runs, each containing 50 internal samples.
+
 | Operation         | Time     | Per unit                                         |
 |-------------------|----------|--------------------------------------------------|
-| `printStructural` | ~3.3 ms  | ~16.5 ns/char — Θ(total node text size)          |
-| `buildZones`      | ~0.62 ms | Θ(top-level nodes); 1,837 zones from 6,121 nodes |
-| `walkTokens`      | ~0.38 ms | Θ(total tokens); 10,711 visits                   |
+| `printStructural` | ~2.00 ms | ~10.0 ns/char — Θ(total node text size)          |
+| `buildZones`      | ~0.74 ms | Θ(top-level nodes); 1,897 zones from 6,321 nodes |
+| `walkTokens`      | ~0.50 ms | Θ(total tokens); 9,165 visits                   |
 
 `buildZones` iterates only the top-level `StructuralNode[]` array (zones.ts), so its cost scales
 with the number of top-level nodes, not with source length directly. The per-char figure
-(~3.1 ns/char) is a derived number from this specific benchmark and should not be extrapolated to
+(~3.7 ns/char) is a derived number from this specific benchmark and should not be extrapolated to
 inputs with different node-to-character ratios.
 
 These constants are machine-specific and benchmark-specific; they are not comparable across groups.
@@ -262,18 +264,17 @@ These constants are machine-specific and benchmark-specific; they are not compar
 ### Stack safety notes for utility functions
 
 The two parser entry points (`parseStructural`, `parseRichText`) and `materializeTextTokens` are
-fully stack-iterative (explicit stack + `while` loop). However, several utility functions still use
-**native recursion**:
+fully stack-iterative (explicit stack + `while` loop). **All** utility functions are now also
+stack-iterative:
 
-| Function          | Recursion style                                         | Stack-safe?                  |
-|-------------------|---------------------------------------------------------|------------------------------|
-| `printStructural` | Recursive (`printNodes` calls itself for children)      | No — deep trees can overflow |
-| `walkTokens`      | Iterative (explicit stack + `while` loop)               | Yes                          |
-| `mapTokens`       | Recursive (`map` calls itself for nested token values)  | No                           |
+| Function          | Recursion style                          | Stack-safe? |
+|-------------------|------------------------------------------|-------------|
+| `printStructural` | Iterative (explicit stack + `while` loop) | Yes         |
+| `walkTokens`      | Iterative (explicit stack + `while` loop) | Yes         |
+| `mapTokens`       | Iterative (explicit stack + `while` loop) | Yes         |
 
-For typical document depths (hundreds of levels) this is not a concern. It only matters for
-pathological inputs in the tens-of-thousands range — the same inputs where the parser itself was
-converted to iterative in `1.1.2`.
+For typical document depths (hundreds of levels) this is not a concern. It will not overflow even
+for pathological inputs in the tens-of-thousands range.
 
 ---
 

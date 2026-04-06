@@ -215,14 +215,14 @@
 
 ## 轻量工具操作
 
-测试输入约 ~200 KB（200,067 字符，6,121 个结构节点，5,509 个渲染 token）。
+测试输入约 ~200 KB（200,067 字符，6,321 个结构节点，9,165 个渲染 token）。数据为 5 次独立运行的平均值。
 
 | 操作                | 耗时       | 说明                         |
 |-------------------|----------|----------------------------|
-| `printStructural` | ~3.3 ms  | 无损 round-trip              |
-| `buildZones`      | ~0.62 ms | 产出 1,837 个 zone            |
-| `walkTokens`      | ~0.38 ms | 访问 10,711 次                |
-| `mapTokens` 恒等    | ~1.0 ms  | 主要是包装成本                    |
-| `mapTokens` 变换    | ~1.2 ms  | 将整棵树中的 `bold` 改名为 `strong` |
+| `printStructural` | ~2.00 ms | 无损 round-trip              |
+| `buildZones`      | ~0.74 ms | 产出 1,897 个 zone            |
+| `walkTokens`      | ~0.50 ms | 访问 9,165 次                |
+| `mapTokens` 恒等    | ~1.21 ms | 主要是包装成本                    |
+| `mapTokens` 变换    | ~1.55 ms | 将整棵树中的 `bold` 改名为 `strong` |
 
 在编辑器管线里，这些工具操作相对 parser 本体几乎可以视为免费。
