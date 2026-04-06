@@ -118,7 +118,7 @@ refactor: consolidate buffer state into BufferState object
 
 ## 报告 Bug
 
-请使用 GitHub 上的 [Bug 报告模板](https://github.com/anthropics/yumeDSL/issues/new?template=bug_report.md)，需包含：
+请使用 GitHub 上的 [Bug 报告模板](https://github.com/chiba233/yumeDSL/issues/new?template=bug_report.yml)，需包含：
 
 - **最小复现** -- 能触发 bug 的最小输入
 - **预期行为**与**实际行为**
@@ -129,8 +129,7 @@ refactor: consolidate buffer state into BufferState object
 
 ## 建议新功能
 
-请发起 [功能请求 Issue](https://github.com/chiba
-233/yumeDSL/issues/new?template=feature_request.md)，请：
+请发起 [功能请求 Issue](https://github.com/chiba233/yumeDSL/issues/new?template=feature_request.yml)，请：
 
 - 在提出解决方案之前先描述**使用场景**
 - 说明现有 API 或替代方案为何不足
