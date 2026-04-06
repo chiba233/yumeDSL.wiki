@@ -15,8 +15,7 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 
 ### Test Coverage (v1.1.8)
 
-Overall: **96.02% statements, 92.52% branches, 100% functions** across runtime source files. 323 test cases across 13 suites covering parsing, position tracking, traversal, serialization, stable IDs, zones, deprecations, deep nesting, dist smoke checks, and type checking. Run `pnpm run test:coverage` to regenerate; HTML report at `coverage/index.html`.
-
+Overall: 96.02% statements, 92.52% branches, 100% functions across runtime source files. 323 test cases across 13 suites covering parsing, position tracking, traversal, serialization, stable IDs, zones, deprecations, deep nesting, dist smoke checks, and type checking. Run pnpm run test:coverage to regenerate; HTML report at coverage/index.html.
 
 ## English
 
