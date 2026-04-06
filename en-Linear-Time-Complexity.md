@@ -11,10 +11,10 @@ means, and what controls the hidden constant factor in practice.
 
 Since `1.1.2`, both parser entry points have a worst-case **Θ(n)** time complexity:
 
-| API               | Worst-case | Reason                                                              |
-|-------------------|------------|---------------------------------------------------------------------|
-| `parseStructural` | Θ(n)       | Single scan pointer `i` in a `while` main loop; no per-level rescan |
-| `parseRichText`   | Θ(n)       | `parseStructural` Θ(n) + render/materialize Θ(n) = Θ(n)            |
+| API               | Worst-case | Reason                                                                                                                                             |
+|-------------------|------------|----------------------------------------------------------------------------------------------------------------------------------------------------|
+| `parseStructural` | Θ(n)       | Single scan pointer `i` in a `while` main loop; no per-level rescan                                                                                |
+| `parseRichText`   | Θ(n)       | `parseStructural` Θ(n) + render traversal Θ(n) = Θ(n); if handlers further call materialization helpers, those additional steps also remain linear |
 
 ### What changed in 1.1.2
 
@@ -46,9 +46,9 @@ determine whether a tag is inline / raw / block form. This does **not** reintrod
 
 - It runs once per tag at the top level or inside a block content frame — not per nesting level.
 - `findBlockClose` (scanner.ts) internally handles nested block depth, skips inner raw spans via
-  `findRawClose`, and skips inner inline spans via `findInlineClose`. Each source character is
-  covered by at most one such skip call, keeping the total work across all skip calls within a
-  single `findBlockClose` invocation at O(n).
+  `findRawClose`, and skips inner inline spans via `findInlineClose`. Within a single
+  `findBlockClose` call, the scan pointer still advances monotonically and does not reintroduce
+  per-level backtracking rescans, so the total work of that call remains O(n).
 
 ---
 
@@ -57,7 +57,7 @@ determine whether a tag is inline / raw / block form. This does **not** reintrod
 The intuition "every character is scanned once" needs a tighter statement. Here is the proof sketch,
 derived directly from the source.
 
-### Invariant: each source position is visited by exactly one frame
+### Invariant: at the final parse-frame level, each source position is consumed by exactly one frame
 
 The structural parser (`parseNodesWithFactory`) maintains an explicit `stack: ParseFrame[]`.
 Each iteration of the main `while (stack.length > 0)` loop does exactly one of:
@@ -68,16 +68,31 @@ Each iteration of the main `while (stack.length > 0)` loop does exactly one of:
 Inline child frames start at `info.argStart` and share the parent's `textEnd`; when the child
 completes, `completeChild` sets `parent.i = closeStart + endTag.length`, jumping past the child's
 consumed range. Raw / block child frames operate on `[contentStart, closeStart)`, a non-overlapping
-subrange. Therefore, across all frames, **each source character position is processed by exactly
-one frame**.
+subrange. Therefore, **at the final parse-frame level inside `parseNodesWithFactory`**, each source
+character position is consumed by exactly one frame.
 
-### Bounding total iterations
+Note: this statement does **not** include auxiliary boundary scans such as `findTagArgClose`,
+`findBlockClose`, or `findInlineClose`. Those may access the same source again, but only add a
+constant-factor linear overhead and do not change the Θ(n) result.
 
-- Character-consumption iterations ≤ n (each position visited once).
+### Bounding main-loop iterations
+
+For the main `while` loop inside `parseNodesWithFactory`:
+
+- Character-consuming iterations ≤ n (at the final parse-frame level, each position is consumed once).
 - Frame-completion iterations = number of pops = number of pushes.
-  Each push requires at least `|tagPrefix| + 1 + |tagOpen|` characters (default `$$x(` = 4 chars),
-  so pushes ≤ n / 4.
-- **Total main-loop iterations ≤ n + n/4 ≤ 2n.**
+  Each push corresponds to a syntactically valid tag head, so the number of pushes is also O(n).
+
+Therefore, **the main loop itself** runs in O(n) iterations.
+
+Adding root/block-level form detection and block/raw closing-boundary searches still gives:
+
+```text
+T_structural(n) ≤ C₁ · n
+```
+
+where `C₁` is a constant depending on the syntax token set, input shape, and implementation
+branches, but independent of `n`.
 
 ### Bounding per-iteration work
 
@@ -87,37 +102,45 @@ is _k_ ≈ 15 `startsWith` calls per iteration, each O(1) because all syntax tok
 length (1–3 chars).
 
 In addition, root/block-level tags pay a one-time `findTagArgClose` forward scan to determine form.
-The characters covered by this scan overlap with the subsequent child frame's parse range, so each
-character may be visited at most **twice** on this path (once by form detection, once by parsing).
+That scan may overlap with the range later parsed by child frames, so the structural path cannot be
+described literally as "every character is touched only once". However, these extra scans still
+contribute only a constant-factor linear overhead and do not change the Θ(n) conclusion.
 
 ### Closed-form bound
 
-Combining the three components:
+Combining the components, we can write:
 
-```
-T_structural(n) ≤ (2n) · k + n
-                = (2k + 1) · n
-                ≤ C₁ · n
-
-where k ≤ 15 (per-iteration branch budget, default syntax)
-      → C₁ ≤ 31
+```text
+T_structural(n) ≤ k · n + s · n
+                = C₁ · n
 ```
 
-For the render layer (`renderNodes`), each `IndexedStructuralNode` is visited exactly once, and
-`materializeTextTokens` visits each `TextToken` at most once (WeakSet skip). Since both
-nodes ≤ n and tokens ≤ n:
+where:
 
-```
+- `k` is the main-loop per-character branch budget (empirically about 3–15 under default syntax),
+- `s` is the amortized constant from auxiliary scans such as root/block-level form detection and
+  block/raw closing-boundary searches.
+
+So `C₁ = k + s` is a constant that depends on the implementation and input shape, but not on `n`.
+
+For the render layer, the core traversal (`renderNodes`) visits each `IndexedStructuralNode`
+exactly once. If handlers further call `materializeTextTokens`, then under WeakSet-based skipping,
+each `TextToken[]` subtree is fully materialized at most once.
+
+Under a fixed handler implementation where single-handler output size remains linearly bounded by the
+input, we have `nodes ≤ O(n)` and `tokens ≤ O(n)`, so:
+
+```text
 T_render(n) ≤ C₂ · n
 ```
 
 Therefore:
 
-```
+```text
 T_parseRichText(n) = T_structural(n) + T_render(n) ≤ (C₁ + C₂) · n = C · n
 ```
 
-This is the formal **T(n) ≤ C · n** that closes the proof.
+This gives the formal **T(n) ≤ C · n** bound.
 
 ---
 
@@ -128,7 +151,7 @@ three worst-case axes and the concrete inputs that maximize them.
 
 ### 1. Maximum branch density: escape-prefix spam
 
-```
+```text
 \z\z\z\z\z\z\z\z\z\z...
 ```
 
@@ -139,14 +162,14 @@ then treated as a plain character (not an escape). This is the input that maximi
 per-character branch count: **k ≈ 12–15** per position.
 
 A valid escape like `\(\(\(\(...` matches `(` after 6 misses (the first 5 tokens plus `%%`/`**`
-don't start with `(`), so the per-`\` cost is lower but still significant.
+do not start with `(`), so the per-`\` cost is lower but still significant.
 
 In both cases there is no rescan — the pointer still advances by at least 1 per iteration, so
-total work is still ≤ 15n.
+total work remains linear.
 
 ### 2. Maximum stack depth: pure inline nesting
 
-```
+```text
 $$a($$a($$a($$a($$a($$a(x)$$)$$)$$)$$)$$)$$
 ```
 
@@ -155,18 +178,17 @@ Each `$$a(` pushes one frame onto the explicit stack. With default syntax, minim
 an explicit array stack — not the call stack — so this is bounded only by heap memory. **No stack
 overflow at any depth.**
 
-The 50-million-layer stress test in the [Performance](en-Performance) page proves this empirically.
+The 50-million-layer stress test in the [Performance](en-Performance) page demonstrates this empirically.
 
 ### 3. Maximum form-detection overhead: root-level inline tags
 
-```
+```text
 $$a(x)$$$$a(x)$$$$a(x)$$$$a(x)$$...
 ```
 
 Every tag sits at root level, so each one triggers `getTagCloserType` → `findTagArgClose`. The
-form-detection scan covers the same characters that the child frame will re-parse, giving a 2×
-factor on those characters. But since each character is covered by at most one form-detection call
-and one parse pass, the total is still ≤ 2n.
+form-detection scan overlaps with characters later parsed by child frames, so those regions incur
+an additional constant-factor linear overhead. This does not change the Θ(n) result.
 
 ### Combined worst case
 
@@ -181,26 +203,26 @@ trade-off among them, and the total stays within C · n.
 The main loop at each character position `i` executes a fixed cascade of checks. Here is the
 exact sequence, counted from source (structural.ts line 484+):
 
-| Step | Check | Calls | When |
-|------|-------|-------|------|
-| 1 | Frame end: `frame.i >= frame.textEnd` | 1 cmp | Always |
-| 2 | Escape: `readEscapedSequence` → `startsWith(escapeChar)` | 1 | Always |
-| 2b | Escapable scan (only if escape char matches) | ≤ E | E = `escapableTokens.length` (default 9) |
-| 3 | Inline argClose: `startsWith(tagClose)` | 1 | Inline frame only |
-| 3b | Suffix: `startsWith(endTag)`, `startsWith(rawOpen)`, `startsWith(blockOpen)` | ≤ 3 | tagClose hit + parenDepth = 0 |
-| 4 | Unexpected endTag: `startsWith(endTag)` | 1 | Non-inline frame only |
-| 5 | Separator: `startsWith(tagDivider)` | 1 | `insideArgs` only |
-| 6 | Tag head: `readTagStartInfo` → `startsWith(tagPrefix)` + char class checks | 1+ | Always (if no earlier match) |
-| 7 | Paren tracking: `startsWith(tagOpen)` | 1 | Inline frame, no tag match |
+| Step | Check                                                                        | Calls | When                                     |
+|------|------------------------------------------------------------------------------|-------|------------------------------------------|
+| 1    | Frame end: `frame.i >= frame.textEnd`                                        | 1 cmp | Always                                   |
+| 2    | Escape: `readEscapedSequence` → `startsWith(escapeChar)`                     | 1     | Always                                   |
+| 2b   | Escapable scan (only if escape char matches)                                 | ≤ E   | E = `escapableTokens.length` (default 9) |
+| 3    | Inline argClose: `startsWith(tagClose)`                                      | 1     | Inline frame only                        |
+| 3b   | Suffix: `startsWith(endTag)`, `startsWith(rawOpen)`, `startsWith(blockOpen)` | ≤ 3   | tagClose hit + parenDepth = 0            |
+| 4    | Unexpected endTag: `startsWith(endTag)`                                      | 1     | Non-inline frame only                    |
+| 5    | Separator: `startsWith(tagDivider)`                                          | 1     | `insideArgs` only                        |
+| 6    | Tag head: `readTagStartInfo` → `startsWith(tagPrefix)` + char class checks   | 1+    | Always (if no earlier match)             |
+| 7    | Paren tracking: `startsWith(tagOpen)`                                        | 1     | Inline frame, no tag match               |
 
 **Totals by input class** (default syntax, E = 9):
 
-| Input class | Typical _k_ | Path taken |
-|-------------|-------------|------------|
-| Plain text (no syntax chars) | **3–4** | escape miss → endTag miss → tagPrefix miss → appendBuf |
-| Normal rich text | **4–6** | occasional tag hits add gating + form checks |
-| Dense inline | **5–8** | frequent tagClose / tagPrefix checks per char |
-| Escape-prefix heavy | **12–15** | escape char hit → all E tokens scanned → fall through |
+| Input class                  | Typical _k_ | Path taken                                             |
+|------------------------------|-------------|--------------------------------------------------------|
+| Plain text (no syntax chars) | **3–4**     | escape miss → endTag miss → tagPrefix miss → appendBuf |
+| Normal rich text             | **4–6**     | occasional tag hits add gating + form checks           |
+| Dense inline                 | **5–8**     | frequent tagClose / tagPrefix checks per char          |
+| Escape-prefix heavy          | **12–15**   | escape char hit → all E tokens scanned → fall through  |
 
 So `T(n) = O(k · n)` with **k ≈ 3–15** depending on input shape. For the dominant real-world
 case (normal rich text), k ≈ 4–6.
@@ -209,7 +231,7 @@ case (normal rich text), k ≈ 4–6.
 
 ## Definition of _n_
 
-```
+```text
 n = text.length          // UTF-16 code units
 ```
 
@@ -252,7 +274,7 @@ Data represents the average of 5 independent process runs, each containing 50 in
 |-------------------|----------|--------------------------------------------------|
 | `printStructural` | ~2.00 ms | ~10.0 ns/char — Θ(total node text size)          |
 | `buildZones`      | ~0.74 ms | Θ(top-level nodes); 1,897 zones from 6,321 nodes |
-| `walkTokens`      | ~0.50 ms | Θ(total tokens); 9,165 visits                   |
+| `walkTokens`      | ~0.50 ms | Θ(total tokens); 9,165 visits                    |
 
 `buildZones` iterates only the top-level `StructuralNode[]` array (zones.ts), so its cost scales
 with the number of top-level nodes, not with source length directly. The per-char figure
@@ -267,8 +289,8 @@ The two parser entry points (`parseStructural`, `parseRichText`) and `materializ
 fully stack-iterative (explicit stack + `while` loop). **All** utility functions are now also
 stack-iterative:
 
-| Function          | Recursion style                          | Stack-safe? |
-|-------------------|------------------------------------------|-------------|
+| Function          | Recursion style                           | Stack-safe? |
+|-------------------|-------------------------------------------|-------------|
 | `printStructural` | Iterative (explicit stack + `while` loop) | Yes         |
 | `walkTokens`      | Iterative (explicit stack + `while` loop) | Yes         |
 | `mapTokens`       | Iterative (explicit stack + `while` loop) | Yes         |
@@ -320,7 +342,7 @@ Dense siblings and deep chains have similar _n_ but different cache behavior and
 
 For engineering estimation, the total cost decomposes as:
 
-```
+```text
 T ≈ α · n_chars + β · n_tags + γ · n_nodes + δ · depth_max
 ```
 

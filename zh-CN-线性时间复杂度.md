@@ -11,10 +11,10 @@
 
 从 `1.1.2` 起，两条解析入口的最坏路径均为 **Θ(n)**：
 
-| API               | 最坏路径 | 原因                                                      |
-|-------------------|------|---------------------------------------------------------|
-| `parseStructural` | Θ(n) | 单个扫描指针 `i` 的 `while` 主循环；没有逐层前扫                         |
-| `parseRichText`   | Θ(n) | `parseStructural` Θ(n) + render/materialize Θ(n) = Θ(n) |
+| API               | 最坏路径 | 原因                                                                                                  |
+|-------------------|------|-----------------------------------------------------------------------------------------------------|
+| `parseStructural` | Θ(n) | 单个扫描指针 `i` 的 `while` 主循环；没有逐层前扫                                                                     |
+| `parseRichText`   | Θ(n) | `parseStructural` Θ(n) + render traverse Θ(n) = Θ(n)；若 handler 进一步调用 materialize helper，这些附加步骤也保持线性 |
 
 ### 1.1.2 做了什么
 
@@ -44,8 +44,8 @@
 
 - 它只在顶层帧或 block 内容帧中执行——不在每层嵌套中执行。
 - `findBlockClose`（scanner.ts）内部自行管理嵌套 block 深度，跳过内层 raw 段（`findRawClose`）
-  和内层 inline 段（`findInlineClose`），每个源码字符最多被一次 skip 调用覆盖，单次
-  `findBlockClose` 的总工作量仍为 O(n)。
+  和内层 inline 段（`findInlineClose`）。对单次 `findBlockClose` 调用而言，扫描指针始终单调前进，
+  不会重新引入逐层回退前扫，因此其总工作量仍为 O(n)。
 
 ---
 
@@ -53,7 +53,7 @@
 
 "每个字符只扫一次"这个直觉需要更紧的表述。以下是直接从源码推导的证明框架。
 
-### 不变量：每个源码位置恰好被一个帧访问
+### 不变量：在最终解析帧层面，每个源码位置恰好被一个帧消费
 
 structural parser（`parseNodesWithFactory`）维护一个显式 `stack: ParseFrame[]`。
 主循环 `while (stack.length > 0)` 的每次迭代恰好做以下之一：
@@ -63,49 +63,69 @@ structural parser（`parseNodesWithFactory`）维护一个显式 `stack: ParseFr
 
 inline 子帧从 `info.argStart` 开始，与父帧共享 `textEnd`；子帧完成时 `completeChild` 把
 `parent.i` 设为 `closeStart + endTag.length`，跳过子帧已消费的区间。raw / block 子帧在
-`[contentStart, closeStart)` 上操作，与父帧不重叠。因此所有帧合计，**每个源码字符位置恰好
-被一个帧处理**。
+`[contentStart, closeStart)` 上操作，与父帧不重叠。因此在 **`parseNodesWithFactory` 的最终解析帧层面**，
+每个源码字符位置恰好被一个帧消费。
 
-### 总迭代次数上界
+注意：这一定义不包含 `findTagArgClose` / `findBlockClose` / `findInlineClose` 等辅助边界扫描；
+它们会额外访问源码，但不会改变整体 Θ(n) 结论。
 
-- 字符消费迭代 ≤ n（每个位置只访问一次）。
-- 帧完成迭代 = 弹栈次数 = 入栈次数。
-  每次入栈至少消耗 `|tagPrefix| + 1 + |tagOpen|` 个字符（默认 `$$x(` = 4 字符），
-  所以入栈次数 ≤ n/4。
-- **主循环总迭代 ≤ n + n/4 ≤ 2n。**
+### 主循环迭代次数上界
+
+对 `parseNodesWithFactory` 的主 `while` 循环而言：
+
+- 字符消费型迭代次数 ≤ n（在最终解析帧层面，每个位置只被一个帧消费一次）。
+- 帧完成型迭代次数 = 弹栈次数 = 入栈次数。
+  每次入栈至少对应一个合法标签头，入栈次数因此也是 O(n)。
+
+所以，**主循环本身**的迭代次数为 O(n)。
+
+再加上 root / block 级 form 判定与 block/raw 关闭边界搜索等辅助扫描，`parseStructural`
+整体仍满足：
+
+```text
+T_structural(n) ≤ C₁ · n
+```
+
+其中 `C₁` 是与语法 token 集、输入形状和实现分支有关的常数，但与 `n` 无关。
 
 ### 单次迭代工作量上界
 
 每次迭代执行一组固定的 `startsWith` 级联检查（详见下面的[单字符分支预算](#单字符分支预算k)）。
 默认语法下最坏情况是 _k_ ≈ 15 次 `startsWith` 调用，每次 O(1)（所有语法 token 为定长 1–3 字符）。
 
-此外，root/block 级标签会做一次 `findTagArgClose` 前扫来判定 form。这次前扫覆盖的字符与
-后续子帧的解析范围重叠，所以这条路径上每个字符最多被访问**两次**（一次 form 判定，一次实际解析）。
+此外，root/block 级标签会做一次 `findTagArgClose` 前扫来判定 form。该前扫与后续实际解析
+在区间上可能重叠，因此 structural 的总工作量不能简单表述为“每个字符只访问一次”；但这些额外扫描
+仍然只带来与输入长度成正比的常数倍开销，不改变 Θ(n) 结论。
 
 ### 闭合公式
 
-组合三个部分：
+组合三个部分，可写成：
 
-```
-T_structural(n) ≤ (2n) · k + n
-                = (2k + 1) · n
-                ≤ C₁ · n
-
-其中 k ≤ 15（默认语法下单次迭代分支预算）
-     → C₁ ≤ 31
+```text
+T_structural(n) ≤ k · n + s · n
+                = C₁ · n
 ```
 
-render 层（`renderNodes`）每个 `IndexedStructuralNode` 恰好访问一次，
-`materializeTextTokens` 每个 `TextToken` 至多访问一次（WeakSet 跳过）。
-由于 nodes ≤ n、tokens ≤ n：
+其中：
 
-```
+- `k` 表示主循环单字符分支预算（默认语法下经验上约为 3–15）。
+- `s` 表示 root / block 级 form 判定、block/raw 关闭边界搜索等辅助扫描带来的摊还常数。
+
+因此 `C₁ = k + s` 是一个与实现和输入形状有关、但与 `n` 无关的常数。
+
+render 层的核心遍历（`renderNodes`）对每个 `IndexedStructuralNode` 恰好访问一次。
+若 handler 进一步调用 `materializeTextTokens`，则在 WeakSet 命中去重的前提下，
+每个 `TextToken[]` 子树至多被完整物化一次。
+
+在固定 handler 实现且单次 handler 输出规模受输入线性约束时，有 `nodes ≤ O(n)`、`tokens ≤ O(n)`：
+
+```text
 T_render(n) ≤ C₂ · n
 ```
 
 因此：
 
-```
+```text
 T_parseRichText(n) = T_structural(n) + T_render(n) ≤ (C₁ + C₂) · n = C · n
 ```
 
@@ -119,7 +139,7 @@ T_parseRichText(n) = T_structural(n) + T_render(n) ≤ (C₁ + C₂) · n = C ·
 
 ### 1. 最大分支密度：转义前缀轰炸
 
-```
+```text
 \z\z\z\z\z\z\z\z\z\z...
 ```
 
@@ -131,11 +151,11 @@ T_parseRichText(n) = T_structural(n) + T_render(n) ≤ (C₁ + C₂) · n = C ·
 合法转义如 `\(\(\(\(...` 在第 6 次检查才命中 `(`（前 5 个长 token 不以 `(` 开头），
 单次 `\` 的开销稍低但仍可观。
 
-两种情况下都没有回退扫描——指针每次迭代仍至少前进 1，总工作量 ≤ 15n。
+两种情况下都没有回退扫描——指针每次迭代仍至少前进 1，因此总工作量仍保持线性。
 
 ### 2. 最大栈深度：纯 inline 嵌套
 
-```
+```text
 $$a($$a($$a($$a($$a($$a(x)$$)$$)$$)$$)$$)$$
 ```
 
@@ -146,13 +166,12 @@ $$a($$a($$a($$a($$a($$a(x)$$)$$)$$)$$)$$)$$
 
 ### 3. 最大 form 判定开销：root 级 inline 标签密铺
 
-```
+```text
 $$a(x)$$$$a(x)$$$$a(x)$$$$a(x)$$...
 ```
 
-所有标签处于 root 级，每个都触发 `getTagCloserType` → `findTagArgClose`。form 判定扫描覆盖
-的字符与子帧的解析范围重叠，该路径上每个字符被访问 2 次。但因为每个字符最多被一次 form 判定和
-一次解析覆盖，总量仍 ≤ 2n。
+所有标签处于 root 级，每个都触发 `getTagCloserType` → `findTagArgClose`。form 判定扫描与
+后续子帧解析覆盖的区间重叠，因此这些区域会承担额外的常数倍线性开销；但这不会改变 Θ(n) 结论。
 
 ### 综合最坏
 
@@ -193,7 +212,7 @@ $$a(x)$$$$a(x)$$$$a(x)$$$$a(x)$$...
 
 ## _n_ 的定义
 
-```
+```text
 n = text.length          // UTF-16 code units
 ```
 
@@ -234,9 +253,9 @@ _n = c · d + O(1)_，**Θ(n) = Θ(d)**。
 
 | 操作                | 耗时       | 量级说明                                   |
 |-------------------|----------|----------------------------------------|
-| `printStructural` | ~2.00 ms | ~10.0 ns/char — Θ(节点文本总长)             |
+| `printStructural` | ~2.00 ms | ~10.0 ns/char — Θ(节点文本总长)              |
 | `buildZones`      | ~0.74 ms | Θ(顶层节点数)；此基准中 6,321 个节点产出 1,897 个 zone |
-| `walkTokens`      | ~0.50 ms | Θ(token 总数)；9,165 次访问                 |
+| `walkTokens`      | ~0.50 ms | Θ(token 总数)；9,165 次访问                  |
 
 `buildZones` 只遍历顶层 `StructuralNode[]` 数组（zones.ts），成本跟顶层节点数成正比，不直接
 跟源码长度挂钩。上面折算出的 ~3.7 ns/char 是这组基准下的派生值，不应外推到节点/字符比差异较大的
@@ -249,8 +268,8 @@ _n = c · d + O(1)_，**Θ(n) = Θ(d)**。
 两条解析入口（`parseStructural`、`parseRichText`）和 `materializeTextTokens` 已全部改为
 显式栈迭代（`while` + 手动栈）。**所有**工具函数也已改为显式栈迭代：
 
-| 函数                | 递归方式                | 栈安全？ |
-|-------------------|---------------------|------|
+| 函数                | 递归方式                 | 栈安全？ |
+|-------------------|----------------------|------|
 | `printStructural` | 显式栈迭代（`while` + 手动栈） | 是    |
 | `walkTokens`      | 显式栈迭代（`while` + 手动栈） | 是    |
 | `mapTokens`       | 显式栈迭代（`while` + 手动栈） | 是    |
@@ -300,7 +319,7 @@ dense siblings 和 deep chain 在 _n_ 相近时有不同的 cache 行为和 `chi
 
 工程估算时，总成本可拆解为：
 
-```
+```text
 T ≈ α · n_chars + β · n_tags + γ · n_nodes + δ · depth_max
 ```
 
