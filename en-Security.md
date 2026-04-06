@@ -22,7 +22,7 @@ Only the latest minor release of the current major version receives security fix
 Instead, report vulnerabilities privately:
 
 1. **Email:** Send a detailed report to the maintainers via the contact information in the repository.
-2. **GitHub Security Advisories:** Use the [private vulnerability reporting](https://github.com/anthropics/yumeDSL/security/advisories/new) feature on GitHub if available.
+2. **GitHub Security Advisories:** Use the [private vulnerability reporting](https://github.com/chiba233/yumeDSL/security/advisories/new) feature on GitHub if available.
 
 ---
 
