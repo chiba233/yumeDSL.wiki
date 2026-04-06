@@ -1,8 +1,8 @@
 # Contributing
 
-Thank you for your interest in contributing to the yumeDSL ecosystem! This guide covers the development setup, conventions, and process for all packages in the monorepo.
+[Home](Home) | [Security](en-Security)
 
-[Getting Started](en-Getting-Started) | [Security](en-Security)
+Thank you for your interest in contributing! This guide covers how to set up the project, run tests, and submit changes.
 
 ---
 
@@ -10,135 +10,143 @@ Thank you for your interest in contributing to the yumeDSL ecosystem! This guide
 
 | Package | Description |
 |---|---|
-| `yume-dsl-rich-text` | Core DSL parser library -- inline, raw, and block tag parsing with pluggable handlers |
-| `yume-dsl-token-walker` | Token tree traversal and transformation utilities (`walkTokens`, `mapTokens`) |
-| `yume-dsl-markdown-it` | markdown-it plugin for embedding yumeDSL tags inside Markdown documents |
-| `yume-dsl-shiki-highlight` | Shiki-based syntax highlighting plugin for raw code blocks |
+| **`yume-dsl-rich-text`** | Parser core -- text to token tree (this repo) |
+| [`yume-dsl-token-walker`](https://github.com/chiba233/yume-dsl-token-walker) | Interpreter -- token tree to output nodes |
+| [`yume-dsl-shiki-highlight`](https://github.com/chiba233/yume-dsl-shiki-highlight) | Syntax highlighting -- tokens or TextMate grammar |
+| [`yume-dsl-markdown-it`](https://github.com/chiba233/yume-dsl-markdown-it) | markdown-it plugin -- DSL tags inside Markdown |
 
 ---
 
 ## Prerequisites
 
 - **Node.js** >= 18
-- **pnpm** (latest stable recommended)
-- **Git**
+- **pnpm** (recommended) -- `npm install -g pnpm`
 
 ---
 
 ## Getting Started
 
 ```bash
-# Clone the repository
-git clone https://github.com/anthropics/yumeDSL.git
+git clone https://github.com/chiba233/yumeDSL.git
 cd yumeDSL
-
-# Install dependencies
 pnpm install
 
-# Build all packages
-pnpm run build
+# Build
+pnpm build
 
-# Run the full test suite
-pnpm run test
+# Run tests
+pnpm test
 ```
 
 ---
 
 ## Development Workflow
 
-1. **Create a feature branch** from `main`:
+1. Create a branch from `main`:
    ```bash
-   git checkout -b feat/my-feature
+   git checkout -b fix/your-description
    ```
-2. **Make your changes** in the relevant package(s).
-3. **Run lint** and fix any errors:
+2. Make your changes.
+3. Run tests:
    ```bash
-   pnpm run lint
+   pnpm test
    ```
-4. **Run verification** to confirm nothing is broken:
-   ```bash
-   pnpm run verify        # lint + unit tests (normal changes)
-   pnpm run verify:build  # lint + tests + full build (build-impacting changes)
-   ```
-5. **Commit** using the conventions below.
-6. **Open a pull request** against `main`.
+4. Commit with a clear message (see [Commit Conventions](#commit-conventions)).
+5. Open a pull request.
 
 ---
 
 ## Commit Conventions
 
-This project follows [Conventional Commits](https://www.conventionalcommits.org/):
+Use a short prefix to describe the type of change:
 
 | Prefix | Usage |
 |---|---|
-| `feat` | A new feature |
-| `fix` | A bug fix |
-| `docs` | Documentation-only changes |
-| `test` | Adding or updating tests |
-| `refactor` | Code change that neither fixes a bug nor adds a feature |
-| `chore` | Build, CI, or tooling changes |
+| `feat:` | New feature |
+| `fix:` | Bug fix |
+| `docs:` | Documentation only |
+| `test:` | Adding or updating tests |
+| `refactor:` | Code change that neither fixes a bug nor adds a feature |
+| `chore:` | Build, CI, tooling changes |
 
-**Examples:**
+Example:
 
-```
-feat: add walkTokens helper
-fix: inline-close bug for dual-form tags
-docs: update pipe parameter examples
-refactor: consolidate buffer state into BufferState object
+```text
+fix(rich-text): handle escaped pipe inside raw tags
 ```
 
 ---
 
 ## Code Guidelines
 
-- **No `as any`** -- type assertions that bypass the type checker are not accepted in any committed code.
-- **Avoid `any`** -- prefer `unknown`, generics, or union types. Use `any` only at clear library boundaries after exhausting narrower type alternatives.
-- **Prefer type guards** -- use `typeof`, `in`, discriminated unions, or custom type-guard functions instead of type casts.
-- **Zero runtime dependencies** -- the core `yume-dsl-rich-text` package must remain dependency-free. Development dependencies (testing, building) are fine.
-- **Keep exports intentional** -- only export symbols that are part of the public API. Internal helpers should not leak into `index.ts`.
+- **No `as any`** -- fix the type instead of bypassing the checker.
+- **Avoid `any`** -- use it only at clear boundaries when narrower types are exhausted.
+- **Prefer type guards and union narrowing** over type assertions.
+- **Zero dependencies** -- `yume-dsl-rich-text` is dependency-free by design. Do not add runtime dependencies unless discussed first.
+
+---
+
+## Structural Parser Maintenance Boundary
+
+`src/structural.ts` is no longer a small parser helper. In practice it has grown into a broad parser VM / state machine, and large behavior-preserving rewrites are difficult to review safely.
+
+- Pull requests touching `src/structural.ts` should be limited to bug fixes, correctness fixes, and narrowly scoped regression repairs.
+- Do not send feature expansions, cleanup-only refactors, architecture rewrites, or "simplify the parser" PRs for that file unless the maintainer explicitly asked for them first.
+- If a fix must touch `src/structural.ts`, keep the patch minimal and include a reproducer or regression test.
+
+---
+
+## Areas Generally Not Open to Drive-By Contributions
+
+The parser is now at the stage where some parts are more like a language runtime than ordinary application code. Even small "cleanup" changes can silently alter semantics, timing, or hot-path cost.
+
+Unless the maintainer explicitly asked for the work first, please avoid PRs in the following areas:
+
+- **Parser hot-path rewrites** in `src/structural.ts`, `src/parse.ts`, or `src/render.ts`. Avoid architecture rewrites, parser simplification passes, VM-to-recursion rewrites, or style-only refactors.
+- **Public contract reshaping** for parser options and output semantics. Do not widen `StructuralParseOptions`, move render-only fields into structural APIs, or unify `parseRichText.position` with `parseStructural.position`.
+- **Performance-sensitive abstraction changes**. Avoid wrapper layers, convenience helpers, object reshaping, or extra passes on the main parse path unless benchmarked and justified.
+- **Cleanup-only rewrites of position tracking or error routing**. If you touch `baseOffset`, `tracker`, `_meta`, or the internal error channel, explicitly explain which semantic boundary is preserved.
+
+These areas are not "never touch"; they are "maintainer-led only" unless there is a concrete bug, regression, or requested task.
+
+---
+
+## Required When Touching Parser Internals
+
+If a contribution touches parser internals or parser-facing public contracts, the PR is expected to include:
+
+- A minimal reproducer for the bug or regression being fixed
+- The smallest relevant test coverage
+- If timing/order behavior is affected: explicit notes about `onError` order, handler call order, or `createId` consumption order
+- If source positions are affected: confirmation of which contract is preserved (`parseStructural` owns raw source truth; `parseRichText` owns normalized render truth)
+- If English or Chinese docs describe the touched contract: update both, not just one side
 
 ---
 
 ## Testing
 
-- All new parser or API behavior must have at least one corresponding test.
-- Golden/snapshot tests live alongside each package's test directory.
-- Run fast unit tests:
-  ```bash
-  pnpm run test:dsl
-  ```
-- Run the full test suite:
-  ```bash
-  pnpm run test
-  ```
-- Do **not** modify existing test expectations without clearly explaining why the old expectation was incorrect.
-- When adding a new tag form, handler helper, or utility, include both positive and negative test cases.
+- Tests live in the `tests/` directory.
+- When fixing a bug, add a test case that reproduces the issue before writing the fix.
+- Do not modify existing tests without discussion. If a test seems wrong, open an issue first.
 
 ---
 
 ## Reporting Bugs
 
-Please use the [bug report template](https://github.com/chiba233/yumeDSL/issues/new?template=bug_report.yml) on GitHub. Include:
+Please use the [Bug Report](https://github.com/chiba233/yumeDSL/issues/new?template=bug_report.yml) template. Include:
 
-- A **minimal reproduction** (smallest possible input that triggers the bug)
-- **Expected** vs. **actual** behavior
-- **Node.js version** and **operating system**
-- The **package version** (`yume-dsl-rich-text` version from `package.json`)
+1. Which package and version is affected
+2. Minimal reproduction code
+3. Expected vs actual behavior
 
 ---
 
 ## Suggesting Features
 
-Open a [feature request issue](https://github.com/chiba233/yumeDSL/issues/new?template=feature_request.yml). Please:
-
-- Describe the **use case** before proposing a solution
-- Explain why existing APIs or workarounds are insufficient
-- If possible, sketch the desired API surface (function signatures, option names)
+Use the [Feature Request](https://github.com/chiba233/yumeDSL/issues/new?template=feature_request.yml) template.
 
 ---
 
 ## License
 
-By contributing you agree that your contributions will be licensed under the [MIT License](https://opensource.org/licenses/MIT).
-
-All packages in the yumeDSL monorepo are released under the MIT License.
+By contributing, you agree that your contributions will be licensed under the [MIT License](https://opensource.org/licenses/MIT).

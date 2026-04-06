@@ -8,76 +8,55 @@
 
 | Version | Supported |
 |---|---|
-| 1.0.x | Yes -- actively maintained |
-| 0.1.x | No -- please upgrade to 1.0.x |
+| 1.x | Yes |
+| 0.x | No (development) |
 
-Only the latest minor release of the current major version receives security fixes.
+> For detailed security considerations and a safe UGC tutorial, see the [Security wiki page](https://github.com/chiba233/yumeDSL/wiki/en-Security) and [Safe UGC Chat tutorial](https://github.com/chiba233/yumeDSL/wiki/en-Tutorial-Safe-UGC).
 
 ---
 
 ## Reporting a Vulnerability
 
-**Please do not open a public GitHub issue for security vulnerabilities.**
+**Please do not open a public issue for security vulnerabilities.**
 
-Instead, report vulnerabilities privately:
+Instead, report them privately via one of the following:
 
-1. **Email:** Send a detailed report to the maintainers via the contact information in the repository.
-2. **GitHub Security Advisories:** Use the [private vulnerability reporting](https://github.com/chiba233/yumeDSL/security/advisories/new) feature on GitHub if available.
+- **GitHub private vulnerability reporting**: Go to the [Security](https://github.com/chiba233/yumeDSL/security/advisories/new) tab and click "Report a vulnerability".
+- **Email**: Send details to the repository maintainer (see GitHub profile).
 
 ---
 
 ## What to Include
 
-When reporting a security issue, please provide:
-
-- **Description** of the vulnerability and its potential impact
-- **Affected version(s)** of the package
-- **Steps to reproduce** -- a minimal code example or input string that demonstrates the issue
-- **Suggested fix** (if you have one)
-- Your **name/handle** for credit in the advisory (optional)
+1. Description of the vulnerability
+2. Steps to reproduce
+3. Affected version
+4. Impact assessment (if known)
 
 ---
 
 ## What to Expect
 
-- **Acknowledgment** within 48 hours of your report
-- **Assessment** of severity and impact within one week
-- A **fix or mitigation** published as a patch release, with credit to the reporter (unless anonymity is requested)
-- A **public advisory** after the fix is released, describing the issue at a high level
-
-We will not take legal action against researchers who report vulnerabilities in good faith and follow responsible disclosure practices.
+- Acknowledgment within **48 hours**
+- Status update within **7 days**
+- A fix or mitigation plan for confirmed vulnerabilities
 
 ---
 
 ## Scope
 
-The following are in scope for security reports:
+This policy covers `yume-dsl-rich-text`. It does **not** cover:
 
-- **Denial of service** -- inputs that cause the parser to hang, crash, or consume unbounded memory
-- **Prototype pollution** -- handler output or token objects that modify `Object.prototype` or other built-in prototypes
-- **Unexpected code execution** -- any path through the parser or handler pipeline that executes arbitrary code not provided by the caller
-- **Information leakage** -- internal state or configuration exposed unintentionally through token output
-
-The following are **out of scope** (by design, not bugs):
-
-- **HTML/XSS injection via rendered output** -- yume-dsl-rich-text is a parser, not a renderer. Output sanitization is the responsibility of the rendering layer (your application or a rendering library like `yume-dsl-rich-text-vue`).
-- **Malformed input producing unexpected tokens** -- the parser is designed to degrade gracefully; unrecognized tags are passed through as literal text. This is intended behavior.
+- Vulnerabilities in rendering layers you build on top of the parser (that is your application code)
+- Denial of service via extremely large input. Use `depthLimit` and input size limits in your application
 
 ---
 
 ## Known Security Considerations
 
-### URL Sanitization
-
-The parser does not validate or sanitize URLs in tag arguments (e.g., `$$link(text|javascript:alert(1))$$`). URL validation and sanitization must be handled by the tag handler or the rendering layer. If you accept user-generated content, always sanitize URLs before rendering them as `href` attributes.
-
-### Raw Tag Content
-
-Raw tags (`$$code(lang)% ... %end$$`) capture content verbatim without any escaping or sanitization. If you render raw content as HTML, you must escape it appropriately in your rendering layer to prevent XSS.
-
-### Depth Limit
-
-The parser supports a `depthLimit` option to prevent deeply nested input from causing stack overflows. If you parse untrusted input, set a reasonable `depthLimit` (the default is sufficient for most use cases).
+- **URL sanitization**: The parser does not validate URLs. If you render `link` tags as `<a>` elements, sanitize the `url` field in your rendering layer.
+- **Raw content**: `raw` tag content is passed through as-is. If you render it as HTML, escape it appropriately.
+- **Depth limit**: For untrusted input, configure a reasonable `depthLimit` and input size limit in the application layer.
 
 ---
 
