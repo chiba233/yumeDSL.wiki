@@ -211,18 +211,34 @@ const tokens = parseRichText("$$bold(hi)$$ and $$bold(hi)$$", {
 
 ---
 
-## Performance
+## Performance (v1.1.9)
 
-This section is now fixed to the `1.1.6` baseline and will not be re-measured for later patch releases.
-
-Measured on `1.1.6` with ~200 KB input (`204,804` bytes), comparing `createEasyStableId` against the default sequential ID generator.
+Measured on `1.1.9` with ~200 KB input (`204,804` bytes), comparing `createEasyStableId` against the default sequential ID generator.
 Test environment: HiSilicon TaiShan-v110 (Kunpeng 920) 24-core aarch64 / 32 GB / Node v24.14.0.
-20 samples per case (with warmup).
+5 independent process runs, 20 samples each (with warmup), reporting median of medians.
 
 | API | Default path | stableId | Notes |
 |-----|--------------|----------|-------|
-| parseRichText | ~20.54 ms | ~25.44 ms | ~23.9% extra overhead |
-| parseStructural | ~19.25 ms | N/A | Structural trees do not generate token ids, so `createId` is not consumed |
+| parseRichText | ~23.3 ms | ~29.9 ms | ~28% extra overhead |
+| parseStructural | ~20.9 ms | N/A | Structural trees do not generate token ids, so `createId` is not consumed |
 
 The conclusion needs to be split by API: `parseRichText` pays a consistent double-digit percentage overhead because it generates a stable ID for every token, while `parseStructural` does not generate ids at all, so there is no meaningful "default ID vs stableId" comparison there.
-The absolute `parseRichText` cost is still modest: FNV-1a is streamed character-by-character and Map-based deduplication is O(1), so on this 200 KB document the extra work is roughly `~4.9 ms`.
+The absolute extra cost of `parseRichText` is roughly `~6.6 ms` on this 200 KB document.
+
+### Complexity notes
+
+`1.1.9` introduced two structural optimizations to the default fingerprint hash:
+
+1. **Child-array caching**: the generator closure maintains a `WeakMap<TextToken[], number>`.
+   Because `createToken`'s `{ ...draft, id }` spread shares the `draft.value` array reference,
+   child arrays are always pre-cached in the bottom-up `createToken` flow. Each `hashDraft`
+   call drops from O(subtree size) to O(type.length), reducing total hashing cost across a
+   full parse from **O(N × depth)** to **O(N)**.
+
+2. **Iterative collection + bottom-up hashing**: for manually constructed deep `TokenDraft`
+   trees (not via `createToken`), an iterative DFS collects uncached arrays and hashes them
+   in reverse order — fully stack-safe, no recursion.
+
+For flat documents (the dominant shape in this benchmark) these optimizations have negligible
+impact — leaf token values are strings with no subtree traversal. The real benefit is in
+deep-nesting scenarios: trees with thousands of levels no longer trigger O(N²) redundant traversal.

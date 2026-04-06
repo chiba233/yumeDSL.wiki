@@ -214,18 +214,31 @@ const tokens = parseRichText("$$bold(hi)$$ and $$bold(hi)$$", {
 
 ---
 
-## 性能
+## 性能（v1.1.9）
 
-这一节固定记录 `1.1.6` 基线，不再随之后的补丁版重测。
-
-下面是 `1.1.6` 的实测基准（~200 KB 输入，`204,804` bytes），对比开启 `createEasyStableId` 和默认顺序 ID 的开销。
+下面是 `1.1.9` 的实测基准（~200 KB 输入，`204,804` bytes），对比开启 `createEasyStableId` 和默认顺序 ID 的开销。
 测试环境：HiSilicon TaiShan-v110（鲲鹏 920）24 核 aarch64 / 32 GB / Node v24.14.0。
-每项 20 次采样（含 warmup）。
+5 次独立进程运行，每次 20 次采样（含 warmup），取中位数的中位数。
 
-| API             | 默认路径   | stableId | 说明                    |
-|-----------------|--------|----------|-----------------------|
-| parseRichText   | ~20.54 ms | ~25.44 ms | ~23.9% 额外开销          |
-| parseStructural | ~19.25 ms | 不适用      | 结构树不生成 token id，因此不消费 `createId` |
+| API             | 默认路径    | stableId  | 说明                                               |
+|-----------------|-----------|-----------|--------------------------------------------------|
+| parseRichText   | ~23.3 ms  | ~29.9 ms  | ~28% 额外开销                                       |
+| parseStructural | ~20.9 ms  | 不适用       | 结构树不生成 token id，因此不消费 `createId`                  |
 
-结论需要分开看：`parseRichText` 会为每个 token 额外生成稳定 ID，所以在这组输入上出现了稳定的两位数百分比开销；`parseStructural` 不生成 `id`，因此这里没有“默认 ID vs stableId”的对比意义。
-不过 `parseRichText` 的绝对值仍然不大——FNV-1a 的 streaming hash 是逐字符 feed，Map 查重也是 O(1)，所以 200 KB 文档里额外成本大约是 `~4.9 ms` 量级。
+结论需要分开看：`parseRichText` 会为每个 token 额外生成稳定 ID，所以在这组输入上出现了稳定的两位数百分比开销；`parseStructural` 不生成 `id`，因此这里没有”默认 ID vs stableId”的对比意义。
+`parseRichText` 的绝对额外成本大约是 `~6.6 ms` 量级。
+
+### 复杂度说明
+
+`1.1.9` 对默认指纹哈希做了两项结构性优化：
+
+1. **子数组缓存**：生成器闭包内维护 `WeakMap<TextToken[], number>`。`createToken` 的
+   `{ ...draft, id }` 展开共享了 `draft.value` 的数组引用，所以自底向上流程中子数组
+   一定已被缓存。单次 `hashDraft` 从 O(子树大小) 降为 O(type.length)，整棵树的总哈希
+   成本从 **O(N × depth)** 降为 **O(N)**。
+
+2. **迭代收集 + 自底向上哈希**：对手动构造的深层 `TokenDraft`（不经过 `createToken`），
+   用迭代 DFS 收集未缓存数组，逆序哈希，完全无递归，栈安全。
+
+对扁平文档（本基准的主要形状）这两项优化影响不大——叶子 token 的 value 是字符串，
+不存在子树遍历。真正受益的是深嵌套场景：千层级别的树不再触发 O(N²) 重复遍历。
