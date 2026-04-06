@@ -118,7 +118,7 @@ refactor: consolidate buffer state into BufferState object
 
 ## Reporting Bugs
 
-Please use the [bug report template](https://github.com/anthropics/yumeDSL/issues/new?template=bug_report.md) on GitHub. Include:
+Please use the [bug report template](https://github.com/chiba233/yumeDSL/issues/new?template=bug_report.yml) on GitHub. Include:
 
 - A **minimal reproduction** (smallest possible input that triggers the bug)
 - **Expected** vs. **actual** behavior
@@ -129,7 +129,7 @@ Please use the [bug report template](https://github.com/anthropics/yumeDSL/issue
 
 ## Suggesting Features
 
-Open a [feature request issue](https://github.com/anthropics/yumeDSL/issues/new?template=feature_request.md). Please:
+Open a [feature request issue](https://github.com/chiba233/yumeDSL/issues/new?template=feature_request.yml). Please:
 
 - Describe the **use case** before proposing a solution
 - Explain why existing APIs or workarounds are insufficient
