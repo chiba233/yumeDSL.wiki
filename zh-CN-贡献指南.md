@@ -129,7 +129,8 @@ refactor: consolidate buffer state into BufferState object
 
 ## 建议新功能
 
-请发起 [功能请求 Issue](https://github.com/anthropics/yumeDSL/issues/new?template=feature_request.md)，请：
+请发起 [功能请求 Issue](https://github.com/chiba
+233/yumeDSL/issues/new?template=feature_request.md)，请：
 
 - 在提出解决方案之前先描述**使用场景**
 - 说明现有 API 或替代方案为何不足
