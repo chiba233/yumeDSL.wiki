@@ -29,7 +29,7 @@
 
 ```bash
 # 克隆仓库
-git clone https://github.com/anthropics/yumeDSL.git
+git clone https://github.com/chiba233/yumeDSL.git
 cd yumeDSL
 
 # 安装依赖
