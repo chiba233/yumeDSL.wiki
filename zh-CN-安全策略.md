@@ -23,7 +23,7 @@
 
 1. **邮件：** 通过仓库中的联系方式向维护者发送详细报告。
 2. **GitHub 安全公告：** 如可用，使用 GitHub
-   的[私密漏洞报告](https://github.com/anthropics/yumeDSL/security/advisories/new)功能。
+   的[私密漏洞报告](https://github.com/chiba233/yumeDSL/security/advisories/new)功能。
 
 ---
 
