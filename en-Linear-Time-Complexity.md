@@ -5,6 +5,331 @@
 This page explains why both `parseStructural` and `parseRichText` run in **Θ(n)** time, what _n_
 means, and what controls the hidden constant factor in practice.
 
+The first two sections give a quick visual tour — a pipeline diagram and a worked example —
+before the formal argument. Readers who only want intuition can stop after the tour.
+
+---
+
+## Quick tour 1: full pipeline
+
+The diagram below lists every step `parseRichText("...", options)` actually takes,
+based on the current implementation in parse.ts / resolveOptions.ts / structural.ts /
+scanner.ts / render.ts / builders.ts. No ellipses, no "and so on" — every function
+named here corresponds to a locatable piece of source.
+
+```text
+text: string
+options: ParseOptions   ← handlers / blockTags / allowForms / syntax / tagName /
+                          createId / onError / position
+       │
+       ▼
+parseRichText(text, options)               (parse.ts:163)
+       │
+       ├── if (!text) return [];           ← empty-string short-circuit, none of the stages below run
+       │
+       ├── base = resolveParsePipelineBase(text, options)         (parse.ts:135)
+       │       │
+       │       ├── gating = buildGatingContext(handlers, allowForms)   (resolveOptions.ts)
+       │       │       └── splits handlers into inline / raw / block buckets, computes
+       │       │           registeredTags and allowInline — the indices the gating layer needs
+       │       │
+       │       ├── blockTagSet = resolveBlockTags(gating.handlers, options.blockTags)   (parse.ts:79)
+       │       │       └── deriveBlockTags first auto-derives a lookup from
+       │       │           handler.raw / handler.block; if options.blockTags overrides any tag,
+       │       │           the user declaration replaces the derived entry only for those tags
+       │       │
+       │       └── resolved = resolveBaseOptions(text, options)        (resolveOptions.ts)
+       │               └── resolves the final syntax / tagName / tracker (a PositionTracker
+       │                   is constructed when options.position is enabled, otherwise null)
+       │
+       ├── seed = 0; createId = options.createId ?? (() => `rt-${seed++}`)
+       │
+       ├── renderCtx = createRenderContextFromBase(text, base, createId)   (parse.ts:144)
+       │       └── packs source / handlers / registeredTags / allowInline /
+       │           blockTagSet / tracker / syntax / createId into a RenderContext.
+       │           Note: only the tracker is shared with structural — not its final span semantics.
+       │
+       └── return withLegacyAmbientState(syntax, tagName, createId, () =>
+                renderNodes(
+                    parseStructuralWithResolved(text, base.resolved, base.gating, options.onError),
+                    renderCtx,
+                    "root",
+                ),
+           )
+              │
+              │   ▲ withLegacyAmbientState is the compatibility shim (parse.ts:101):
+              │     it temporarily injects ambient state via withSyntax /
+              │     withTagNameConfig / withCreateId so legacy utilities that don't
+              │     accept ctx still work. suppressDeprecation keeps the shim itself
+              │     from emitting warnings.
+              ▼
+parseStructuralWithResolved(text, resolved, gating, onError)         (structural.ts)
+       │
+       └── parseNodesWithFactory(text, factory, depth=0, insideArgs=false,
+                                 baseOffset=0, syntax, tagName, gating,
+                                 tracker, onError)
+              │
+              ├── Closure-local syntax tokens: endTag / escapeChar / tagPrefix / tagOpen /
+              │   tagClose / tagDivider / rawOpen / rawClose / blockOpen / blockClose
+              │   are pulled out of syntax once and only read inside the main loop.
+              │
+              ├── Internal helpers:
+              │     · pushNode / appendBuf / flushBuffer (structural.ts:284)
+              │       — flushBuffer uses a segment-pair fast path for 1- or 2-segment buffers,
+              │         avoiding any temporary array allocation
+              │     · pushChildFrame / completeChild (structural.ts:340)
+              │     · tryPushInlineChild (structural.ts:453)
+              │       — gating check + flushBuffer + makeFrame + push, all in one
+              │     · buildComplexMeta (structural.ts:408) — meta and span for raw / block
+              │
+              ├── stack: ParseFrame[] = [makeFrame(text, 0, false, 0)]
+              │     — this is the explicit stack that replaced recursion in 1.1.2
+              │
+              └── while (stack.length > 0) {                          (structural.ts:484)
+                      const frame = stack[stack.length - 1];
+
+                      ── Branch A: frame done (488)
+                         if (frame.i >= frame.textEnd) {
+                             if (frame.closingEndTag !== null) {
+                                 // inline frame ran off the end without closing:
+                                 //   emitError("INLINE_NOT_CLOSED")
+                                 //   pop, return the tag header to the parent buf as plain text
+                             } else {
+                                 flushBuffer(frame); pop();
+                                 if (returnKind === null) return frame.nodes;  // root exit
+                                 completeChild(frame);                          // hand result to parent
+                             }
+                             continue;
+                         }
+
+                      ── Branch B: escape sequence (518)
+                         readEscapedSequence(frameText, i, syntax)
+                             ↓ on an escape-char hit, checks escapableTokens in length-descending order
+                         on match: flushBuffer → pushNode(factory.escape(...)) → i = next
+
+                      ── Branch C: inline frame's argClose detection (535)
+                         Entered only when frame.closingEndTag !== null:
+                             if (startsWith(tagClose, i)) {
+                                 if (parenDepth > 0) {        // bare inner (
+                                     parenDepth--; appendBuf; i += tagClose.length
+                                 } else if (startsWith(endTag, i)) {     // )$$
+                                     flushBuffer; pop; completeChild     // inline close
+                                 } else if (startsWith(rawOpen, i)) {    // )%
+                                     call findRawClose, run gating check, then
+                                     push raw child frame OR fall back to text
+                                 } else if (startsWith(blockOpen, i)) {  // )*
+                                     call findBlockClose, push blockArgs child frame
+                                     (two phases: args first, then content frame)
+                                 } else {
+                                     // a lone ) — neither close nor a known suffix → plain char
+                                     appendBuf; i++
+                                 }
+                             }
+                         (after Branch C runs, the loop `continue`s — D / E / F are skipped)
+
+                      ── Branch D: unexpected endTag in a non-inline frame
+                         else if (startsWith(endTag, i)) {
+                             // endTag found where it shouldn't be: emitError and skip past
+                         }
+
+                      ── Branch E: separator inside args
+                         else if (frame.insideArgs && startsWith(tagDivider, i)) {
+                             flushBuffer; pushNode(factory.separator(...)); i++
+                         }
+
+                      ── Branch F: tag header
+                         info = readTagStartInfo(frameText, i, syntax, tagName)
+                             ↓ internally: startsWith(tagPrefix) + char-class check on the name
+                         if info != null:
+                             closer = getTagCloserType(frameText, info, syntax, blockTagSet)
+                                 ↑ this is the **only** place that calls findTagArgClose,
+                                   to decide form (inline / raw / block) at root/block level
+                             dispatch on closer:
+                                 inline → tryPushInlineChild
+                                 raw    → buildComplexMeta + push raw child frame directly
+                                 block  → buildComplexMeta + push blockArgs child frame
+                             if gating rejects: degrade to text, appendBuf the entire tag header
+
+                      ── Branch G: bare ( counter inside an inline frame
+                         else if (frame.closingEndTag !== null && startsWith(tagOpen, i)) {
+                             parenDepth++; appendBuf; i++
+                         }
+
+                      ── Branch H: fallback text
+                         else { appendBuf; i++; }
+                  }
+       │
+       │   parseNodesWithFactory returns StructuralNode[]
+       │   (the factory tags each node as IndexedStructuralNode for the render layer)
+       ▼
+Helper scans (only triggered at root/block level — never per inline-nesting level):
+   · findTagArgClose   (scanner.ts) — used by getTagCloserType, runs once per new tag header
+   · findBlockClose    (scanner.ts) — block-form close boundary search, manages its own depth
+   · findRawClose      (scanner.ts) — raw-form close boundary search
+   · findInlineClose   (scanner.ts) — legacy path; the inline-frame main loop never enters it
+
+       │
+       ▼
+renderNodes(structuralNodes, renderCtx, "root")             (render.ts)
+       │
+       ├── Explicit-stack walk over each IndexedStructuralNode:
+       │     · text     node → mergeTextToken (merges with the previous adjacent text token)
+       │     · escape   node → readEscaped → emit createTextToken
+       │     · separator     → only meaningful inside an args context
+       │     · inline   node → look up handlers[tag], call handler({ args, ctx, ... })
+       │                      handler may call materializeTextTokens(children, ctx)
+       │     · raw      node → handler.raw({ raw, ctx, ... })
+       │     · block    node → handler.block({ args, body, ctx, ... })
+       │                      surrounded by normalizeBlockTagContent /
+       │                      consumeBlockTagTrailingLineBreak for line-break handling
+       │
+       ├── Tokens returned by handlers go through appendToken:
+       │     · type === "text" → mergeTextToken (merge with adjacent text)
+       │     · everything else → push directly
+       │
+       └── materializeTextTokens(children, ctx)         (builders.ts)
+              └── On entry, checks the WeakSet `materializedArrays`
+                  (builders.ts:83–86): if the child array has already been materialized,
+                  return immediately and skip walking the subtree again.
+                  This is the change that killed the render-layer O(n²) in 1.1.2.
+       │
+       ▼
+TextToken[] — this is the final return value of parseRichText
+```
+
+Three places in this diagram are worth a second look — they are exactly the spots
+that turned the pre-1.1.2 O(n²) into Θ(n):
+
+- **Branch C (inline argClose) is fully resolved inside the main loop.** When it
+  sees `)`, it uses `parenDepth` together with the suffix (`$$` / `%` / `*`) to
+  decide on the spot whether this is an inline close, a raw form, or a block form.
+  There is no "scan ahead again to find the closer" step. Before 1.1.2 this used
+  to call `findInlineClose` / `findTagArgClose`, re-sweeping the tail at every
+  inline level — that was O(n·d) at depth _d_.
+- **`findTagArgClose` in Branch F still exists**, but it only runs once at the
+  moment a new tag header appears, to decide its form. Total calls ≤ number of
+  tag headers ≤ O(n), and each call is itself a single forward sweep, so the
+  whole thing stays linear.
+- **The render-layer WeakSet dedup** guarantees each `TextToken[]` subtree is
+  fully materialized at most once. Even if a handler calls `materializeTextTokens`
+  on the same children multiple times, the second call returns immediately
+  instead of re-walking the subtree.
+
+If you want to see how this diagram plays out on a concrete input step by step,
+read on to "Quick tour 2".
+
+---
+
+## Quick tour 2: a per-iteration worked example
+
+To avoid hand-waving with ellipses, the table below lists **every iteration** of
+the `parseNodesWithFactory` main loop. The input simultaneously exercises a tag
+header, an inline nesting, plain text, and the inline-close cascade (n = 23):
+
+```text
+index: 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22
+char : h  i        $  $  b  (  w  o  $  $  i  (  r  l  d  )  $  $  )  $  $  !
+```
+
+Relevant tokens under the default syntax: `tagPrefix = "$$"`, `tagOpen = "("`,
+`tagClose = ")"`, `endTag = ")$$"` (length 3). The inline frame's close detection
+first matches `tagClose` and then matches `endTag` starting at the same `i`
+(structural.ts:539, :549).
+
+Initial state: `stack = [root]`, where root is built by
+`makeFrame(text, 0, false, 0)` with `textEnd = 23` and `closingEndTag = null`.
+
+Legend for the table:
+
+- **frame** is the top of the stack (`b` / `i` denote inline child frames named by their
+  `tag`; `R` is the root).
+- **stack** shows the entire stack at the start of the iteration (top on the right).
+- **i₀ → i₁** is `frame.i` before and after the iteration.
+- **branch** identifies the source-level branch actually taken (line numbers are
+  current structural.ts).
+- **buf / nodes** is the cumulative state of *that frame* after this iteration.
+
+| #  | frame | stack       | i₀ → i₁ | branch taken (line)                                                                                                                                                                                                                                                                                                                                                                                                                                                              | accumulated state of this frame                                                                  |
+|----|-------|-------------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
+| 1  | R     | [R]         | 0 → 1   | frame not done (488) → escape miss (518) → closingEndTag === null, skip inline argClose block (535) → unexpected endTag miss (non-inline branch) → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                              | R.buf = "h"                                                                                      |
+| 2  | R     | [R]         | 1 → 2   | same path as #1, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                       | R.buf = "hi"                                                                                     |
+| 3  | R     | [R]         | 2 → 3   | same as above, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                         | R.buf = "hi "                                                                                    |
+| 4  | R     | [R]         | 3 → 7   | escape miss → closingEndTag null → unexpected endTag miss → `readTagStartInfo` matches `$$b(`: tagPrefix `$$` at 3, name `b` at 5, tagOpen `(` at 6. Then `getTagCloserType` → `findTagArgClose` decides this is the inline form → `tryPushInlineChild` (453): flushBuffer pushes [0,3) as text node "hi " into R.nodes, builds child frame `b` and pushes it; child has `b.i = info.argStart = 7`, `b.closingEndTag = ")$$"`, `b.tagStartI = 3`, `b.argStartI = 7`. Stack top is now `b`; next iteration starts on `b`. | R.nodes = [text "hi "]; R.buf cleared                                                            |
+| 5  | b     | [R, b]      | 7 → 8   | escape miss → closingEndTag !== null enters inline argClose block (535): startsWith(")", 7) → false → readTagStartInfo at 7 → 'w' is not tagPrefix → falls through to inline frame's `tagOpen` counter branch (`startsWith("(", 7)` → false) → appendBuf                                                                                                                                                                                                                          | b.buf = "w"                                                                                      |
+| 6  | b     | [R, b]      | 8 → 9   | same path as #5, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                       | b.buf = "wo"                                                                                     |
+| 7  | b     | [R, b]      | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo matches `$$i(`: tagPrefix at 9, name `i` at 11, tagOpen at 12. `getTagCloserType` → `findTagArgClose` decides inline → `tryPushInlineChild`: flushBuffer pushes "wo" as text node into b.nodes; pushes child frame `i` with `i.i = 13`, `i.closingEndTag = ")$$"`, `i.tagStartI = 9`, `i.argStartI = 13`                                                                                                                          | b.nodes = [text "wo"]; b.buf cleared                                                              |
+| 8  | i     | [R, b, i]   | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' is not tagPrefix → tagOpen "(" miss → appendBuf                                                                                                                                                                                                                                                                                                                                                              | i.buf = "r"                                                                                      |
+| 9  | i     | [R, b, i]   | 14 → 15 | same as #8, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                            | i.buf = "rl"                                                                                     |
+| 10 | i     | [R, b, i]   | 15 → 16 | same as #8, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                            | i.buf = "rld"                                                                                    |
+| 11 | i     | [R, b, i]   | 16 → 19 | escape miss → tagClose ")" at 16 hits (539), i.parenDepth === 0 → enters endTag check (549): startsWith(")$$", 16) → chars 16,17,18 = `)$$` → true → inline close path: flushBuffer pushes "rld" as text node into i.nodes → `stack.pop()` → `completeChild(i)`: closeStart = 16, nextI = closeStart + endTag.length = 19, pushes `factory.inline("i", i.nodes, meta)` into `b.nodes` and sets `b.i = 19`. Stack top returns to `b`. | frame `i` is gone; b.nodes = [text "wo", inline "i"(...)]                                        |
+| 12 | b     | [R, b]      | 19 → 22 | escape miss → tagClose ")" at 19 hits, b.parenDepth === 0 → endTag check: chars 19,20,21 = `)$$` → true → inline close: flushBuffer (b.buf empty, no-op) → pop → completeChild(b): closeStart = 19, nextI = 22, pushes `factory.inline("b", b.nodes, meta)` into R.nodes and sets R.i = 22                                                                                                                                                                                          | frame `b` is gone; R.nodes = [text "hi ", inline "b"(...)]                                        |
+| 13 | R     | [R]         | 22 → 23 | escape miss → closingEndTag null, skip inline argClose block → unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                                                                                          | R.buf = "!"                                                                                      |
+| 14 | R     | [R]         | 23      | `frame.i >= frame.textEnd` (488) hits → flushBuffer pushes "!" as text node into R.nodes → pop → returnKind === null → `return frame.nodes`                                                                                                                                                                                                                                                                                                                                       | R.nodes = [text "hi ", inline "b"(...), text "!"]                                                |
+
+The main loop runs **14 iterations total** to consume 23 source positions plus
+2 inline pops. You can verify:
+
+- **Char-consuming iterations** (#1–#3, #5–#6, #8–#10, #13) = 9, exactly matching
+  the 9 plain text characters `h i ␠ w o r l d !`. Each one strictly advances `i`
+  by 1.
+- **Tag-header jump iterations** (#4, #7) = 2. Each one lets the parent frame jump
+  `i` past an entire `$$X(` header (4 characters) in one step. Those 4 positions
+  are then consumed by the child frame in its own subsequent scanning — so at the
+  final-frame level every position still belongs to exactly one frame.
+- **Inline-close iterations** (#11, #12) = 2. Each one advances `i` past `)$$`
+  (3 characters); again, those 3 positions are accounted for in the parent frame
+  as parent-frame consumption, with no overlap across frames.
+- **Frame-done iteration** (#14) = 1, no character consumed.
+
+Add up "the 4-character jump when the parent pushes a child" with "the child's own
+subsequent character-by-character scan", and every source position is consumed by
+exactly one frame at the final-frame level. This is the invariant the formal
+section below proves rigorously.
+
+### Helper-scan inventory for the same input
+
+Outside the main loop, this input triggers the following helper scans (all from
+scanner.ts, **only at root/block level**):
+
+| call site                  | start | end | scanned interval | length |
+|----------------------------|-------|-----|------------------|--------|
+| `findTagArgClose` (#4)     | 7     | 19  | [7, 19)          | 12     |
+| `findTagArgClose` (#7)     | 13    | 16  | [13, 16)         | 3      |
+
+The second `findTagArgClose` runs in a deeper context (frame `b` is already an
+inline child), but the caller is **not** the inline frame itself — it is
+`getTagCloserType` doing a one-shot form decision for the **new tag** `$$i(`.
+Physically that call is nested inside an inline frame, but semantically it is
+still root/block-level form detection because `getTagCloserType` only fires when
+`readTagStartInfo` first encounters a new tag header. That is a fundamentally
+different cost model from "rescan the closer at every inline nesting level":
+the former costs O(number-of-tag-headers), the latter costs O(depth · n) and
+gave the old O(n²).
+
+Helper scans cover 12 + 3 = 15 characters total, partially overlapping with the
+23 positions consumed by the main loop. Total work stays inside
+`n + Σ(helper-scan lengths) = O(n)`, matching the closed-form bound
+`T_structural(n) ≤ k·n + s·n` from the "Formal upper bound → Per-iteration work"
+subsection below.
+
+### Key observations
+
+1. **`i` is strictly monotonic.** Across all 14 iterations `frame.i` either stays
+   the same (frame-done pop in #14) or strictly increases. No branch ever rewinds
+   `i`.
+2. **Inline close needs no lookahead.** At #11 / #12, after seeing `)`, the parser
+   does **one extra** `startsWith(")$$", i)` check and that completes the form
+   decision — `findInlineClose` is never called. This is the change that took
+   inline nesting from O(n·d) down to O(n) in 1.1.2.
+3. **Helper scans are enumerable.** This input produces only 2 `findTagArgClose`
+   calls — independent of inline nesting depth. They are triggered by the
+   root/block-level form-decision path, not by "one rescan per inline level".
+   That is the structural reason the asymptotic bound stays linear.
+
+Stretch this table out to n = 200,000 and both the iteration count and the total
+helper-scan coverage grow linearly — which is exactly what the formal section
+below proves rigorously.
+
 ---
 
 ## Core claim
@@ -248,23 +573,38 @@ number of source characters, so _n = c · d + O(1)_ and **Θ(n) = Θ(d)**.
 
 ---
 
-## Empirical constants (v1.1.7)
+## Empirical constants (v1.1.9)
 
-All times are from the [Performance](en-Performance) page, same environment (Kunpeng 920 / Node v24.14.0).
+Environment: Kunpeng 920 / aarch64 / Node v24.14.0. The numbers below were
+re-run directly against the current workspace, and **all four cells come from
+the same benchmark script** (`.tmp/bench-pos-single.mjs`) with identical
+methodology:
 
-### Full-document parse (~200 KB, n = 204,803)
+- Input: fixed fixture, n = 204,803 bytes (~200 KB)
+- Each cell = 20 **fresh cold-boot node processes**, run **strictly
+  sequentially** with no concurrency, so JIT / heap state never leaks across
+  trials
+- Inside each process: 100 warmups (so V8 fully tier-ups the parser — anything
+  less leaves the measurement bimodal because the optimization threshold may or
+  may not have fired by call 31) → 15 measurement runs, take the **per-process
+  median** as that process's representative sample
+- The reported ms = arithmetic mean of the 20 per-process medians;
+  ns/cu = ms × 10⁶ / n
 
-| API               | Time     | Per code unit |
-|-------------------|----------|---------------|
-| `parseRichText`   | ~30.6 ms | ~149 ns       |
-| `parseStructural` | ~23.3 ms | ~114 ns       |
+### Full parse + position-tracking overhead (~200 KB, n = 204,803)
 
-### With position tracking (~200 KB, n = 204,840)
+| API               | tracking off              | tracking on                | overhead |
+|-------------------|---------------------------|----------------------------|----------|
+| `parseRichText`   | 25.58 ms (124.9 ns/cu)    | 34.06 ms (166.3 ns/cu)     | +33.2%   |
+| `parseStructural` | 17.75 ms (86.7 ns/cu)     | 22.61 ms (110.4 ns/cu)     | +27.4%   |
 
-| API               | Time      | Per code unit |
-|-------------------|-----------|---------------|
-| `parseRichText`   | ~34.07 ms | ~166 ns       |
-| `parseStructural` | ~18.49 ms | ~90 ns        |
+These are lower than the older "30.6 / 23.3 ms" wiki numbers for two reasons at
+once: the current workspace is at 1.1.9, with several rounds of render /
+scanner constant-factor wins on top of the version those older numbers came
+from; and this methodology (100 warmup + 15-sample median × 20 cold processes)
+is more stable than the old "3 warmup + 20 in-process samples for all 4 cases
+in one process", where the in-process JIT state penalised whichever case ran
+first. To reproduce, run `node .tmp/bench-pos-single.mjs <target>` directly.
 
 ### Lightweight utilities (~200 KB, n = 200,067)
 

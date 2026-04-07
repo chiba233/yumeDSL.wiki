@@ -10,7 +10,7 @@
 
 ---
 
-## 简单导视 1：完整流水线（讲人话版，无简化）
+## 简单导视 1：完整流水线
 
 下面这张图按 parse.ts / resolveOptions.ts / structural.ts / scanner.ts / render.ts /
 builders.ts 当前实现，把 `parseRichText("...", options)` 真正会走的每一步都列出来。
@@ -235,22 +235,22 @@ TextToken[] —— 这就是 parseRichText 的最终返回值
 - **branch** 标注主循环里实际命中的源码分支（行号对应当前 structural.ts）。
 - **buf / nodes** 给出这次迭代后该帧的累积状态。
 
-| #  | frame | stack       | i₀ → i₁ | 命中分支（行号）                                                                                                                          | 该帧累积状态                                                                                              |
-|----|-------|-------------|---------|-----------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
-| 1  | R     | [R]         | 0 → 1   | 帧未结束 (488) → escape miss (518) → closingEndTag === null，跳过 inline 关闭块 (535) → 非 inline 的 unexpected endTag miss → readTagStartInfo miss → appendBuf | R.buf = "h"                                                                                         |
-| 2  | R     | [R]         | 1 → 2   | 同上分支，appendBuf                                                                                                                    | R.buf = "hi"                                                                                        |
-| 3  | R     | [R]         | 2 → 3   | 同上，appendBuf                                                                                                                      | R.buf = "hi "                                                                                       |
-| 4  | R     | [R]         | 3 → 7   | escape miss → closingEndTag null → unexpected endTag miss → `readTagStartInfo` 命中 `$$b(`：tagPrefix `$$` at 3、name `b` at 5、tagOpen `(` at 6。先调 `getTagCloserType` → `findTagArgClose` 判定为 inline form → `tryPushInlineChild` (453)：flushBuffer 把 [0,3) 作为 text 节点 "hi " 推到 R.nodes，构造子帧 `b` 并 push，子帧 `b.i = info.argStart = 7`，`b.closingEndTag = ")$$"`，`b.tagStartI = 3`，`b.argStartI = 7`。本次迭代结束时栈顶变成 `b`，下一次迭代从 `b` 开始 | R.nodes = [text "hi "]；R.buf 清空                                                                     |
-| 5  | b     | [R, b]      | 7 → 8   | escape miss → closingEndTag !== null 进入 inline argClose 块 (535)：startsWith(")", 7) → false → readTagStartInfo at 7 → 'w' 不是 tagPrefix → 落入 inline 帧的 `tagOpen` 计数分支 (`startsWith("(", 7)` → false) → appendBuf | b.buf = "w"                                                                                         |
-| 6  | b     | [R, b]      | 8 → 9   | 同 #5 路径，appendBuf                                                                                                                 | b.buf = "wo"                                                                                        |
-| 7  | b     | [R, b]      | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo 命中 `$$i(`：tagPrefix at 9、name `i` at 11、tagOpen at 12。`getTagCloserType` → `findTagArgClose` 判定 inline → `tryPushInlineChild`：flushBuffer 把 "wo" 作为 text 节点入 b.nodes，push 子帧 `i`，`i.i = 13`，`i.closingEndTag = ")$$"`，`i.tagStartI = 9`，`i.argStartI = 13` | b.nodes = [text "wo"]；b.buf 清空                                                                     |
-| 8  | i     | [R, b, i]   | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' 不是 tagPrefix → tagOpen "(" miss → appendBuf                  | i.buf = "r"                                                                                         |
-| 9  | i     | [R, b, i]   | 14 → 15 | 同 #8，appendBuf                                                                                                                    | i.buf = "rl"                                                                                        |
-| 10 | i     | [R, b, i]   | 15 → 16 | 同 #8，appendBuf                                                                                                                    | i.buf = "rld"                                                                                       |
-| 11 | i     | [R, b, i]   | 16 → 19 | escape miss → tagClose ")" at 16 命中 (539)，i.parenDepth === 0 → 进入 endTag 判定 (549)：startsWith(")$$", 16) → 字符 16,17,18 = `)$$` → true → inline close 路径：flushBuffer 把 "rld" 作为 text 节点入 i.nodes → `stack.pop()` → `completeChild(i)`：closeStart=16、nextI=closeStart+endTag.length=19、把 `factory.inline("i", i.nodes, meta)` 推入 `b.nodes`，并设 `b.i = 19`。本次迭代结束时栈顶回到 `b` | i 帧消亡；b.nodes = [text "wo", inline "i"(...)]                                                       |
-| 12 | b     | [R, b]      | 19 → 22 | escape miss → tagClose ")" at 19 命中，b.parenDepth === 0 → endTag 判定：字符 19,20,21 = `)$$` → true → inline close：flushBuffer (b.buf 空，no-op) → pop → completeChild(b)：closeStart=19、nextI=22、把 `factory.inline("b", b.nodes, meta)` 推入 `R.nodes`，并设 `R.i = 22` | b 帧消亡；R.nodes = [text "hi ", inline "b"(...)]                                                      |
-| 13 | R     | [R]         | 22 → 23 | escape miss → closingEndTag null，跳过 inline 关闭块 → unexpected endTag miss → readTagStartInfo miss → appendBuf                       | R.buf = "!"                                                                                         |
-| 14 | R     | [R]         | 23      | `frame.i >= frame.textEnd` (488) 命中 → flushBuffer 把 "!" 作为 text 节点入 R.nodes → pop → returnKind === null → `return frame.nodes` | R.nodes = [text "hi ", inline "b"(...), text "!"]                                                   |
+| #  | frame | stack     | i₀ → i₁ | 命中分支（行号）                                                                                                                                                                                                                                                                                                                                                                                                                    | 该帧累积状态                                            |
+|----|-------|-----------|---------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
+| 1  | R     | [R]       | 0 → 1   | 帧未结束 (488) → escape miss (518) → closingEndTag === null，跳过 inline 关闭块 (535) → 非 inline 的 unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                         | R.buf = "h"                                       |
+| 2  | R     | [R]       | 1 → 2   | 同上分支，appendBuf                                                                                                                                                                                                                                                                                                                                                                                                              | R.buf = "hi"                                      |
+| 3  | R     | [R]       | 2 → 3   | 同上，appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                | R.buf = "hi "                                     |
+| 4  | R     | [R]       | 3 → 7   | escape miss → closingEndTag null → unexpected endTag miss → `readTagStartInfo` 命中 `$$b(`：tagPrefix `$$` at 3、name `b` at 5、tagOpen `(` at 6。先调 `getTagCloserType` → `findTagArgClose` 判定为 inline form → `tryPushInlineChild` (453)：flushBuffer 把 [0,3) 作为 text 节点 "hi " 推到 R.nodes，构造子帧 `b` 并 push，子帧 `b.i = info.argStart = 7`，`b.closingEndTag = ")$$"`，`b.tagStartI = 3`，`b.argStartI = 7`。本次迭代结束时栈顶变成 `b`，下一次迭代从 `b` 开始 | R.nodes = [text "hi "]；R.buf 清空                   |
+| 5  | b     | [R, b]    | 7 → 8   | escape miss → closingEndTag !== null 进入 inline argClose 块 (535)：startsWith(")", 7) → false → readTagStartInfo at 7 → 'w' 不是 tagPrefix → 落入 inline 帧的 `tagOpen` 计数分支 (`startsWith("(", 7)` → false) → appendBuf                                                                                                                                                                                                              | b.buf = "w"                                       |
+| 6  | b     | [R, b]    | 8 → 9   | 同 #5 路径，appendBuf                                                                                                                                                                                                                                                                                                                                                                                                           | b.buf = "wo"                                      |
+| 7  | b     | [R, b]    | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo 命中 `$$i(`：tagPrefix at 9、name `i` at 11、tagOpen at 12。`getTagCloserType` → `findTagArgClose` 判定 inline → `tryPushInlineChild`：flushBuffer 把 "wo" 作为 text 节点入 b.nodes，push 子帧 `i`，`i.i = 13`，`i.closingEndTag = ")$$"`，`i.tagStartI = 9`，`i.argStartI = 13`                                                                                                               | b.nodes = [text "wo"]；b.buf 清空                    |
+| 8  | i     | [R, b, i] | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' 不是 tagPrefix → tagOpen "(" miss → appendBuf                                                                                                                                                                                                                                                                                                            | i.buf = "r"                                       |
+| 9  | i     | [R, b, i] | 14 → 15 | 同 #8，appendBuf                                                                                                                                                                                                                                                                                                                                                                                                              | i.buf = "rl"                                      |
+| 10 | i     | [R, b, i] | 15 → 16 | 同 #8，appendBuf                                                                                                                                                                                                                                                                                                                                                                                                              | i.buf = "rld"                                     |
+| 11 | i     | [R, b, i] | 16 → 19 | escape miss → tagClose ")" at 16 命中 (539)，i.parenDepth === 0 → 进入 endTag 判定 (549)：startsWith(")$$", 16) → 字符 16,17,18 = `)$$` → true → inline close 路径：flushBuffer 把 "rld" 作为 text 节点入 i.nodes → `stack.pop()` → `completeChild(i)`：closeStart=16、nextI=closeStart+endTag.length=19、把 `factory.inline("i", i.nodes, meta)` 推入 `b.nodes`，并设 `b.i = 19`。本次迭代结束时栈顶回到 `b`                                                       | i 帧消亡；b.nodes = [text "wo", inline "i"(...)]      |
+| 12 | b     | [R, b]    | 19 → 22 | escape miss → tagClose ")" at 19 命中，b.parenDepth === 0 → endTag 判定：字符 19,20,21 = `)$$` → true → inline close：flushBuffer (b.buf 空，no-op) → pop → completeChild(b)：closeStart=19、nextI=22、把 `factory.inline("b", b.nodes, meta)` 推入 `R.nodes`，并设 `R.i = 22`                                                                                                                                                                  | b 帧消亡；R.nodes = [text "hi ", inline "b"(...)]     |
+| 13 | R     | [R]       | 22 → 23 | escape miss → closingEndTag null，跳过 inline 关闭块 → unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                                                 | R.buf = "!"                                       |
+| 14 | R     | [R]       | 23      | `frame.i >= frame.textEnd` (488) 命中 → flushBuffer 把 "!" 作为 text 节点入 R.nodes → pop → returnKind === null → `return frame.nodes`                                                                                                                                                                                                                                                                                              | R.nodes = [text "hi ", inline "b"(...), text "!"] |
 
 主循环一共 **14 次迭代**消费了 23 个源码字符位置 + 2 次 inline pop。可以验证：
 
@@ -270,10 +270,10 @@ TextToken[] —— 这就是 parseRichText 的最终返回值
 
 主循环之外，本输入触发了以下辅助扫描（全部来自 scanner.ts，**只在 root/block 级**调用）：
 
-| 调用点                  | 起点 | 终点 | 扫描区间    | 跨度  |
-|----------------------|----|----|---------|-----|
-| `findTagArgClose`（#4 触发） | 7  | 19 | [7, 19) | 12  |
-| `findTagArgClose`（#7 触发） | 13 | 16 | [13, 16) | 3   |
+| 调用点                      | 起点 | 终点 | 扫描区间     | 跨度 |
+|--------------------------|----|----|----------|----|
+| `findTagArgClose`（#4 触发） | 7  | 19 | [7, 19)  | 12 |
+| `findTagArgClose`（#7 触发） | 13 | 16 | [13, 16) | 3  |
 
 第二次 `findTagArgClose` 在更内层（frame `b` 已经是 inline 子帧），但调用它的不是
 inline 帧本身——是 `getTagCloserType` 在为 `$$i(` 这个**新标签**判定 form。它在物理上
@@ -524,23 +524,30 @@ _n = c · d + O(1)_，**Θ(n) = Θ(d)**。
 
 ---
 
-## 经验常数（v1.1.7）
+## 经验常数（v1.1.9）
 
-数据均来自[性能](zh-CN-性能)页，同一环境（鲲鹏 920 / Node v24.14.0）。
+环境：鲲鹏 920 / aarch64 / Node v24.14.0。下面这一组是直接在当前 workspace 上重跑的，
+**4 个格子全部出自同一份基准脚本**（`.tmp/bench-pos-single.mjs`），方法学完全一致：
 
-### 全量解析（~200 KB，n = 204,803）
+- 输入：固定 fixture，n = 204,803 字节（≈ 200 KB）
+- 每个格子 = 20 次**独立 node 进程**冷启动；进程之间不共享 JIT / heap 状态，且全程串行
+  执行，没有任何并发
+- 每个进程内：100 次 warmup（让 V8 把 parser 完整 tier-up，避免第 31 调用恰好命中
+  优化阈值导致的双峰）→ 再跑 15 次测量取**进程内中位数**作为该进程的代表样本
+- 表中的 ms = 20 个进程中位数的算术平均；ns/cu = ms × 10⁶ / n
 
-| API               | 耗时       | 每 code unit |
-|-------------------|----------|-------------|
-| `parseRichText`   | ~30.6 ms | ~149 ns     |
-| `parseStructural` | ~23.3 ms | ~114 ns     |
+### 全量解析 + 位置追踪开销（~200 KB，n = 204,803）
 
-### 开启位置追踪（~200 KB，n = 204,840）
+| API               | 不开追踪                   | 开追踪                    | 追踪额外开销 |
+|-------------------|------------------------|------------------------|--------|
+| `parseRichText`   | 25.58 ms (124.9 ns/cu) | 34.06 ms (166.3 ns/cu) | +33.2% |
+| `parseStructural` | 17.75 ms (86.7 ns/cu)  | 22.61 ms (110.4 ns/cu) | +27.4% |
 
-| API               | 耗时        | 每 code unit |
-|-------------------|-----------|-------------|
-| `parseRichText`   | ~34.07 ms | ~166 ns     |
-| `parseStructural` | ~18.49 ms | ~90 ns      |
+这一组与之前 wiki 上"30.6 / 23.3 ms"那张表数字偏低，原因是两件事一起改了：当前
+workspace 已经在 1.1.9，比那张表对应的版本多吃了若干轮 render / scanner 常数优化；
+同时这次的方法学（100 warmup + 15 中位数 × 20 冷进程）比旧版本"3 warmup + 20 in-process
+样本一次性测完 4 个 case"更稳定，旧版的 in-process 共享 JIT 状态会让先跑的 case 略
+吃亏。要复现这张表，直接 `node .tmp/bench-pos-single.mjs <target>` 即可。
 
 ### 轻量工具操作（~200 KB，n = 200,067）
 
