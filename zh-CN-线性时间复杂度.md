@@ -5,6 +5,301 @@
 这一页说明 `parseStructural` 和 `parseRichText` 为什么都是 **Θ(n)**，_n_ 到底指什么，以及
 实际运行时的常数倍率由什么决定。
 
+下文先用一张流水线图和一个具体输入做导视，再进入形式化部分。不想看推导的读者只看
+"简单导视"两小节即可。
+
+---
+
+## 简单导视 1：完整流水线（讲人话版，无简化）
+
+下面这张图按 parse.ts / resolveOptions.ts / structural.ts / scanner.ts / render.ts /
+builders.ts 当前实现，把 `parseRichText("...", options)` 真正会走的每一步都列出来。
+没有省略号，也没有"诸如此类"——所有出现的函数名都对应一份可定位的源码。
+
+```text
+text: string
+options: ParseOptions   ← handlers / blockTags / allowForms / syntax / tagName /
+                          createId / onError / position
+       │
+       ▼
+parseRichText(text, options)               (parse.ts:163)
+       │
+       ├── if (!text) return [];           ← 空串短路，不进入下面任何阶段
+       │
+       ├── base = resolveParsePipelineBase(text, options)         (parse.ts:135)
+       │       │
+       │       ├── gating = buildGatingContext(handlers, allowForms)   (resolveOptions.ts)
+       │       │       └── 把 handlers 按 form 拆成 inline / raw / block 三组，
+       │       │           算出 registeredTags、allowInline 这些 gating 用得着的索引
+       │       │
+       │       ├── blockTagSet = resolveBlockTags(gating.handlers, options.blockTags)   (parse.ts:79)
+       │       │       └── 用 deriveBlockTags 先按 handler.raw / handler.block
+       │       │           自动派生一份 lookup；如果 options.blockTags 有覆盖项，
+       │       │           只对显式列出的 tag 用用户声明替换
+       │       │
+       │       └── resolved = resolveBaseOptions(text, options)        (resolveOptions.ts)
+       │               └── 解出最终的 syntax / tagName / tracker（当 options.position
+       │                   开启时构造 PositionTracker，否则为 null）
+       │
+       ├── seed = 0; createId = options.createId ?? (() => `rt-${seed++}`)
+       │
+       ├── renderCtx = createRenderContextFromBase(text, base, createId)   (parse.ts:144)
+       │       └── 把 source / handlers / registeredTags / allowInline /
+       │           blockTagSet / tracker / syntax / createId 装进 RenderContext。
+       │           注意只共享 tracker，不共享 structural 的最终 span 语义。
+       │
+       └── return withLegacyAmbientState(syntax, tagName, createId, () =>
+                renderNodes(
+                    parseStructuralWithResolved(text, base.resolved, base.gating, options.onError),
+                    renderCtx,
+                    "root",
+                ),
+           )
+              │
+              │   ▲ withLegacyAmbientState 是兼容层（parse.ts:101）：
+              │     用 withSyntax / withTagNameConfig / withCreateId 临时把
+              │     ambient state 灌进去，让旧版不接收 ctx 的 utility 仍然能跑。
+              │     suppressDeprecation 防止这层自己吐 warning。
+              ▼
+parseStructuralWithResolved(text, resolved, gating, onError)         (structural.ts)
+       │
+       └── parseNodesWithFactory(text, factory, depth=0, insideArgs=false,
+                                 baseOffset=0, syntax, tagName, gating,
+                                 tracker, onError)
+              │
+              ├── 准备闭包变量：endTag / escapeChar / tagPrefix / tagOpen /
+              │   tagClose / tagDivider / rawOpen / rawClose / blockOpen / blockClose
+              │   全部从 syntax 里取出来，主循环里只读不重算
+              │
+              ├── 定义内部工具：
+              │     · pushNode / appendBuf / flushBuffer (structural.ts:284)
+              │       —— flushBuffer 对 1 段 / 2 段 buf 用 segment-pair 直拼避开数组分配
+              │     · pushChildFrame / completeChild (structural.ts:340)
+              │     · tryPushInlineChild (structural.ts:453)
+              │       —— gating 检查 + flushBuffer + makeFrame + push 一体
+              │     · buildComplexMeta (structural.ts:408) —— raw / block 的 meta 与 span
+              │
+              ├── stack: ParseFrame[] = [makeFrame(text, 0, false, 0)]
+              │     —— 这就是显式栈，1.1.2 起替代了原来的递归调用栈
+              │
+              └── while (stack.length > 0) {                          (structural.ts:484)
+                      const frame = stack[stack.length - 1];
+
+                      ── 分支 A：帧完成 (488)
+                         if (frame.i >= frame.textEnd) {
+                             if (frame.closingEndTag !== null) {
+                                 // inline 帧扫到末尾仍未关闭：
+                                 //   emitError("INLINE_NOT_CLOSED")
+                                 //   pop，并把 tag 头当作普通文本归还父帧的 buf
+                             } else {
+                                 flushBuffer(frame); pop();
+                                 if (returnKind === null) return frame.nodes;  // root 出口
+                                 completeChild(frame);                          // 子帧把结果交还父帧
+                             }
+                             continue;
+                         }
+
+                      ── 分支 B：转义序列 (518)
+                         readEscapedSequence(frameText, i, syntax)
+                             ↓ 命中转义字符时按长度降序检查 escapableTokens
+                         若命中：flushBuffer → pushNode(factory.escape(...)) → i = next
+
+                      ── 分支 C：inline 帧的 argClose 判定 (535)
+                         仅当 frame.closingEndTag !== null 进入：
+                             if (startsWith(tagClose, i)) {
+                                 if (parenDepth > 0) {        // 内层裸 (
+                                     parenDepth--; appendBuf; i += tagClose.length
+                                 } else if (startsWith(endTag, i)) {     // )$$
+                                     flushBuffer; pop; completeChild     // inline close
+                                 } else if (startsWith(rawOpen, i)) {    // )%
+                                     调 findRawClose 找 rawClose，gating 检查后
+                                     push raw 子帧 或 降级为文本
+                                 } else if (startsWith(blockOpen, i)) {  // )*
+                                     调 findBlockClose 找 blockClose，
+                                     push blockArgs 子帧（两阶段：args 完后再 push content 帧）
+                                 } else {
+                                     // 单 ) 既不是 close 也无后缀 → 当普通字符
+                                     appendBuf; i++
+                                 }
+                             }
+                         （C 分支处理完会 continue，不再走 D / E / F）
+
+                      ── 分支 D：非 inline 帧的 unexpected endTag
+                         else if (startsWith(endTag, i)) {
+                             // 在不该出现 endTag 的地方碰到 endTag：emitError 并跳过
+                         }
+
+                      ── 分支 E：args 内的分隔符
+                         else if (frame.insideArgs && startsWith(tagDivider, i)) {
+                             flushBuffer; pushNode(factory.separator(...)); i++
+                         }
+
+                      ── 分支 F：标签头
+                         info = readTagStartInfo(frameText, i, syntax, tagName)
+                             ↓ 内部 startsWith(tagPrefix) + 字符类检查 name
+                         若 info != null：
+                             closer = getTagCloserType(frameText, info, syntax, blockTagSet)
+                                 ↑ 这里**唯一一次**调 findTagArgClose
+                                   来在 root/block 级判定 form（inline / raw / block）
+                             根据 closer：
+                                 inline → tryPushInlineChild
+                                 raw    → 直接 buildComplexMeta + push raw 子帧
+                                 block  → buildComplexMeta + push blockArgs 子帧
+                             gating 拒绝时降级成文本，appendBuf 整段 tag 头
+
+                      ── 分支 G：inline 帧的裸 ( 计数
+                         else if (frame.closingEndTag !== null && startsWith(tagOpen, i)) {
+                             parenDepth++; appendBuf; i++
+                         }
+
+                      ── 分支 H：兜底文本
+                         else { appendBuf; i++; }
+                  }
+       │
+       │   parseNodesWithFactory 返回 StructuralNode[]
+       │   （factory 把每个节点同时记成 IndexedStructuralNode，render 层要用 index）
+       ▼
+辅助扫描（仅 root/block 级触发，不在 inline 嵌套里逐层调用）：
+   · findTagArgClose   (scanner.ts) — getTagCloserType 用，每次只在新标签出现时跑一次
+   · findBlockClose    (scanner.ts) — block form 关闭边界搜索，自己管理嵌套深度
+   · findRawClose      (scanner.ts) — raw form 关闭边界搜索
+   · findInlineClose   (scanner.ts) — 兼容路径，inline 帧主循环不会进入
+
+       │
+       ▼
+renderNodes(structuralNodes, renderCtx, "root")             (render.ts)
+       │
+       ├── 显式栈遍历每个 IndexedStructuralNode：
+       │     · text     节点 → mergeTextToken（与上一个相邻 text token 合并）
+       │     · escape   节点 → readEscaped → 输出 createTextToken
+       │     · separator → 仅在 args 上下文里有意义
+       │     · inline   节点 → 查 handlers[tag]，调 handler({ args, ctx, ... })
+       │                     handler 可能调 materializeTextTokens(children, ctx)
+       │     · raw      节点 → handler.raw({ raw, ctx, ... })
+       │     · block    节点 → handler.block({ args, body, ctx, ... })
+       │                     调用前后有 normalizeBlockTagContent /
+       │                     consumeBlockTagTrailingLineBreak 处理换行
+       │
+       ├── 每个 handler 调用回的 token 走 appendToken：
+       │     · type === "text" 的走 mergeTextToken 与已有相邻文本合并
+       │     · 其它直接 push
+       │
+       └── materializeTextTokens(children, ctx)         (builders.ts)
+              └── 进入前先看 WeakSet `materializedArrays` 是否已含此数组
+                  （builders.ts:83–86）：命中 → 直接返回，避免重复递归遍历整棵子树。
+                  这是 1.1.2 消掉 render 层 O(n²) 的关键。
+       │
+       ▼
+TextToken[] —— 这就是 parseRichText 的最终返回值
+```
+
+这张图有几个地方值得特别留意，因为它们正是把 1.1.2 之前的 O(n²) 改成 Θ(n) 的位置：
+
+- **分支 C 的 inline argClose 判定**完全在主循环里完成：看到 `)` 就用 `parenDepth`
+  和后缀（`$$` / `%` / `*`）原地决定它是 inline close、raw form 还是 block form。
+  没有任何"再前扫一次找关闭符"的步骤。1.1.2 之前这里调的是 `findInlineClose` /
+  `findTagArgClose`，每层 inline 嵌套都要重扫一遍尾巴，深度 _d_ 时是 O(n·d)。
+- **分支 F 里的 `findTagArgClose`** 仍然存在，但只在"碰到一个新标签头"的瞬间跑一次
+  来判定 form。它的调用次数 ≤ 标签数 ≤ O(n)，每次扫描自身又是单指针前进，所以
+  整体仍然线性。
+- **render 层的 WeakSet 去重**保证每个 `TextToken[]` 子树最多被 `materializeTextTokens`
+  完整物化一次。即使一个 handler 反复调 materialize，第二次进同一棵子树会立即
+  返回，不会再走整棵树。
+
+如果想看这张图在一段具体输入上每一步真正怎么走，请往下翻"简单导视 2"。
+
+---
+
+## 简单导视 2：一个具体输入的逐迭代走查
+
+为了不靠"省略号"糊弄读者，下面把 `parseNodesWithFactory` 主循环的**每一次迭代**都列出来。
+取一段同时包含标签头、inline 嵌套、文本字符、inline 关闭三连击的输入（n = 23）：
+
+```text
+索引: 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22
+字符: h  i        $  $  b  (  w  o  $  $  i  (  r  l  d  )  $  $  )  $  $  !
+```
+
+默认语法下相关 token：`tagPrefix = "$$"`、`tagOpen = "("`、`tagClose = ")"`、
+`endTag = ")$$"`（长度 3）。inline 帧的关闭判定先匹配 `tagClose`，再以同一 `i` 起点
+匹配 `endTag`（structural.ts:539、:549）。
+
+初始状态：`stack = [root]`，root 由 `makeFrame(text, 0, false, 0)` 构造，
+`textEnd = 23`，`closingEndTag = null`。
+
+下表中：
+
+- **frame** 是栈顶帧（`b` / `i` 表示 inline 子帧的 `tag`，root 用 `R`）。
+- **stack** 给出该次迭代开始时的整个栈（栈顶在右）。
+- **i₀ → i₁** 是 `frame.i` 在本次迭代前后的值。
+- **branch** 标注主循环里实际命中的源码分支（行号对应当前 structural.ts）。
+- **buf / nodes** 给出这次迭代后该帧的累积状态。
+
+| #  | frame | stack       | i₀ → i₁ | 命中分支（行号）                                                                                                                          | 该帧累积状态                                                                                              |
+|----|-------|-------------|---------|-----------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------|
+| 1  | R     | [R]         | 0 → 1   | 帧未结束 (488) → escape miss (518) → closingEndTag === null，跳过 inline 关闭块 (535) → 非 inline 的 unexpected endTag miss → readTagStartInfo miss → appendBuf | R.buf = "h"                                                                                         |
+| 2  | R     | [R]         | 1 → 2   | 同上分支，appendBuf                                                                                                                    | R.buf = "hi"                                                                                        |
+| 3  | R     | [R]         | 2 → 3   | 同上，appendBuf                                                                                                                      | R.buf = "hi "                                                                                       |
+| 4  | R     | [R]         | 3 → 7   | escape miss → closingEndTag null → unexpected endTag miss → `readTagStartInfo` 命中 `$$b(`：tagPrefix `$$` at 3、name `b` at 5、tagOpen `(` at 6。先调 `getTagCloserType` → `findTagArgClose` 判定为 inline form → `tryPushInlineChild` (453)：flushBuffer 把 [0,3) 作为 text 节点 "hi " 推到 R.nodes，构造子帧 `b` 并 push，子帧 `b.i = info.argStart = 7`，`b.closingEndTag = ")$$"`，`b.tagStartI = 3`，`b.argStartI = 7`。本次迭代结束时栈顶变成 `b`，下一次迭代从 `b` 开始 | R.nodes = [text "hi "]；R.buf 清空                                                                     |
+| 5  | b     | [R, b]      | 7 → 8   | escape miss → closingEndTag !== null 进入 inline argClose 块 (535)：startsWith(")", 7) → false → readTagStartInfo at 7 → 'w' 不是 tagPrefix → 落入 inline 帧的 `tagOpen` 计数分支 (`startsWith("(", 7)` → false) → appendBuf | b.buf = "w"                                                                                         |
+| 6  | b     | [R, b]      | 8 → 9   | 同 #5 路径，appendBuf                                                                                                                 | b.buf = "wo"                                                                                        |
+| 7  | b     | [R, b]      | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo 命中 `$$i(`：tagPrefix at 9、name `i` at 11、tagOpen at 12。`getTagCloserType` → `findTagArgClose` 判定 inline → `tryPushInlineChild`：flushBuffer 把 "wo" 作为 text 节点入 b.nodes，push 子帧 `i`，`i.i = 13`，`i.closingEndTag = ")$$"`，`i.tagStartI = 9`，`i.argStartI = 13` | b.nodes = [text "wo"]；b.buf 清空                                                                     |
+| 8  | i     | [R, b, i]   | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' 不是 tagPrefix → tagOpen "(" miss → appendBuf                  | i.buf = "r"                                                                                         |
+| 9  | i     | [R, b, i]   | 14 → 15 | 同 #8，appendBuf                                                                                                                    | i.buf = "rl"                                                                                        |
+| 10 | i     | [R, b, i]   | 15 → 16 | 同 #8，appendBuf                                                                                                                    | i.buf = "rld"                                                                                       |
+| 11 | i     | [R, b, i]   | 16 → 19 | escape miss → tagClose ")" at 16 命中 (539)，i.parenDepth === 0 → 进入 endTag 判定 (549)：startsWith(")$$", 16) → 字符 16,17,18 = `)$$` → true → inline close 路径：flushBuffer 把 "rld" 作为 text 节点入 i.nodes → `stack.pop()` → `completeChild(i)`：closeStart=16、nextI=closeStart+endTag.length=19、把 `factory.inline("i", i.nodes, meta)` 推入 `b.nodes`，并设 `b.i = 19`。本次迭代结束时栈顶回到 `b` | i 帧消亡；b.nodes = [text "wo", inline "i"(...)]                                                       |
+| 12 | b     | [R, b]      | 19 → 22 | escape miss → tagClose ")" at 19 命中，b.parenDepth === 0 → endTag 判定：字符 19,20,21 = `)$$` → true → inline close：flushBuffer (b.buf 空，no-op) → pop → completeChild(b)：closeStart=19、nextI=22、把 `factory.inline("b", b.nodes, meta)` 推入 `R.nodes`，并设 `R.i = 22` | b 帧消亡；R.nodes = [text "hi ", inline "b"(...)]                                                      |
+| 13 | R     | [R]         | 22 → 23 | escape miss → closingEndTag null，跳过 inline 关闭块 → unexpected endTag miss → readTagStartInfo miss → appendBuf                       | R.buf = "!"                                                                                         |
+| 14 | R     | [R]         | 23      | `frame.i >= frame.textEnd` (488) 命中 → flushBuffer 把 "!" 作为 text 节点入 R.nodes → pop → returnKind === null → `return frame.nodes` | R.nodes = [text "hi ", inline "b"(...), text "!"]                                                   |
+
+主循环一共 **14 次迭代**消费了 23 个源码字符位置 + 2 次 inline pop。可以验证：
+
+- **字符消费型迭代**（#1–#3、#5–#6、#8–#10、#13）= 9 次，恰好对应 9 个文本字符
+  `h i ␠ w o r l d !`，每次 `i` 严格 +1。
+- **标签头跳跃型迭代**（#4、#7）共 2 次，每次让父帧的 `i` 一步跳过整个 `$$X(`
+  头部（4 字符）。这两次的 `i` 跳跃量等于 4，正好等于子帧将在自己的扫描里把这 4 个
+  位置归还给"子帧消费"——所以从最终解析帧层面看仍然每个位置只属于一个帧。
+- **inline 关闭迭代**（#11、#12）共 2 次，每次让 `i` 跳过 `)$$` 三个字符；同样，
+  这 3 个字符在父帧重新计入"父帧消费"，与其它帧不重叠。
+- **帧完成迭代**（#14）= 1 次，不消费字符。
+
+把"父帧 push 时的 4 字符跳跃 + 子帧后续逐字符扫描"加在一起，每个源码位置在最终
+解析帧层面恰好被一个帧消费一次。这正是下面形式化部分要证明的不变量。
+
+### 同输入的辅助扫描清单
+
+主循环之外，本输入触发了以下辅助扫描（全部来自 scanner.ts，**只在 root/block 级**调用）：
+
+| 调用点                  | 起点 | 终点 | 扫描区间    | 跨度  |
+|----------------------|----|----|---------|-----|
+| `findTagArgClose`（#4 触发） | 7  | 19 | [7, 19) | 12  |
+| `findTagArgClose`（#7 触发） | 13 | 16 | [13, 16) | 3   |
+
+第二次 `findTagArgClose` 在更内层（frame `b` 已经是 inline 子帧），但调用它的不是
+inline 帧本身——是 `getTagCloserType` 在为 `$$i(` 这个**新标签**判定 form。它在物理上
+位于 inline 帧上下文里，但语义上仍属于 root/block 级 form 判定，因为 `getTagCloserType`
+是从 `readTagStartInfo` 触发的"对一个新出现的标签做一次性判定"。这与"在每层 inline
+嵌套里前扫一遍关闭符"是两件事：前者每个标签头一次（O(标签数)），后者每个嵌套层一次
+（O(深度·n) → 旧版 O(n²)）。
+
+辅助扫描覆盖的区间总长 12 + 3 = 15 字符，与主循环消费的 23 个位置部分重叠；总工作量
+保持在 `n + Σ(辅助扫描长度) = O(n)` 的范围内，与下面"形式化上界 → 单次迭代工作量上界"
+小节给出的 `T_structural(n) ≤ k·n + s·n` 闭合公式一致。
+
+### 关键观察
+
+1. **`i` 严格单调**。所有 14 次迭代里，`frame.i` 要么不变（帧完成弹栈，#14）要么严格
+   增加。没有任何分支把 `i` 拉回去。
+2. **inline 关闭无前扫**。#11 / #12 命中 `)` 后，仅多做 1 次 `startsWith(")$$", i)`
+   就完成 form 判定，不调用 `findInlineClose`。这是 1.1.2 把 inline 嵌套从 O(n·d)
+   降到 O(n) 的关键改动。
+3. **辅助扫描可枚举**。本输入只产生 2 次 `findTagArgClose`，与 inline 嵌套深度
+   _无关_——它们由 root/block 级 form 判定路径触发，与"每层 inline 都跑一次前扫"
+   无关。这是渐进上界保持线性的根本原因。
+
+把这张表横向拉长到 n = 200,000 时，迭代行数与辅助扫描覆盖区间的总和都线性增长——
+这就是下面形式化部分要严格证明的事。
+
 ---
 
 ## 核心结论
