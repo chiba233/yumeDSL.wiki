@@ -21,182 +21,14 @@
 
 如果你已经能定位到需要重解析的区域，并且只需要 substring parse，那么单用 `parseSlice(...)` 往往就够了。
 
-## 心智模型
+---
 
-这个缓存是“基于 zone 的切片复用”，不是“基于节点的结构共享”：
+## 快速开始（编辑器接入）
 
-- `Zone` 可以理解为源码里的一段连续区间 + 覆盖该区间的顶层 `StructuralNode[]`。
-- `buildZones(...)` 会把顶层结构节点切成一组连续 zones。
-- breaker 规则：`raw` / `block` 每个节点单独成 zone。
-- 合并规则：相邻的 `text` / `escape` / `separator` / `inline` 会合并到同一个 zone。
-- 增量更新只重解析一个脏区切片，然后把结果和左右未命中的 zones 拼起来：
-  - 左侧 zones：直接引用复用
-  - 脏区 zones：重建
-  - 右侧 zones：按 delta 递归深拷贝并平移 `position`
+**推荐用法：** 把 `IncrementalDocument` 当作编辑器的“结构缓存”，每次编辑优先走 `tryUpdateIncremental(...)`，失败就全量回退
+`parseIncremental(...)`。
 
-公共语义目标是正确性：在边界假设成立时，`updateIncremental(...)` 的结果应与全量
-`parseStructural(newSource, { trackPositions: true })` 一致。
-
-## `updateIncremental(...)` 的工作流程
-
-`updateIncremental(...)` 逻辑可以拆成四个阶段：
-
-1. 校验 edit/newSource 一致性。edit offsets 必须对旧文本 `doc.source` 合法，`newSource.length` 必须符合长度 delta，
-   `edit.newText` 必须等于 `newSource.slice(startOffset, startOffset + newText.length)`。
-2. 根据 zone overlap 选择初始脏区。它会找与 `[edit.startOffset, edit.oldEndOffset)` 相交的 zone，并加一格左缓冲 + 一格右缓冲。
-   若完全无 overlap，则当成“插入在 zone 缝隙”处理，dirty 相邻 zones。
-3. 右边界稳定化（只向右扩）。用 `newSource` 建 tracker，并解析 `newSource.slice(dirtyStartNew, dirtyEndNew)`，同时用
-   `baseOffset=dirtyStartNew` 把 `position` 回指到整篇 `newSource`。若右边界仍不稳定，则向右多吃一个 zone 重试，直到稳定或 EOF。
-4. 拼接 zones。左侧复用、脏区重建、右侧深拷贝平移位置再复用。
-
-### 脏区选择的常见例子
-
-常见编辑场景大致是：
-
-- 在 zone 内替换：有 overlap，dirty 会覆盖该 zone，并带左右各一格缓冲。
-- 在 zone 边界插入：无 overlap，dirty 会选择插入点附近相邻的 zones。
-- 在 offset 0 插入：insertionIndex 变成 0，dirty 会包含 zone 0，确保新前缀能被解析进第一段 zone。
-
-## 边界与回退
-
-这个算法需要一些明确假设；当假设不成立时，全量重建一般更可靠也更便宜。
-
-### 左边界
-
-左边界扩张固定为“一格 zone 缓冲”。如果你的 edit 可能影响到更靠左的解析状态，建议直接全量：
-
-```ts
-doc = parseIncremental(newSource, doc.parseOptions);
-```
-
-### 多段编辑（批处理）
-
-增量接口按“一次调用对应一个 edit”设计。遇到 IME、格式化、协作合并等情况时，可以按编辑器应用顺序把 edit 拆开连续调用。
-
-如果调用方只持有最终 `newSource` 和一组 patch，可以在编辑器层把 patch 合并成一次大的 edit，再调用一次 `updateIncremental(...)`。
-
-### zone 尾部覆盖缺口
-
-正常 parse 输出的 zones 应覆盖整段源码且无空隙。为防御“快照被调用方手动篡改”等异常情况，
-当 `edit.startOffset` 或 `edit.oldEndOffset` 落在 `doc.zones` 最后一个 zone 的 `endOffset` 右侧时，
-`updateIncremental(...)` 会回退到 `parseIncremental(...)` 全量重建。
-
-## 导出
-
-```ts
-import {
-  parseIncremental,
-  updateIncremental,
-} from "yume-dsl-rich-text";
-
-import type {
-  IncrementalDocument,
-  IncrementalEdit,
-  IncrementalParseOptions,
-} from "yume-dsl-rich-text";
-```
-
-### `parseIncremental(source, options?)`
-
-```ts
-function parseIncremental(
-  source: string,
-  options?: IncrementalParseOptions,
-): IncrementalDocument;
-```
-
-构建一个新的增量快照：
-
-- structural parse 强制开启 `trackPositions: true`（内部强制）。
-- 调用 `buildZones(tree)` 生成 `zones`。
-- 记录 `parseOptions`，默认供后续 `updateIncremental(...)` 复用。
-
-### `updateIncremental(doc, edit, newSource, options?)`
-
-```ts
-function updateIncremental(
-  doc: IncrementalDocument,
-  edit: IncrementalEdit,
-  newSource: string,
-  options?: IncrementalParseOptions,
-): IncrementalDocument;
-```
-
-对已有快照应用一次编辑：
-
-- `edit.startOffset` / `edit.oldEndOffset` 的坐标基于旧文本 `doc.source`。
-- `newSource` 是编辑后的完整文本（编辑器已持有；此 API 不重复应用 edit）。
-- 内部会保守地选择脏区（覆盖到的 zone + 左右各一格邻居）并重解析。
-- 如果重解析导致右边界不稳定，会向右扩展脏区，直到边界稳定或到达 EOF。
-- 左边界扩展目前是固定策略（`findDirtyRange(...)` 的一格缓冲）。
-- 脏区之后的 zone 会通过递归深拷贝完成位置平移后再复用。
-
-`updateIncremental(...)` 目前按“单次 edit”设计。若你的编辑器一次提交多段编辑，可以按应用顺序连续调用多次
-（或在外层把多段 edit 合并成一次大的 edit）。
-
-#### 错误处理
-
-`updateIncremental(...)` 会校验 `edit` 与 `newSource` 是否一致，不一致会抛出 `IncrementalUpdateError`
-（本质是一个 `Error`，额外带 `code` 字段，便于调用方分类处理）。
-
-如果你不希望编辑器代码里到处 `try/catch`，建议用 `tryUpdateIncremental(...)`：
-
-```ts
-import { tryUpdateIncremental } from "yume-dsl-rich-text";
-
-const result = tryUpdateIncremental(doc, edit, newSource);
-if (!result.ok) {
-  // result.error.code:
-  // - "INVALID_EDIT_RANGE"
-  // - "NEW_SOURCE_LENGTH_MISMATCH"
-  // - "EDIT_TEXT_MISMATCH"
-  // - "UNKNOWN"
-} else {
-  doc = result.value;
-}
-```
-
-code 含义：
-
-- `INVALID_EDIT_RANGE`：offsets 对旧文本非法（负数、反向、越界）。
-- `NEW_SOURCE_LENGTH_MISMATCH`：`newSource.length` 与 edit delta 不匹配。
-- `EDIT_TEXT_MISMATCH`：`edit.newText` 与 `newSource` 在 `startOffset` 处的切片不一致。
-- `UNKNOWN`：非预期异常（实现 bug 或外部异常）。
-
-#### 性能说明
-
-为了保持纯数据对象语义，脏区右侧未命中的 zones 会在 `updateIncremental(...)` 中通过
-`shiftZone` -> `shiftNode` 递归深拷贝并重算位置：
-
-- 返回值里不会出现 `Proxy` 包装节点。
-- `position` 在更新阶段就会完整物化。
-- 代价是：大文档头部编辑时，右侧未变子树仍可能出现 O(右侧子树大小) 的复制成本。
-
-如果实际工作负载长期集中在“大文档头部编辑”，更高层的策略通常更划算：
-
-- 先用 `tryUpdateIncremental(...)` 走常规增量路径。
-- 若发现增量频繁触发大规模右侧复制，直接全量 `parseIncremental(...)` 反而更快。
-
-### 类型
-
-```ts
-type IncrementalParseOptions = Omit<StructuralParseOptions, "trackPositions" | "baseOffset" | "tracker">;
-
-interface IncrementalEdit {
-  startOffset: number;
-  oldEndOffset: number; // 不包含；基于旧文本
-  newText: string;
-}
-
-interface IncrementalDocument {
-  source: string;
-  zones: Zone[];
-  tree: StructuralNode[];
-  parseOptions?: IncrementalParseOptions;
-}
-```
-
-## 示例：编辑器更新循环
+下面的示例假设你的编辑器已经能提供三元组 `(startOffset, oldEndOffset, newText)` 以及编辑后的整篇 `newSource`：
 
 ```ts
 import { createParser } from "yume-dsl-rich-text";
@@ -205,45 +37,161 @@ import {
   tryUpdateIncremental,
 } from "yume-dsl-rich-text";
 
+// 运行时解析器（渲染/导出）用的 handlers
 const handlers = {/* ... */};
-const parser = createParser({ handlers });
+const dsl = createParser({ handlers });
 
-// structural 门控配置应与运行时解析器保持一致。
+// structural 缓存：用于高亮/outline/lint/增量管线
 let doc = parseIncremental(initialText, { handlers });
 
-function applyEdit(source: string, startOffset: number, oldEndOffset: number, newText: string) {
-  return source.slice(0, startOffset) + newText + source.slice(oldEndOffset);
-}
-
-function onEdit(startOffset: number, oldEndOffset: number, newText: string) {
-  const newSource = applyEdit(doc.source, startOffset, oldEndOffset, newText);
-
+function onEdit(startOffset: number, oldEndOffset: number, newText: string, newSource: string) {
   const result = tryUpdateIncremental(
     doc,
     { startOffset, oldEndOffset, newText },
     newSource,
+    // 通常不需要传；不传会复用 doc.parseOptions
+    undefined,
   );
 
   if (!result.ok) {
-    // 推荐回退：直接全量重建快照（多数情况是 edit/newSource 不一致导致）。
+    // 失败就回退全量重建：简单、稳定、也便于打日志
     doc = parseIncremental(newSource, doc.parseOptions);
     return;
   }
 
   doc = result.value;
-  // doc.tree / doc.zones 已更新，可驱动高亮 / outline / lint。
+  // doc.tree / doc.zones 可用于：
+  // - 结构高亮
+  // - outline
+  // - lint（结构级）
+  // - 给 token-walker 定位切片范围
 }
 ```
 
-注意：若你在 `parseIncremental(...)` 时传过 `options`，`updateIncremental(...)` 会默认复用 `doc.parseOptions`。
+### 如果你没有 `newSource`
+
+增量 API 需要 `newSource`（整篇文本）。大多数编辑器本身就持有它，所以直接传进来即可。
+
+如果你确实只有 `(startOffset, oldEndOffset, newText)`，可以在调用方先把 `newSource` 拼出来：
+
+```ts
+function applyEdit(source: string, startOffset: number, oldEndOffset: number, newText: string) {
+  return source.slice(0, startOffset) + newText + source.slice(oldEndOffset);
+}
+
+const newSource = applyEdit(doc.source, startOffset, oldEndOffset, newText);
+const result = tryUpdateIncremental(doc, { startOffset, oldEndOffset, newText }, newSource);
+```
+
+## API 一览
+
+```ts
+import {
+  parseIncremental,
+  updateIncremental,
+  tryUpdateIncremental,
+} from "yume-dsl-rich-text";
+```
+
+一句话对比：
+
+| API | 推荐程度 | 干嘛的 |
+|-----|----------|--------|
+| `parseIncremental(source, options?)` | 必须 | 构建初始快照（`source`/`tree`/`zones`/`parseOptions`） |
+| `tryUpdateIncremental(doc, edit, newSource, options?)` | **推荐** | 不抛异常的更新入口：返回 `{ok:true,value}` 或 `{ok:false,error}` |
+| `updateIncremental(doc, edit, newSource, options?)` | 可选 | 抛异常版本，适合你已经有统一异常边界的场景 |
+
+注意点（用法层面）：
+
+- `trackPositions` 在增量路径中会被**内部强制开启**，不需要、也不能在 options 里关掉。
+- `edit.startOffset` / `edit.oldEndOffset` 是**旧文本 `doc.source`** 的 offset，且 `oldEndOffset` 是 exclusive。
+- `newSource` 必须是编辑后的整篇文本（此 API 不会替你“应用 edit”）。
+
+## 错误处理（推荐用 `tryUpdateIncremental`）
+
+`tryUpdateIncremental(...)` 返回 `IncrementalUpdateResult`，其中 `error.code` 用于分类处理。
+
+```ts
+const result = tryUpdateIncremental(doc, edit, newSource);
+if (!result.ok) {
+  const code = result.error.code;
+  if (
+    code === "INVALID_EDIT_RANGE" ||
+    code === "NEW_SOURCE_LENGTH_MISMATCH" ||
+    code === "EDIT_TEXT_MISMATCH"
+  ) {
+    // 调用方传参不一致：直接全量回退最省心
+    doc = parseIncremental(newSource, doc.parseOptions);
+  } else if (code === "UNKNOWN") {
+    // 可能是实现 bug 或外部异常：建议记录 source/edit 方便复现
+    doc = parseIncremental(newSource, doc.parseOptions);
+  }
+}
+```
+
+code 含义（实用版）：
+
+- `INVALID_EDIT_RANGE`：offsets 对旧文本非法（负数、反向、越界）。
+- `NEW_SOURCE_LENGTH_MISMATCH`：`newSource.length` 与 edit delta 不匹配。
+- `EDIT_TEXT_MISMATCH`：`edit.newText` 与 `newSource` 在 `startOffset` 处的切片不一致。
+- `UNKNOWN`：非预期异常（实现 bug 或外部异常）。
+
+## 多段编辑（IME / 格式化 / 协作合并）
+
+增量接口是“一次调用对应一个 edit”。如果编辑器一次提交多段 patch，有两种常见做法：
+
+1. 按编辑器应用顺序逐个调用 `tryUpdateIncremental(...)`，每一步都传对应的 `newSource`。
+2. 在编辑器层把多段 patch 合并成一个大的 `(startOffset, oldEndOffset, newText)`，然后只调用一次。
+
+建议优先选 1：出错定位更容易（哪一步开始不一致一眼就能看到）。
 
 ## 与 `parseSlice`（token-walker）配合
 
-常见编辑器管线：
+最常见的增量管线是“结构缓存负责定位，token-walker 负责局部 token 化”：
 
-1. 用 `updateIncremental(...)` 或 `tryUpdateIncremental(...)` 维护最新的 structural（`doc.tree`）。
-2. 用结构查询（例如 `yume-dsl-token-walker` 的 `nodeAtOffset` / `enclosingNode`）定位区域。
-3. 调 `parseSlice(fullText, node.position, parser, tracker)` 只把该区域重解析成 `TextToken[]`，再做 handler
-   materialize / 渲染。
+1. 用 `tryUpdateIncremental(...)` 维护最新的 `doc.tree` / `doc.zones`。
+2. 用结构查询（例如 `yume-dsl-token-walker` 的 `nodeAtOffset` / `enclosingNode`）找“应该重算 tokens 的范围”。
+3. 调 `parseSlice(fullText, node.position, dsl, tracker)` 只把该范围重解析成 `TextToken[]`，再做渲染或更细粒度 lint。
 
-这样可以把“重渲染”和“handler 语义层开销”限制在被编辑的局部范围内。
+这条链路的关键是：`doc.tree` 的 `position` 一定回指整篇 `newSource`（增量内部强制 trackPositions）。
+
+## 性能建议（怎么用才快）
+
+这个实现的取舍是“返回值保持纯数据对象语义”，因此右侧未命中的结构会做深拷贝平移位置。
+
+实践建议：
+
+- 文档很大且编辑点经常在头部：不要迷信增量，直接全量 `parseIncremental(...)` 可能更快。
+- 文档很大但编辑点局部、且你后续只需要局部 token：组合 `parseSlice(...)` 往往收益最大。
+- 把 options 当作不可变配置：`parseIncremental` 会把 options 做浅快照存进 `doc.parseOptions`，避免“调用方后续 mutate options 导致幽灵行为”。
+
+## 常见坑（踩一次就会记住）
+
+- `oldEndOffset` 是 exclusive，不是 inclusive。
+- offsets 都是 JavaScript 字符串 offset（UTF-16 code units），不是 “字符数 / rune count”。
+- `edit.newText` 必须和 `newSource` 对得上；如果你传了“长度对了但内容不是这个 edit”，会直接报 `EDIT_TEXT_MISMATCH`。
+- raw/block 语法依赖真实换行：如果你在测试里写 `"\\n"`（反斜杠+n）而不是 `"\n"`，解析行为会完全不同。
+
+## 边界约束（一句话）
+
+如果你的 edit 可能让解析状态向左“跨多段”失稳（超过一格 zone 缓冲），增量不保证最小重算范围；建议直接回退全量
+`parseIncremental(newSource, doc.parseOptions)`。
+
+## 导出（类型）
+
+```ts
+import {
+  parseIncremental,
+  updateIncremental,
+  tryUpdateIncremental,
+} from "yume-dsl-rich-text";
+
+import type {
+  IncrementalDocument,
+  IncrementalEdit,
+  IncrementalParseOptions,
+  IncrementalUpdateErrorCode,
+  IncrementalUpdateError,
+  IncrementalUpdateResult,
+} from "yume-dsl-rich-text";
+```
