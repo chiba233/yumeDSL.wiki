@@ -87,6 +87,13 @@ return {
 
 基础 `TextToken` 用索引签名保持灵活，但你可以——也应该——给自己的标签定义精确类型。
 
+### 先明确边界
+
+- **库公共边界**：`parseRichText()` 返回的是通用 `TextToken[]`（允许未知标签扩展字段）
+- **业务内部边界**：你自己的渲染器 / handler 用 `TokenMap` 收窄成严格类型
+
+这两层分开后，既不会牺牲扩展性，也能拿到完整的 TypeScript 校验。
+
 ### 推荐方式：`NarrowToken` + `createTokenGuard` <sup>1.1.0+</sup>
 
 定义一份 token map，然后用 `createTokenGuard` 零样板收窄：
@@ -102,23 +109,31 @@ import {
 
 // 1. 定义 token map —— key 是 type，value 是该类型的额外字段
 interface MyTokenMap {
-    text: {};
-    bold: {};
+    text: Record<string, never>;
+    bold: Record<string, never>;
     link: { url: string };
     code: { lang: string };
 }
 
+type MyToken = NarrowTokenUnion<MyTokenMap>;
+
 // 2. 创建类型守卫
 const is = createTokenGuard<MyTokenMap>();
 
+const renderChildren = (value: TextToken["value"]) =>
+    Array.isArray(value) ? value.map(render).join("") : value;
+
 // 3. 在 if 分支里自动收窄 —— TypeScript 自动推导额外字段
 function render(token: TextToken): string {
-    if (is(token, "text")) return token.value as string;
-    if (is(token, "bold")) return `<b>${(token.value as TextToken[]).map(render).join("")}</b>`;
-    if (is(token, "link")) return `<a href="${token.url}">${(token.value as TextToken[]).map(render).join("")}</a>`;
-    if (is(token, "code")) return `<pre data-lang="${token.lang}">${token.value}</pre>`;
+    if (is(token, "text")) return typeof token.value === "string" ? token.value : renderChildren(token.value);
+    if (is(token, "bold")) return `<b>${renderChildren(token.value)}</b>`;
+    if (is(token, "link")) return `<a href="${token.url}">${renderChildren(token.value)}</a>`;
+    if (is(token, "code")) return `<pre data-lang="${token.lang}">${renderChildren(token.value)}</pre>`;
     return "";
 }
+
+// 4. 如果你希望在某些模块里使用完整判别联合：
+const tokens = parseRichText(input, { handlers }) as MyToken[];
 ```
 
 **工具类型一览：**
@@ -129,6 +144,9 @@ function render(token: TextToken): string {
 | `NarrowDraft<TType, TExtra?>` | 把 `TokenDraft` 收窄，用于 handler 返回类型标注                |
 | `NarrowTokenUnion<TMap>`      | 从 token map 批量生成 `NarrowToken` 联合类型，适合 `switch` 穷举 |
 | `createTokenGuard<TMap>()`    | 创建运行时类型守卫，按 `type` 键收窄 `TextToken`                 |
+
+> 小提示：`TokenMap` 里“无额外字段”的类型建议用 `Record<string, never>`，避免 `{}`
+> 在严格 ESLint 配置下触发 `no-empty-object-type`。
 
 **handler 侧类型安全 —— `NarrowDraft`：**
 

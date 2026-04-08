@@ -86,6 +86,13 @@ return {
 
 The base `TextToken` uses an index signature for flexibility, but you can — and should — define precise types for your tags.
 
+### Clarify the boundaries first
+
+- **Public library boundary**: `parseRichText()` returns generic `TextToken[]` (open for unknown extra fields)
+- **App boundary**: your renderer/handlers narrow tokens with a local `TokenMap`
+
+Keeping these two layers separate gives you both extensibility and strict type checks.
+
 ### Recommended: `NarrowToken` + `createTokenGuard` <sup>1.1.0+</sup>
 
 Define a token map, then use `createTokenGuard` for zero-boilerplate narrowing:
@@ -101,23 +108,31 @@ import {
 
 // 1. Define a token map — each key is a type, each value is extra fields
 interface MyTokenMap {
-    text: {};
-    bold: {};
+    text: Record<string, never>;
+    bold: Record<string, never>;
     link: { url: string };
     code: { lang: string };
 }
 
+type MyToken = NarrowTokenUnion<MyTokenMap>;
+
 // 2. Create a type guard
 const is = createTokenGuard<MyTokenMap>();
 
+const renderChildren = (value: TextToken["value"]) =>
+    Array.isArray(value) ? value.map(render).join("") : value;
+
 // 3. Narrow in if branches — TypeScript infers extra fields automatically
 function render(token: TextToken): string {
-    if (is(token, "text"))  return token.value as string;
-    if (is(token, "bold"))  return `<b>${(token.value as TextToken[]).map(render).join("")}</b>`;
-    if (is(token, "link"))  return `<a href="${token.url}">${(token.value as TextToken[]).map(render).join("")}</a>`;
-    if (is(token, "code"))  return `<pre data-lang="${token.lang}">${token.value}</pre>`;
+    if (is(token, "text")) return typeof token.value === "string" ? token.value : renderChildren(token.value);
+    if (is(token, "bold")) return `<b>${renderChildren(token.value)}</b>`;
+    if (is(token, "link")) return `<a href="${token.url}">${renderChildren(token.value)}</a>`;
+    if (is(token, "code")) return `<pre data-lang="${token.lang}">${renderChildren(token.value)}</pre>`;
     return "";
 }
+
+// 4. If you want a discriminated union in specific modules:
+const tokens = parseRichText(input, { handlers }) as MyToken[];
 ```
 
 **Utility types:**
@@ -128,6 +143,9 @@ function render(token: TextToken): string {
 | `NarrowDraft<TType, TExtra?>` | Narrow a `TokenDraft` for handler return type annotations |
 | `NarrowTokenUnion<TMap>` | Generate a union of `NarrowToken` from a token map — useful for exhaustive `switch` |
 | `createTokenGuard<TMap>()` | Create a runtime type guard that narrows `TextToken` by `type` key |
+
+> Tip: for token types with no extra fields, prefer `Record<string, never>` over `{}`
+> to avoid strict ESLint `no-empty-object-type` warnings.
 
 **Handler-side type safety with `NarrowDraft`:**
 
