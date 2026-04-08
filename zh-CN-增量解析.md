@@ -26,9 +26,9 @@
 这个缓存是“基于 zone 的切片复用”，不是“基于节点的结构共享”：
 
 - `Zone` 可以理解为源码里的一段连续区间 + 覆盖该区间的顶层 `StructuralNode[]`。
-- `buildZones(...)` 会把顶层结构节点切成一组连续 zones：
-  - `raw` / `block` 是 breaker（每个节点单独成 zone）。
-  - 相邻的 `text` / `escape` / `separator` / `inline` 会合并到同一个 zone。
+- `buildZones(...)` 会把顶层结构节点切成一组连续 zones。
+- breaker 规则：`raw` / `block` 每个节点单独成 zone。
+- 合并规则：相邻的 `text` / `escape` / `separator` / `inline` 会合并到同一个 zone。
 - 增量更新只重解析一个脏区切片，然后把结果和左右未命中的 zones 拼起来：
   - 左侧 zones：直接引用复用
   - 脏区 zones：重建
@@ -41,22 +41,21 @@
 
 `updateIncremental(...)` 逻辑可以拆成四个阶段：
 
-1. 校验 edit/newSource 一致性：
-   - edit offsets 必须对旧文本 `doc.source` 合法
-   - `newSource.length` 必须符合长度 delta
-   - `edit.newText` 必须等于 `newSource.slice(startOffset, startOffset + newText.length)`
-2. 根据 zone overlap 选择初始脏区：
-   - 找到与 `[edit.startOffset, edit.oldEndOffset)` 相交的 zone
-   - 加一格左缓冲 + 一格右缓冲
-   - 若完全无 overlap，则当成“插入在 zone 缝隙”处理，dirty 相邻 zones
-3. 右边界稳定化（只向右扩）：
-   - 用 `newSource` 建 tracker，并解析 `newSource.slice(dirtyStartNew, dirtyEndNew)`
-   - 用 `baseOffset=dirtyStartNew` 把 `position` 回指到整篇 `newSource`
-   - 若重解析后最右端仍不稳定，则向右多吃一个 zone 继续重试，直到稳定或 EOF
-4. 拼接 zones：
-   - 左侧复用
-   - 脏区重建
-   - 右侧深拷贝平移位置再复用
+1. 校验 edit/newSource 一致性。edit offsets 必须对旧文本 `doc.source` 合法，`newSource.length` 必须符合长度 delta，
+   `edit.newText` 必须等于 `newSource.slice(startOffset, startOffset + newText.length)`。
+2. 根据 zone overlap 选择初始脏区。它会找与 `[edit.startOffset, edit.oldEndOffset)` 相交的 zone，并加一格左缓冲 + 一格右缓冲。
+   若完全无 overlap，则当成“插入在 zone 缝隙”处理，dirty 相邻 zones。
+3. 右边界稳定化（只向右扩）。用 `newSource` 建 tracker，并解析 `newSource.slice(dirtyStartNew, dirtyEndNew)`，同时用
+   `baseOffset=dirtyStartNew` 把 `position` 回指到整篇 `newSource`。若右边界仍不稳定，则向右多吃一个 zone 重试，直到稳定或 EOF。
+4. 拼接 zones。左侧复用、脏区重建、右侧深拷贝平移位置再复用。
+
+### 脏区选择的常见例子
+
+常见编辑场景大致是：
+
+- 在 zone 内替换：有 overlap，dirty 会覆盖该 zone，并带左右各一格缓冲。
+- 在 zone 边界插入：无 overlap，dirty 会选择插入点附近相邻的 zones。
+- 在 offset 0 插入：insertionIndex 变成 0，dirty 会包含 zone 0，确保新前缀能被解析进第一段 zone。
 
 ## 边界与回退
 
@@ -69,6 +68,12 @@
 ```ts
 doc = parseIncremental(newSource, doc.parseOptions);
 ```
+
+### 多段编辑（批处理）
+
+增量接口按“一次调用对应一个 edit”设计。遇到 IME、格式化、协作合并等情况时，可以按编辑器应用顺序把 edit 拆开连续调用。
+
+如果调用方只持有最终 `newSource` 和一组 patch，可以在编辑器层把 patch 合并成一次大的 edit，再调用一次 `updateIncremental(...)`。
 
 ### zone 尾部覆盖缺口
 
@@ -150,6 +155,13 @@ if (!result.ok) {
   doc = result.value;
 }
 ```
+
+code 含义：
+
+- `INVALID_EDIT_RANGE`：offsets 对旧文本非法（负数、反向、越界）。
+- `NEW_SOURCE_LENGTH_MISMATCH`：`newSource.length` 与 edit delta 不匹配。
+- `EDIT_TEXT_MISMATCH`：`edit.newText` 与 `newSource` 在 `startOffset` 处的切片不一致。
+- `UNKNOWN`：非预期异常（实现 bug 或外部异常）。
 
 #### 性能说明
 

@@ -139,7 +139,7 @@ function updateIncremental(
 Applies a single edit to an existing snapshot:
 
 - `edit.startOffset` / `edit.oldEndOffset` are offsets into `doc.source` (old text).
-- `newSource` is the full updated text (the editor already has it; this API does not re-apply the edit).
+- `newSource` is the full updated text (the editor already has it; the API does not re-apply the edit).
 - Internally it reparses a conservative dirty range (overlap zone(s) plus one neighbor on each side).
 - If reparsing changes the right boundary, the dirty range expands rightward until stable or EOF.
 - Left boundary expansion is currently fixed (one-zone buffer from `findDirtyRange(...)`).
