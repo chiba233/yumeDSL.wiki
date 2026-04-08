@@ -16,182 +16,132 @@
 builders.ts 当前实现，把 `parseRichText("...", options)` 真正会走的每一步都列出来。
 没有省略号，也没有"诸如此类"——所有出现的函数名都对应一份可定位的源码。
 
-```text
-text: string
-options: ParseOptions   ← handlers / blockTags / allowForms / syntax / tagName /
-                          createId / onError / position
-       │
-       ▼
-parseRichText(text, options)               (parse.ts:163)
-       │
-       ├── if (!text) return [];           ← 空串短路，不进入下面任何阶段
-       │
-       ├── base = resolveParsePipelineBase(text, options)         (parse.ts:135)
-       │       │
-       │       ├── gating = buildGatingContext(handlers, allowForms)   (resolveOptions.ts)
-       │       │       └── 把 handlers 按 form 拆成 inline / raw / block 三组，
-       │       │           算出 registeredTags、allowInline 这些 gating 用得着的索引
-       │       │
-       │       ├── blockTagSet = resolveBlockTags(gating.handlers, options.blockTags)   (parse.ts:79)
-       │       │       └── 用 deriveBlockTags 先按 handler.raw / handler.block
-       │       │           自动派生一份 lookup；如果 options.blockTags 有覆盖项，
-       │       │           只对显式列出的 tag 用用户声明替换
-       │       │
-       │       └── resolved = resolveBaseOptions(text, options)        (resolveOptions.ts)
-       │               └── 解出最终的 syntax / tagName / tracker（当 options.position
-       │                   开启时构造 PositionTracker，否则为 null）
-       │
-       ├── seed = 0; createId = options.createId ?? (() => `rt-${seed++}`)
-       │
-       ├── renderCtx = createRenderContextFromBase(text, base, createId)   (parse.ts:144)
-       │       └── 把 source / handlers / registeredTags / allowInline /
-       │           blockTagSet / tracker / syntax / createId 装进 RenderContext。
-       │           注意只共享 tracker，不共享 structural 的最终 span 语义。
-       │
-       └── return withLegacyAmbientState(syntax, tagName, createId, () =>
-                renderNodes(
-                    parseStructuralWithResolved(text, base.resolved, base.gating, options.onError),
-                    renderCtx,
-                    "root",
-                ),
-           )
-              │
-              │   ▲ withLegacyAmbientState 是兼容层（parse.ts:101）：
-              │     用 withSyntax / withTagNameConfig / withCreateId 临时把
-              │     ambient state 灌进去，让旧版不接收 ctx 的 utility 仍然能跑。
-              │     suppressDeprecation 防止这层自己吐 warning。
-              ▼
-parseStructuralWithResolved(text, resolved, gating, onError)         (structural.ts)
-       │
-       └── parseNodesWithFactory(text, factory, depth=0, insideArgs=false,
-                                 baseOffset=0, syntax, tagName, gating,
-                                 tracker, onError)
-              │
-              ├── 准备闭包变量：endTag / escapeChar / tagPrefix / tagOpen /
-              │   tagClose / tagDivider / rawOpen / rawClose / blockOpen / blockClose
-              │   全部从 syntax 里取出来，主循环里只读不重算
-              │
-              ├── 定义内部工具：
-              │     · pushNode / appendBuf / flushBuffer (structural.ts:284)
-              │       —— flushBuffer 对 1 段 / 2 段 buf 用 segment-pair 直拼避开数组分配
-              │     · pushChildFrame / completeChild (structural.ts:340)
-              │     · tryPushInlineChild (structural.ts:453)
-              │       —— gating 检查 + flushBuffer + makeFrame + push 一体
-              │     · buildComplexMeta (structural.ts:408) —— raw / block 的 meta 与 span
-              │
-              ├── stack: ParseFrame[] = [makeFrame(text, 0, false, 0)]
-              │     —— 这就是显式栈，1.1.2 起替代了原来的递归调用栈
-              │
-              └── while (stack.length > 0) {                          (structural.ts:484)
-                      const frame = stack[stack.length - 1];
+```mermaid
+flowchart TD
+  A[text + ParseOptions] --> B[parseRichText parse.ts]
+  B --> C{empty text?}
+  C -->|yes| Z[return empty array]
+  C -->|no| D[resolveParsePipelineBase parse.ts]
 
-                      ── 分支 A：帧完成 (488)
-                         if (frame.i >= frame.textEnd) {
-                             if (frame.closingEndTag !== null) {
-                                 // inline 帧扫到末尾仍未关闭：
-                                 //   emitError("INLINE_NOT_CLOSED")
-                                 //   pop，并把 tag 头当作普通文本归还父帧的 buf
-                             } else {
-                                 flushBuffer(frame); pop();
-                                 if (returnKind === null) return frame.nodes;  // root 出口
-                                 completeChild(frame);                          // 子帧把结果交还父帧
-                             }
-                             continue;
-                         }
+  subgraph BASE[Base Resolve]
+    D --> D1[buildGatingContext resolveOptions.ts]
+    D --> D2[resolveBlockTags parse.ts]
+    D --> D3[resolveBaseOptions resolveOptions.ts]
+    D3 --> D4[resolve syntax/tagName/tracker]
+  end
 
-                      ── 分支 B：转义序列 (518)
-                         readEscapedSequence(frameText, i, syntax)
-                             ↓ 命中转义字符时按长度降序检查 escapableTokens
-                         若命中：flushBuffer → pushNode(factory.escape(...)) → i = next
+  D --> E[createId seed or options.createId]
+  E --> F[createRenderContextFromBase parse.ts]
+  F --> G[withLegacyAmbientState compat wrapper]
+  G --> H[parseStructuralWithResolved structural.ts]
 
-                      ── 分支 C：inline 帧的 argClose 判定 (535)
-                         仅当 frame.closingEndTag !== null 进入：
-                             if (startsWith(tagClose, i)) {
-                                 if (parenDepth > 0) {        // 内层裸 (
-                                     parenDepth--; appendBuf; i += tagClose.length
-                                 } else if (startsWith(endTag, i)) {     // )$$
-                                     flushBuffer; pop; completeChild     // inline close
-                                 } else if (startsWith(rawOpen, i)) {    // )%
-                                     调 findRawClose 找 rawClose，gating 检查后
-                                     push raw 子帧 或 降级为文本
-                                 } else if (startsWith(blockOpen, i)) {  // )*
-                                     调 findBlockClose 找 blockClose，
-                                     push blockArgs 子帧（两阶段：args 完后再 push content 帧）
-                                 } else {
-                                     // 单 ) 既不是 close 也无后缀 → 当普通字符
-                                     appendBuf; i++
-                                 }
-                             }
-                         （C 分支处理完会 continue，不再走 D / E / F）
+  subgraph STRUCT[structural.ts main path]
+    H --> H1[parseNodesWithFactory]
+    H1 --> H2[prepare syntax closures]
+    H2 --> H3[stack = makeFrame root]
+    H3 --> H4[while stack.length > 0]
+    H4 --> H4A[A frame-finish branch]
+    H4 --> H4B[B escape branch]
+    H4 --> H4C[C inline argClose branch]
+    H4 --> H4D[D unexpected endTag branch]
+    H4 --> H4E[E args separator branch]
+    H4 --> H4F[F tag-head branch]
+    H4 --> H4G[G inline parenDepth branch]
+    H4 --> H4H[H text fallback branch]
+    H4F --> H5[getTagCloserType]
+    H5 --> H6[findTagArgClose scanner.ts]
+  end
 
-                      ── 分支 D：非 inline 帧的 unexpected endTag
-                         else if (startsWith(endTag, i)) {
-                             // 在不该出现 endTag 的地方碰到 endTag：emitError 并跳过
-                         }
+  H1 --> I[StructuralNode array]
 
-                      ── 分支 E：args 内的分隔符
-                         else if (frame.insideArgs && startsWith(tagDivider, i)) {
-                             flushBuffer; pushNode(factory.separator(...)); i++
-                         }
+  subgraph SCAN[scanner.ts helpers]
+    I --> I1[findBlockClose]
+    I --> I2[findRawClose]
+    I --> I3[findInlineClose compat-only]
+  end
 
-                      ── 分支 F：标签头
-                         info = readTagStartInfo(frameText, i, syntax, tagName)
-                             ↓ 内部 startsWith(tagPrefix) + 字符类检查 name
-                         若 info != null：
-                             closer = getTagCloserType(frameText, info, syntax, blockTagSet)
-                                 ↑ 这里**唯一一次**调 findTagArgClose
-                                   来在 root/block 级判定 form（inline / raw / block）
-                             根据 closer：
-                                 inline → tryPushInlineChild
-                                 raw    → 直接 buildComplexMeta + push raw 子帧
-                                 block  → buildComplexMeta + push blockArgs 子帧
-                             gating 拒绝时降级成文本，appendBuf 整段 tag 头
-
-                      ── 分支 G：inline 帧的裸 ( 计数
-                         else if (frame.closingEndTag !== null && startsWith(tagOpen, i)) {
-                             parenDepth++; appendBuf; i++
-                         }
-
-                      ── 分支 H：兜底文本
-                         else { appendBuf; i++; }
-                  }
-       │
-       │   parseNodesWithFactory 返回 StructuralNode[]
-       │   （factory 把每个节点同时记成 IndexedStructuralNode，render 层要用 index）
-       ▼
-辅助扫描（仅 root/block 级触发，不在 inline 嵌套里逐层调用）：
-   · findTagArgClose   (scanner.ts) — getTagCloserType 用，每次只在新标签出现时跑一次
-   · findBlockClose    (scanner.ts) — block form 关闭边界搜索，自己管理嵌套深度
-   · findRawClose      (scanner.ts) — raw form 关闭边界搜索
-   · findInlineClose   (scanner.ts) — 兼容路径，inline 帧主循环不会进入
-
-       │
-       ▼
-renderNodes(structuralNodes, renderCtx, "root")             (render.ts)
-       │
-       ├── 显式栈遍历每个 IndexedStructuralNode：
-       │     · text     节点 → mergeTextToken（与上一个相邻 text token 合并）
-       │     · escape   节点 → readEscaped → 输出 createTextToken
-       │     · separator → 仅在 args 上下文里有意义
-       │     · inline   节点 → 查 handlers[tag]，调 handler({ args, ctx, ... })
-       │                     handler 可能调 materializeTextTokens(children, ctx)
-       │     · raw      节点 → handler.raw({ raw, ctx, ... })
-       │     · block    节点 → handler.block({ args, body, ctx, ... })
-       │                     调用前后有 normalizeBlockTagContent /
-       │                     consumeBlockTagTrailingLineBreak 处理换行
-       │
-       ├── 每个 handler 调用回的 token 走 appendToken：
-       │     · type === "text" 的走 mergeTextToken 与已有相邻文本合并
-       │     · 其它直接 push
-       │
-       └── materializeTextTokens(children, ctx)         (builders.ts)
-              └── 进入前先看 WeakSet `materializedArrays` 是否已含此数组
-                  （builders.ts:83–86）：命中 → 直接返回，避免重复递归遍历整棵子树。
-                  这是 1.1.2 消掉 render 层 O(n²) 的关键。
-       │
-       ▼
-TextToken[] —— 这就是 parseRichText 的最终返回值
+  I --> J[renderNodes render.ts]
+  J --> J1[explicit stack traversal]
+  J1 --> J2[mergeTextToken / handler dispatch]
+  J2 --> J3[materializeTextTokens builders.ts]
+  J3 --> J4[WeakSet hit => skip repeated materialization]
+  J4 --> K[TextToken array]
 ```
+
+### 完整节点说明（不缩略）
+
+上图对应的实际执行步骤，按源码阶段完整展开如下：
+
+1. **入口阶段（`parse.ts`）**
+   - `parseRichText(text, options)` 先做空串短路：`if (!text) return []`。
+   - 非空输入进入 `resolveParsePipelineBase(text, options)`。
+   - 解析 `createId`：若未提供，则使用默认 `rt-${seed++}`。
+   - 用 `createRenderContextFromBase(...)` 组装 render 上下文。
+   - 最后通过 `withLegacyAmbientState(...)` 进入 structural + render 主链路（兼容旧 utility 对 ambient state 的依赖）。
+
+2. **base resolve 阶段（`parse.ts` + `resolveOptions.ts`）**
+   - `buildGatingContext(handlers, allowForms)`：
+     - 把 handlers 按 form 拆成 inline/raw/block 分组；
+     - 计算 `registeredTags`、`allowInline` 等 gating 索引。
+   - `resolveBlockTags(gating.handlers, options.blockTags)`：
+     - 先基于 `handler.raw` / `handler.block` 自动派生；
+     - 若用户给 `options.blockTags`，对显式声明的 tag 做覆盖。
+   - `resolveBaseOptions(text, options)`：
+     - 解出最终 `syntax` / `tagName`；
+     - 当位置追踪开启时构建或复用 `tracker`。
+
+3. **structural 主入口（`structural.ts`）**
+   - `parseStructuralWithResolved(...)` 进入 `parseNodesWithFactory(...)`。
+   - `parseNodesWithFactory` 初始化：
+     - 从 `syntax` 提前取出 `endTag`、`escapeChar`、`tagPrefix`、`tagOpen`、`tagClose`、`tagDivider`、`rawOpen`、`rawClose`、`blockOpen`、`blockClose`；
+     - 准备 `pushNode / appendBuf / flushBuffer`、`pushChildFrame / completeChild`、`tryPushInlineChild` 等内部工具；
+     - 用显式栈 `stack = [makeFrame(root)]` 启动循环（不依赖 JS 递归栈）。
+
+4. **structural 主循环（`while (stack.length > 0)`）分支完整表**
+   - A `frame.i >= frame.textEnd`：
+     - inline 子帧未闭合：报 `INLINE_NOT_CLOSED` 并把头部降级回父帧文本；
+     - 普通结束：`flushBuffer`，`pop`，`completeChild` 或 root 直接返回。
+   - B `readEscapedSequence(...)` 命中：
+     - `flushBuffer` 后 push `escape` 节点并推进 `i`。
+   - C inline 帧 `argClose` 判定：
+     - 先看 `tagClose`，再按 `parenDepth` 与后缀区分 `)$$` / `)%` / `)*`；
+     - inline close：`flushBuffer` + `pop` + `completeChild`；
+     - raw/block form：分别走 `findRawClose` / `findBlockClose` 与对应子帧流程；
+     - 非法后缀则按普通字符处理。
+   - D 非 inline 帧遇到 `endTag`：
+     - 记 `UNEXPECTED_CLOSE` 类错误并跳过。
+   - E `insideArgs && tagDivider`：
+     - `flushBuffer` 后 push `separator` 节点。
+   - F 标签头识别：
+     - `readTagStartInfo` 命中后，用 `getTagCloserType` 判 form；
+     - `getTagCloserType` 内部调用 `findTagArgClose`（root/block 级判定）；
+     - 根据 form 进入 inline/raw/block 子帧，或 gating 拒绝后降级文本。
+   - G inline 帧裸 `(`：
+     - `parenDepth++`，继续内层配对。
+   - H 兜底文本：
+     - 普通字符 `appendBuf` + `i++`。
+
+5. **scanner 辅助路径（`scanner.ts`）**
+   - `findTagArgClose`：用于 `getTagCloserType` 的 form 判定；
+   - `findBlockClose`：block 关闭边界搜索（自身管理嵌套深度）；
+   - `findRawClose`：raw 关闭边界搜索；
+   - `findInlineClose`：兼容路径（inline 主循环本身不依赖它做逐层前扫）。
+
+6. **render 阶段（`render.ts` + `builders.ts`）**
+   - `renderNodes(structuralNodes, renderCtx, "root")` 显式栈遍历 `IndexedStructuralNode`：
+     - `text`：`mergeTextToken` 合并相邻文本；
+     - `escape`：`readEscaped` 后输出文本 token；
+     - `inline/raw/block`：查 handler 分发并产出 draft；
+     - `block` 路径含 `normalizeBlockTagContent` / `consumeBlockTagTrailingLineBreak`。
+   - handler 结果统一走 `appendToken`：
+     - text 合并；
+     - 非 text 直接 push。
+   - `materializeTextTokens(children, ctx)` 在进入时先查 `WeakSet(materializedArrays)`：
+     - 命中直接返回，避免重复物化同一子树（这一步是 render 层避免 O(n²) 的关键点）。
+
+7. **输出阶段**
+   - `parseRichText(...)` 最终返回 `TextToken[]`。
+   - 如果走 `parseStructural(...)` 入口，则在 structural 阶段结束直接返回 `StructuralNode[]`。
 
 这张图有几个地方值得特别留意，因为它们正是把 1.1.2 之前的 O(n²) 改成 Θ(n) 的位置：
 
