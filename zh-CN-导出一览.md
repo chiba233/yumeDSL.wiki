@@ -14,6 +14,8 @@
 | parseStructural | `(text: string, options?: StructuralParseOptions) => StructuralNode[]` | 保留形式的结构化树           | [API 参考](zh-CN-API-参考) |
 | printStructural | `(nodes: StructuralNode[], options?: PrintOptions) => string`          | 将结构化树序列化为 DSL       | [API 参考](zh-CN-API-参考) |
 | buildZones      | `(nodes: readonly StructuralNode[]) => Zone[]`                         | 将结构化节点分组为连续 zone    | [API 参考](zh-CN-API-参考) |
+| parseIncremental | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument` | 构建增量 structural 快照 | [增量解析](zh-CN-增量解析) |
+| updateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalDocument` | 对快照应用一次 edit 并增量更新 | [增量解析](zh-CN-增量解析) |
 
 ## 配置
 
@@ -75,6 +77,9 @@
 | TokenDraft     | handler 返回类型——`type`、`value` + 额外字段              | [Token 结构](zh-CN-Token-结构) |
 | StructuralNode | 保留形式的节点（inline / raw / block / text / escape / separator） | [API 参考](zh-CN-API-参考)     |
 | Zone           | 带源码偏移量的连续结构化节点分组                                  | [API 参考](zh-CN-API-参考)     |
+| IncrementalDocument | structural 增量快照（`source`/`tree`/`zones`）             | [增量解析](zh-CN-增量解析)        |
+| IncrementalEdit | `updateIncremental` 的单次编辑描述符                         | [增量解析](zh-CN-增量解析)        |
+| IncrementalParseOptions | 不含 `trackPositions` 的 `StructuralParseOptions` | [增量解析](zh-CN-增量解析)        |
 
 ### 类型收窄
 

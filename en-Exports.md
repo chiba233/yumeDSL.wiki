@@ -13,6 +13,8 @@ Complete export reference. For detailed documentation of each export, follow the
 | parseStructural | `(text: string, options?: StructuralParseOptions) => StructuralNode[]` | Form-preserving structural tree | [API Reference](en-API-Reference) |
 | printStructural | `(nodes: StructuralNode[], options?: PrintOptions) => string` | Serialize structural tree to DSL | [API Reference](en-API-Reference) |
 | buildZones | `(nodes: readonly StructuralNode[]) => Zone[]` | Group structural nodes into contiguous zones | [API Reference](en-API-Reference) |
+| parseIncremental | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument` | Build an incremental structural snapshot | [Incremental Parsing](en-Incremental-Parsing) |
+| updateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalDocument` | Incrementally update a snapshot with one edit | [Incremental Parsing](en-Incremental-Parsing) |
 
 ## Configuration
 
@@ -74,6 +76,9 @@ Complete export reference. For detailed documentation of each export, follow the
 | TokenDraft | Handler return type — `type`, `value`, plus extra fields | [Token Structure](en-Token-Structure) |
 | StructuralNode | Form-preserving node (inline / raw / block / text / escape / separator) | [API Reference](en-API-Reference) |
 | Zone | Contiguous group of structural nodes with source offsets | [API Reference](en-API-Reference) |
+| IncrementalDocument | Cached structural snapshot (`source`, `tree`, `zones`) | [Incremental Parsing](en-Incremental-Parsing) |
+| IncrementalEdit | Single edit descriptor for `updateIncremental` | [Incremental Parsing](en-Incremental-Parsing) |
+| IncrementalParseOptions | `StructuralParseOptions` without `trackPositions` | [Incremental Parsing](en-Incremental-Parsing) |
 
 ### Type Narrowing
 

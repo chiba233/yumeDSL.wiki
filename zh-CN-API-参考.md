@@ -589,6 +589,39 @@ for (const zone of zones) {
 
 ---
 
+## 增量解析：`parseIncremental` / `updateIncremental`
+
+面向编辑器工作流的 structural 增量缓存 API。它会在多次编辑之间维护更新后的 `StructuralNode[]` + `Zone[]` 快照，
+避免每次都对整篇文档做全量 structural 扫描。
+
+完整说明与示例见：[增量解析](zh-CN-增量解析)。
+
+### `parseIncremental(source, options?)`
+
+```ts
+function parseIncremental(
+  source: string,
+  options?: IncrementalParseOptions,
+): IncrementalDocument;
+```
+
+构建快照：内部强制开启 `trackPositions: true`，并执行 `buildZones(...)`。
+
+### `updateIncremental(doc, edit, newSource, options?)`
+
+```ts
+function updateIncremental(
+  doc: IncrementalDocument,
+  edit: IncrementalEdit,
+  newSource: string,
+  options?: IncrementalParseOptions,
+): IncrementalDocument;
+```
+
+对快照应用一次编辑。注意 `edit` 的 offset 基于旧文本 `doc.source`，而 `newSource` 是编辑后的完整新文本。
+
+---
+
 ## 性能：printStructural、buildZones、walkTokens、mapTokens
 
 在 ~200 KB 文档上测量（126,270 字符，12,161 结构节点，9,042 渲染 token）。

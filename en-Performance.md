@@ -123,6 +123,9 @@ The measured read is straightforward:
 
 ## Incremental Parsing
 
+For incremental **structural** caching (avoid full `parseStructural` scans across edits), see
+[Incremental Parsing](en-Incremental-Parsing).
+
 Scenario: same ~200 KB document, editing one 36-character tag in the middle.
 Sampling:
 

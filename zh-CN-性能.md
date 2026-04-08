@@ -120,6 +120,8 @@
 
 ## 增量解析
 
+关于“增量 structural 缓存”（跨 edit 维护 `StructuralNode[]` / `Zone[]`，避免每次全量 `parseStructural`），见：[增量解析](zh-CN-增量解析)。
+
 场景：同一份 ~200 KB 文档，只改中间一个 36 字符标签。`nodeAtOffset` / `parseSlice` 走旧树 + 命中切片，`buildPositionTracker`
 单独重建。采样次数：
 

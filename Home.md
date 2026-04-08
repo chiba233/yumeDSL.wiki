@@ -64,6 +64,7 @@ Overall: 96.02% statements, 92.52% branches, 100% functions across runtime sourc
 | Page                                                          | Description                                                                                           |
 |---------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
 | [Performance](en-Performance)                                 | Main benchmark page: 200 KB full-document parse, tracking overhead, `parseSlice`, deep-nesting stress |
+| [Incremental Parsing](en-Incremental-Parsing)                 | Zone-based incremental structural cache for editor workflows                                           |
 | [Linear-Time Complexity](en-Linear-Time-Complexity)           | Why Θ(n), what _n_ means, empirical constants, and what controls the hidden constant factor           |
 
 ### Tutorials
@@ -134,6 +135,7 @@ Overall: 96.02% statements, 92.52% branches, 100% functions across runtime sourc
 | 页面                              | 说明                                                  |
 |---------------------------------|-----------------------------------------------------|
 | [性能](zh-CN-性能)                  | 性能主页面：200 KB 全量基准、位置追踪开销、`parseSlice` 增量解析、深层嵌套压力测试 |
+| [增量解析](zh-CN-增量解析)            | 基于 zone 的 structural 增量缓存，用于编辑器按键级更新                     |
 | [线性时间复杂度](zh-CN-线性时间复杂度)        | 为什么是 Θ(n)、n 的定义、经验常数、以及常数倍率由什么决定                    |
 
 ### 实战教程

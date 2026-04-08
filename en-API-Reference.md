@@ -607,6 +607,40 @@ validator.
 
 ---
 
+## Incremental parsing: `parseIncremental` / `updateIncremental`
+
+Incremental structural caching API for editor workflows. This maintains an updated `StructuralNode[]` + `Zone[]`
+snapshot across edits without reparsing the entire document every time.
+
+Full details and examples: [Incremental Parsing](en-Incremental-Parsing).
+
+### `parseIncremental(source, options?)`
+
+```ts
+function parseIncremental(
+  source: string,
+  options?: IncrementalParseOptions,
+): IncrementalDocument;
+```
+
+Builds a snapshot by parsing structural tree with `trackPositions: true` (forced) and running `buildZones(...)`.
+
+### `updateIncremental(doc, edit, newSource, options?)`
+
+```ts
+function updateIncremental(
+  doc: IncrementalDocument,
+  edit: IncrementalEdit,
+  newSource: string,
+  options?: IncrementalParseOptions,
+): IncrementalDocument;
+```
+
+Applies one edit to the cached snapshot. Note that `edit` offsets are based on the old `doc.source`, while `newSource`
+is the full updated text.
+
+---
+
 ## Performance: printStructural, buildZones, walkTokens, mapTokens
 
 Measured on a ~200 KB document (126,270 chars, 12,161 structural nodes, 9,042 render tokens).
