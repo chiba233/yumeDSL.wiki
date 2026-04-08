@@ -14,10 +14,15 @@
 | parseStructural          | `(text: string, options?: StructuralParseOptions) => StructuralNode[]`                                                               | 保留形式的结构化树               | [API 参考](zh-CN-API-参考) |
 | printStructural          | `(nodes: StructuralNode[], options?: PrintOptions) => string`                                                                        | 将结构化树序列化为 DSL           | [API 参考](zh-CN-API-参考) |
 | buildZones               | `(nodes: readonly StructuralNode[]) => Zone[]`                                                                                       | 将结构化节点分组为连续 zone        | [API 参考](zh-CN-API-参考) |
-| parseIncremental         | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument`                                                         | 构建增量 structural 快照      | [增量解析](zh-CN-增量解析)     |
-| updateIncremental        | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalDocument`     | 对快照应用一次 edit 并增量更新      | [增量解析](zh-CN-增量解析)     |
-| tryUpdateIncremental     | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalUpdateResult` | 无异常的增量更新（返回 ok/error）   | [增量解析](zh-CN-增量解析)     |
-| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => IncrementalSession`              | 会话级增量 API（自动回退 + 自适应策略） | [增量解析](zh-CN-增量解析)     |
+
+## 增量解析
+
+| 导出                     | 签名                                                                                                                                   | 说明                      | 详情                 |
+|------------------------|--------------------------------------------------------------------------------------------------------------------------------------|-------------------------|--------------------|
+| parseIncremental         | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument`                                                         | 构建增量 structural 快照      | [增量解析](zh-CN-增量解析) |
+| updateIncremental        | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalDocument`     | 对快照应用一次 edit 并增量更新      | [增量解析](zh-CN-增量解析) |
+| tryUpdateIncremental     | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalUpdateResult` | 无异常的增量更新（返回 ok/error）   | [增量解析](zh-CN-增量解析) |
+| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => IncrementalSession`              | 会话级增量 API（自动回退 + 自适应策略） | [增量解析](zh-CN-增量解析) |
 
 ## 配置
 

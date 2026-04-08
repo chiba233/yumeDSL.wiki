@@ -13,6 +13,11 @@ Complete export reference. For detailed documentation of each export, follow the
 | parseStructural | `(text: string, options?: StructuralParseOptions) => StructuralNode[]` | Form-preserving structural tree | [API Reference](en-API-Reference) |
 | printStructural | `(nodes: StructuralNode[], options?: PrintOptions) => string` | Serialize structural tree to DSL | [API Reference](en-API-Reference) |
 | buildZones | `(nodes: readonly StructuralNode[]) => Zone[]` | Group structural nodes into contiguous zones | [API Reference](en-API-Reference) |
+
+## Incremental Parsing
+
+| Export | Signature | Description | Details |
+|--------|-----------|-------------|---------|
 | parseIncremental | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument` | Build an incremental structural snapshot | [Incremental Parsing](en-Incremental-Parsing) |
 | updateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalDocument` | Incrementally update a snapshot with one edit | [Incremental Parsing](en-Incremental-Parsing) |
 | tryUpdateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalUpdateResult` | Exception-free incremental update (`ok`/`error`) | [Incremental Parsing](en-Incremental-Parsing) |
