@@ -5,6 +5,12 @@
 `parseStructural(...)` is already fast, but in editor workflows you often want to avoid a full-document scan on every
 keystroke. The page documents the incremental structural cache API added to `yume-dsl-rich-text`.
 
+> ⚠️ **Experimental API**
+>
+> `parseIncremental(...)`, `updateIncremental(...)`, and `tryUpdateIncremental(...)` are currently experimental.
+> Semantics and performance heuristics may continue to evolve in minor releases. Keep a "fallback to full rebuild"
+> path in production integrations.
+
 The incremental API maintains:
 
 - `tree`: a `StructuralNode[]` parsed with `trackPositions: true`
@@ -141,10 +147,26 @@ Practical tips:
 - `edit.newText` must match `newSource` at `startOffset`, otherwise `EDIT_TEXT_MISMATCH` is returned.
 - Raw/block forms depend on real newlines. `"\\n"` is not the same as `"\n"`.
 
-## Boundary Constraint (One Line)
+## Boundary Rules (`updateIncremental`)
 
-If an edit can invalidate parse state further left than a one-zone lookbehind, incremental correctness is not guaranteed.
-Fallback to `parseIncremental(newSource, doc.parseOptions)`.
+Incremental update is zone-bounded, not an arbitrary window reparse. Current behavior:
+
+1. **Initial dirty range (zone-level):**
+   - If the edit overlaps existing zones: start with "overlap range + one zone on the left + one zone on the right".
+   - If the edit is a pure insertion with no overlap: start from the two neighbor zones around the insertion point.
+2. **Fixed left boundary:**
+   - The left side is a one-zone lookbehind and does not keep expanding left.
+   - If your edit can invalidate parse state further left, fall back to full rebuild.
+3. **Right-boundary stabilization:**
+   - Reparse the dirty window; if reparsed end offset does not match current dirty-window end offset, expand right by one zone.
+   - Repeat until stable or EOF.
+4. **Expansion budget guard:**
+   - The loop tracks cumulative reparsed bytes; once the budget is exceeded, it automatically falls back to full
+     `parseIncremental(...)` rebuild to avoid pathological repeated expansion.
+5. **Malformed-snapshot fallback:**
+   - If the input snapshot is unsafe (for example empty zones or broken tail coverage), update falls back to full rebuild.
+
+Practical integration rule: treat `tryUpdateIncremental(...)` as a fast path and `parseIncremental(...)` as a guaranteed path.
 
 ## Exports
 

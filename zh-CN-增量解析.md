@@ -5,6 +5,11 @@
 `parseStructural(...)` 已经很快，但在编辑器工作流里，你通常不希望每次按键都做一次全量 structural 扫描。
 本页介绍 `yume-dsl-rich-text` 新增的“增量 structural 缓存”API。
 
+> ⚠️ **实验性 API（Experimental）**
+>
+> `parseIncremental(...)` / `updateIncremental(...)` / `tryUpdateIncremental(...)` 目前属于实验性质能力。
+> 语义与性能策略可能在后续小版本继续调整。生产接入建议始终保留“失败即全量回退”的兜底路径。
+
 增量 API 会维护：
 
 - `tree`：强制开启 `trackPositions: true` 的 `StructuralNode[]`
@@ -172,10 +177,25 @@ code 含义（实用版）：
 - `edit.newText` 必须和 `newSource` 对得上；如果你传了“长度对了但内容不是这个 edit”，会直接报 `EDIT_TEXT_MISMATCH`。
 - raw/block 语法依赖真实换行：如果你在测试里写 `"\\n"`（反斜杠+n）而不是 `"\n"`，解析行为会完全不同。
 
-## 边界约束（一句话）
+## 边界规则（`updateIncremental`）
 
-如果你的 edit 可能让解析状态向左“跨多段”失稳（超过一格 zone 缓冲），增量不保证最小重算范围；建议直接回退全量
-`parseIncremental(newSource, doc.parseOptions)`。
+增量更新不是任意窗口重算，而是按 `Zone[]` 做边界稳定。当前实现可以按下面规则理解：
+
+1. **初始脏区（zone 级）：**
+   - 若 edit 与已有 zone 相交：初始范围为“相交区间 + 左 1 zone + 右 1 zone”。
+   - 若 edit 为纯插入且无相交：初始范围取“插入点两侧相邻 zone”。
+2. **左边界固定：**
+   - 左侧只保守回看 1 个 zone，不会继续向左扩。
+   - 若你的编辑可能影响更左侧解析状态（跨多 zone），应直接全量回退。
+3. **右边界稳定扩展：**
+   - 重解析当前脏区后，若“重解析末端 offset”与“当前脏区右端 offset”不一致，则继续向右扩 1 zone。
+   - 直到右边界稳定，或到达文档末尾。
+4. **扩展预算保护：**
+   - 右扩过程中有累计重解析字节预算；超过阈值会自动回退全量 `parseIncremental(...)`，避免异常场景反复扩窗。
+5. **快照异常回退：**
+   - 若输入快照异常（例如 `zones` 为空、尾部 coverage 异常），会直接回退全量重建。
+
+实务建议：编辑器集成中把 `tryUpdateIncremental(...)` 当“尝试路径”，把 `parseIncremental(...)` 当“必达路径”。
 
 ## 导出（类型）
 
