@@ -130,7 +130,10 @@ interface IncrementalDocument {
 
 ```ts
 import { createParser } from "yume-dsl-rich-text";
-import { parseIncremental, updateIncremental } from "yume-dsl-rich-text";
+import {
+  parseIncremental,
+  tryUpdateIncremental,
+} from "yume-dsl-rich-text";
 
 const handlers = {/* ... */};
 const parser = createParser({ handlers });
@@ -138,8 +141,27 @@ const parser = createParser({ handlers });
 // Use the same structural gating config your runtime parser uses.
 let doc = parseIncremental(initialText, { handlers });
 
-function onEdit(startOffset: number, oldEndOffset: number, newText: string, newSource: string) {
-  doc = updateIncremental(doc, { startOffset, oldEndOffset, newText }, newSource);
+function applyEdit(source: string, startOffset: number, oldEndOffset: number, newText: string) {
+  return source.slice(0, startOffset) + newText + source.slice(oldEndOffset);
+}
+
+function onEdit(startOffset: number, oldEndOffset: number, newText: string) {
+  const newSource = applyEdit(doc.source, startOffset, oldEndOffset, newText);
+
+  const result = tryUpdateIncremental(
+    doc,
+    { startOffset, oldEndOffset, newText },
+    newSource,
+  );
+
+  if (!result.ok) {
+    // Recommended fallback: rebuild the snapshot from scratch.
+    // (Common causes: passing an inconsistent edit/newSource pair.)
+    doc = parseIncremental(newSource, doc.parseOptions);
+    return;
+  }
+
+  doc = result.value;
   // doc.tree / doc.zones are now updated and can drive highlighting / outline / lint.
 }
 ```

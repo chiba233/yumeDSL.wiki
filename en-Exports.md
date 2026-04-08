@@ -15,6 +15,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | buildZones | `(nodes: readonly StructuralNode[]) => Zone[]` | Group structural nodes into contiguous zones | [API Reference](en-API-Reference) |
 | parseIncremental | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument` | Build an incremental structural snapshot | [Incremental Parsing](en-Incremental-Parsing) |
 | updateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalDocument` | Incrementally update a snapshot with one edit | [Incremental Parsing](en-Incremental-Parsing) |
+| tryUpdateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalUpdateResult` | Exception-free incremental update (`ok`/`error`) | [Incremental Parsing](en-Incremental-Parsing) |
 
 ## Configuration
 
@@ -79,6 +80,9 @@ Complete export reference. For detailed documentation of each export, follow the
 | IncrementalDocument | Cached structural snapshot (`source`, `tree`, `zones`) | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalEdit | Single edit descriptor for `updateIncremental` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalParseOptions | `StructuralParseOptions` without `trackPositions` | [Incremental Parsing](en-Incremental-Parsing) |
+| IncrementalUpdateErrorCode | Error code union for incremental update validation | [Incremental Parsing](en-Incremental-Parsing) |
+| IncrementalUpdateError | Incremental update error object (`Error` + `code`) | [Incremental Parsing](en-Incremental-Parsing) |
+| IncrementalUpdateResult | Return type of `tryUpdateIncremental` (`{ok:true,value}` / `{ok:false,error}`) | [Incremental Parsing](en-Incremental-Parsing) |
 
 ### Type Narrowing
 
