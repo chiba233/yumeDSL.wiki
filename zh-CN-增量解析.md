@@ -69,10 +69,41 @@ function updateIncremental(
 - 内部会保守地选择脏区（覆盖到的 zone + 左右各一格邻居）并重解析。
 - 如果重解析导致右边界不稳定，会向右扩展脏区，直到边界稳定或到达 EOF。
 - 左边界扩展目前是固定策略（`findDirtyRange(...)` 的一格缓冲）。
-- 脏区之后的 zone 会做位置平移后复用。
+- 脏区之后的 zone 会复用，并用“懒投影”按需平移位置（update 时不做递归深拷贝）。
 
 `updateIncremental(...)` 目前按“单次 edit”设计。若你的编辑器一次提交多段编辑，可以按应用顺序连续调用多次
 （或在外层把多段 edit 合并成一次大的 edit）。
+
+#### 错误处理
+
+`updateIncremental(...)` 会校验 `edit` 与 `newSource` 是否一致，不一致会抛出 `IncrementalUpdateError`
+（本质是一个 `Error`，额外带 `code` 字段，便于调用方分类处理）。
+
+如果你不希望编辑器代码里到处 `try/catch`，建议用 `tryUpdateIncremental(...)`：
+
+```ts
+import { tryUpdateIncremental } from "yume-dsl-rich-text";
+
+const result = tryUpdateIncremental(doc, edit, newSource);
+if (!result.ok) {
+  // result.error.code:
+  // - "INVALID_EDIT_RANGE"
+  // - "NEW_SOURCE_LENGTH_MISMATCH"
+  // - "EDIT_TEXT_MISMATCH"
+  // - "UNKNOWN"
+} else {
+  doc = result.value;
+}
+```
+
+#### 性能说明（懒投影）
+
+为了让按键级更新尽量接近 O(脏区大小)，脏区右侧未命中的 zones 不会在 `updateIncremental(...)` 时递归复制整棵子树。
+它们会被包上一层“懒投影”：
+
+- 对外返回的结构节点是 `Proxy` 包装对象。
+- 访问 `position`（以及嵌套的 `args` / `children`）时，才用新文本的 `tracker` + edit delta 计算新坐标。
+- 代价是：你后续遍历右侧未变子树时才会付出位置重投影的成本。
 
 ### 类型
 

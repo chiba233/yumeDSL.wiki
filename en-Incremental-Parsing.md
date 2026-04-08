@@ -69,10 +69,43 @@ Applies a single edit to an existing snapshot:
 - Internally it reparses a conservative dirty range (overlap zone(s) plus one neighbor on each side).
 - If reparsing changes the right boundary, the dirty range expands rightward until stable or EOF.
 - Left boundary expansion is currently fixed (one-zone buffer from `findDirtyRange(...)`).
-- Zones strictly after the dirty range are position-shifted and re-used.
+- Zones strictly after the dirty range are re-used with lazy position projection (no recursive deep-copy at update time).
 
 `updateIncremental(...)` currently assumes a single edit per call. For multi-edit transactions, call it repeatedly in
 the order the edits were applied (or build your own batch edit abstraction on top).
+
+#### Error Handling
+
+`updateIncremental(...)` validates that `edit` and `newSource` are consistent and will throw an
+`IncrementalUpdateError` on failure (a normal `Error` with an extra `code` field).
+
+If you want to avoid exceptions in editor code, use `tryUpdateIncremental(...)`:
+
+```ts
+import { tryUpdateIncremental } from "yume-dsl-rich-text";
+
+const result = tryUpdateIncremental(doc, edit, newSource);
+if (!result.ok) {
+  // result.error.code:
+  // - "INVALID_EDIT_RANGE"
+  // - "NEW_SOURCE_LENGTH_MISMATCH"
+  // - "EDIT_TEXT_MISMATCH"
+  // - "UNKNOWN"
+} else {
+  doc = result.value;
+}
+```
+
+#### Performance Notes (Lazy Projection)
+
+To keep per-keystroke updates cheap, zones strictly to the right of the dirty range are kept as-is and wrapped with a
+lazy projector:
+
+- The structural nodes are returned as `Proxy` objects.
+- `position` (and nested `args` / `children`) are projected on-demand using the new document `tracker` and the edit
+  delta.
+- This makes `updateIncremental(...)` closer to O(dirty range size) for typical edits, at the cost of shifting work to
+  later traversal of those right-side nodes.
 
 ### Types
 
