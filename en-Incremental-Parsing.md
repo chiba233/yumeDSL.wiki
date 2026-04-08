@@ -104,6 +104,75 @@ Notes:
 - `newSource` must be the full updated text (the API does not apply edits).
 - `sessionOptions.strategy` supports `"auto"` (default), `"incremental-only"`, and `"full-only"`.
 
+## `createIncrementalSession` Semantics
+
+`createIncrementalSession(...)` returns a closure-based state container. It keeps one mutable `currentDoc`
+internally and exposes:
+
+- `getDocument()`: read current snapshot
+- `applyEdit(edit, newSource, options?)`: apply one edit and advance the internal snapshot
+- `rebuild(newSource, options?)`: force full rebuild and replace internal snapshot
+
+This means callers do not need to manually thread `doc` through each edit.
+
+### Strategy behavior
+
+- `strategy: "incremental-only"`:
+  - always attempts low-level incremental update first
+  - falls back to full rebuild only when low-level update fails
+- `strategy: "full-only"`:
+  - always full rebuild
+  - `fallbackReason` is `FULL_ONLY_STRATEGY`
+- `strategy: "auto"` (default):
+  - may force full rebuild for large edits
+  - may enter a temporary full-preferred cooldown window
+  - otherwise attempts incremental update first
+
+### `applyEdit` decision flow
+
+```mermaid
+flowchart TD
+  A[applyEdit edit newSource] --> B{strategy}
+  B -->|full-only| C[full rebuild]
+  C --> C1[result mode full-fallback reason FULL_ONLY_STRATEGY]
+
+  B -->|auto or incremental-only| D{auto and editRatio > maxEditRatioForIncremental}
+  D -->|yes| E[full rebuild]
+  E --> E1[result mode full-fallback reason AUTO_LARGE_EDIT]
+  D -->|no| F{auto and in full-preferred cooldown}
+  F -->|yes| G[full rebuild]
+  G --> G1[result mode full-fallback reason AUTO_COOLDOWN]
+  F -->|no| H[tryUpdateIncremental]
+
+  H -->|ok| I[update currentDoc]
+  I --> I1[result mode incremental]
+  H -->|error| J[full rebuild]
+  J --> J1[result mode full-fallback reason error.code]
+```
+
+### Auto-policy defaults
+
+| Option | Default | Effect |
+|--------|---------|--------|
+| `maxEditRatioForIncremental` | `0.2` | If `max(replacedLen, insertedLen) / previousSourceLen` is larger, force full rebuild (`AUTO_LARGE_EDIT`) |
+| `sampleWindowSize` | `24` | Number of recent samples kept for adaptation |
+| `minSamplesForAdaptation` | `6` | Minimum samples before adaptation is allowed |
+| `maxFallbackRate` | `0.35` | If fallback rate in window exceeds this, switch to full-preferred cooldown |
+| `switchToFullMultiplier` | `1.1` | If avg incremental time is greater than `avg full time * multiplier`, switch to full-preferred cooldown |
+| `fullPreferenceCooldownEdits` | `12` | Number of edits to stay in full-preferred cooldown (`AUTO_COOLDOWN`) |
+
+### Fallback reason mapping
+
+- Validation / consistency failures from low-level update:
+  - `INVALID_EDIT_RANGE`
+  - `NEW_SOURCE_LENGTH_MISMATCH`
+  - `EDIT_TEXT_MISMATCH`
+  - `UNKNOWN`
+- Strategy-driven fallback:
+  - `AUTO_LARGE_EDIT`
+  - `AUTO_COOLDOWN`
+  - `FULL_ONLY_STRATEGY`
+
 ## Result Handling (Session API)
 
 `session.applyEdit(...)` returns a safe result object and does not require a try/catch boundary.

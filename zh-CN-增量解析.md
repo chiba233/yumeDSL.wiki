@@ -116,6 +116,75 @@ import {
 - `newSource` 必须是编辑后的整篇文本（此 API 不会替你“应用 edit”）。
 - `sessionOptions.strategy` 支持 `"auto"`（默认）、`"incremental-only"`、`"full-only"`。
 
+## `createIncrementalSession` 语义细节
+
+`createIncrementalSession(...)` 返回的是一个基于闭包的状态容器。内部维护一份可变的 `currentDoc`，
+并暴露三个方法：
+
+- `getDocument()`：读取当前快照
+- `applyEdit(edit, newSource, options?)`：应用一次编辑并推进内部快照
+- `rebuild(newSource, options?)`：强制全量重建并替换内部快照
+
+也就是说，调用方不需要手动在每次编辑间传递 `doc`。
+
+### 策略行为
+
+- `strategy: "incremental-only"`：
+  - 优先走底层增量更新
+  - 仅在底层更新失败时回退全量
+- `strategy: "full-only"`：
+  - 始终全量重建
+  - `fallbackReason` 固定为 `FULL_ONLY_STRATEGY`
+- `strategy: "auto"`（默认）：
+  - 大编辑会直接全量
+  - 可能进入临时“全量优先”冷却窗口
+  - 非冷却期优先尝试增量
+
+### `applyEdit` 决策流程图
+
+```mermaid
+flowchart TD
+  A[applyEdit edit newSource] --> B{strategy}
+  B -->|full-only| C[全量重建]
+  C --> C1[返回 mode full-fallback reason FULL_ONLY_STRATEGY]
+
+  B -->|auto 或 incremental-only| D{auto 且 editRatio > maxEditRatioForIncremental}
+  D -->|是| E[全量重建]
+  E --> E1[返回 mode full-fallback reason AUTO_LARGE_EDIT]
+  D -->|否| F{auto 且处于全量优先冷却窗口}
+  F -->|是| G[全量重建]
+  G --> G1[返回 mode full-fallback reason AUTO_COOLDOWN]
+  F -->|否| H[调用 tryUpdateIncremental]
+
+  H -->|ok| I[更新 currentDoc]
+  I --> I1[返回 mode incremental]
+  H -->|error| J[全量重建]
+  J --> J1[返回 mode full-fallback reason error.code]
+```
+
+### Auto 策略默认值
+
+| 选项 | 默认值 | 作用 |
+|------|--------|------|
+| `maxEditRatioForIncremental` | `0.2` | 若 `max(替换长度, 插入长度) / 旧文档长度` 超过阈值，直接全量（`AUTO_LARGE_EDIT`） |
+| `sampleWindowSize` | `24` | 自适应统计的滑动窗口大小 |
+| `minSamplesForAdaptation` | `6` | 启动自适应判断所需最小样本数 |
+| `maxFallbackRate` | `0.35` | 窗口内回退率超过阈值时，切入全量优先冷却 |
+| `switchToFullMultiplier` | `1.1` | 若“增量平均耗时 > 全量平均耗时 * 倍率”，切入全量优先冷却 |
+| `fullPreferenceCooldownEdits` | `12` | 冷却窗口编辑次数（期间 `AUTO_COOLDOWN`） |
+
+### `fallbackReason` 对照
+
+- 底层更新校验/一致性失败：
+  - `INVALID_EDIT_RANGE`
+  - `NEW_SOURCE_LENGTH_MISMATCH`
+  - `EDIT_TEXT_MISMATCH`
+  - `UNKNOWN`
+- 策略触发的回退：
+  - `AUTO_LARGE_EDIT`
+  - `AUTO_COOLDOWN`
+  - `FULL_ONLY_STRATEGY`
+
 ## 结果处理（会话 API）
 
 `session.applyEdit(...)` 默认不抛异常，返回结构化结果。
