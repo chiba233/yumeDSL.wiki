@@ -5,7 +5,7 @@
 `parseStructural(...)` 已经很快，但在编辑器工作流里，你通常不希望每次按键都做一次全量 structural 扫描。
 本页介绍 `yume-dsl-rich-text` 新增的“增量 structural 缓存”API。
 
-它会增量维护：
+增量 API 会维护：
 
 - `tree`：强制开启 `trackPositions: true` 的 `StructuralNode[]`
 - `zones`：由 `buildZones(tree)` 得到的 `Zone[]`
@@ -20,6 +20,61 @@
   `TextToken[]` 生成。
 
 如果你已经能定位到需要重解析的区域，并且只需要 substring parse，那么单用 `parseSlice(...)` 往往就够了。
+
+## 心智模型
+
+这个缓存是“基于 zone 的切片复用”，不是“基于节点的结构共享”：
+
+- `Zone` 可以理解为源码里的一段连续区间 + 覆盖该区间的顶层 `StructuralNode[]`。
+- `buildZones(...)` 会把顶层结构节点切成一组连续 zones：
+  - `raw` / `block` 是 breaker（每个节点单独成 zone）。
+  - 相邻的 `text` / `escape` / `separator` / `inline` 会合并到同一个 zone。
+- 增量更新只重解析一个脏区切片，然后把结果和左右未命中的 zones 拼起来：
+  - 左侧 zones：直接引用复用
+  - 脏区 zones：重建
+  - 右侧 zones：按 delta 递归深拷贝并平移 `position`
+
+公共语义目标是正确性：在边界假设成立时，`updateIncremental(...)` 的结果应与全量
+`parseStructural(newSource, { trackPositions: true })` 一致。
+
+## `updateIncremental(...)` 的工作流程
+
+`updateIncremental(...)` 逻辑可以拆成四个阶段：
+
+1. 校验 edit/newSource 一致性：
+   - edit offsets 必须对旧文本 `doc.source` 合法
+   - `newSource.length` 必须符合长度 delta
+   - `edit.newText` 必须等于 `newSource.slice(startOffset, startOffset + newText.length)`
+2. 根据 zone overlap 选择初始脏区：
+   - 找到与 `[edit.startOffset, edit.oldEndOffset)` 相交的 zone
+   - 加一格左缓冲 + 一格右缓冲
+   - 若完全无 overlap，则当成“插入在 zone 缝隙”处理，dirty 相邻 zones
+3. 右边界稳定化（只向右扩）：
+   - 用 `newSource` 建 tracker，并解析 `newSource.slice(dirtyStartNew, dirtyEndNew)`
+   - 用 `baseOffset=dirtyStartNew` 把 `position` 回指到整篇 `newSource`
+   - 若重解析后最右端仍不稳定，则向右多吃一个 zone 继续重试，直到稳定或 EOF
+4. 拼接 zones：
+   - 左侧复用
+   - 脏区重建
+   - 右侧深拷贝平移位置再复用
+
+## 边界与回退
+
+这个算法需要一些明确假设；当假设不成立时，全量重建一般更可靠也更便宜。
+
+### 左边界
+
+左边界扩张固定为“一格 zone 缓冲”。如果你的 edit 可能影响到更靠左的解析状态，建议直接全量：
+
+```ts
+doc = parseIncremental(newSource, doc.parseOptions);
+```
+
+### zone 尾部覆盖缺口
+
+正常 parse 输出的 zones 应覆盖整段源码且无空隙。为防御“快照被调用方手动篡改”等异常情况，
+当 `edit.startOffset` 或 `edit.oldEndOffset` 落在 `doc.zones` 最后一个 zone 的 `endOffset` 右侧时，
+`updateIncremental(...)` 会回退到 `parseIncremental(...)` 全量重建。
 
 ## 导出
 
@@ -69,7 +124,7 @@ function updateIncremental(
 - 内部会保守地选择脏区（覆盖到的 zone + 左右各一格邻居）并重解析。
 - 如果重解析导致右边界不稳定，会向右扩展脏区，直到边界稳定或到达 EOF。
 - 左边界扩展目前是固定策略（`findDirtyRange(...)` 的一格缓冲）。
-- 脏区之后的 zone 会复用，并用“懒投影”按需平移位置（update 时不做递归深拷贝）。
+- 脏区之后的 zone 会通过递归深拷贝完成位置平移后再复用。
 
 `updateIncremental(...)` 目前按“单次 edit”设计。若你的编辑器一次提交多段编辑，可以按应用顺序连续调用多次
 （或在外层把多段 edit 合并成一次大的 edit）。
@@ -96,14 +151,19 @@ if (!result.ok) {
 }
 ```
 
-#### 性能说明（懒投影）
+#### 性能说明
 
-为了让按键级更新尽量接近 O(脏区大小)，脏区右侧未命中的 zones 不会在 `updateIncremental(...)` 时递归复制整棵子树。
-它们会被包上一层“懒投影”：
+为了保持纯数据对象语义，脏区右侧未命中的 zones 会在 `updateIncremental(...)` 中通过
+`shiftZone` -> `shiftNode` 递归深拷贝并重算位置：
 
-- 对外返回的结构节点是 `Proxy` 包装对象。
-- 访问 `position`（以及嵌套的 `args` / `children`）时，才用新文本的 `tracker` + edit delta 计算新坐标。
-- 代价是：你后续遍历右侧未变子树时才会付出位置重投影的成本。
+- 返回值里不会出现 `Proxy` 包装节点。
+- `position` 在更新阶段就会完整物化。
+- 代价是：大文档头部编辑时，右侧未变子树仍可能出现 O(右侧子树大小) 的复制成本。
+
+如果实际工作负载长期集中在“大文档头部编辑”，更高层的策略通常更划算：
+
+- 先用 `tryUpdateIncremental(...)` 走常规增量路径。
+- 若发现增量频繁触发大规模右侧复制，直接全量 `parseIncremental(...)` 反而更快。
 
 ### 类型
 
@@ -169,7 +229,7 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string) {
 
 常见编辑器管线：
 
-1. 用 `updateIncremental(...)` 维护最新的 structural（`doc.tree`）。
+1. 用 `updateIncremental(...)` 或 `tryUpdateIncremental(...)` 维护最新的 structural（`doc.tree`）。
 2. 用结构查询（例如 `yume-dsl-token-walker` 的 `nodeAtOffset` / `enclosingNode`）定位区域。
 3. 调 `parseSlice(fullText, node.position, parser, tracker)` 只把该区域重解析成 `TextToken[]`，再做 handler
    materialize / 渲染。

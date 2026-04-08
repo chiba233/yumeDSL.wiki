@@ -5,7 +5,7 @@
 `parseStructural(...)` is already fast, but in editor workflows you often want to avoid a full-document scan on every
 keystroke. This page documents the incremental structural cache API added to `yume-dsl-rich-text`.
 
-This API incrementally maintains:
+The incremental API maintains:
 
 - `tree`: a `StructuralNode[]` parsed with `trackPositions: true`
 - `zones`: a `Zone[]` built from that tree via `buildZones(...)`
@@ -20,6 +20,80 @@ It does not attempt tree-sitter style node reuse. Instead, it reparses a dirty r
   region into `TextToken[]`.
 
 If you only need substring parsing of a known region, `parseSlice(...)` alone is often enough.
+
+## Mental Model
+
+The cache is zone-based, not node-reuse-based:
+
+- A `Zone` is a contiguous segment of the source with a list of top-level `StructuralNode`s that cover that segment.
+- Zones are built from the top-level structural tree via `buildZones(...)`.
+- Zone breaker rule: each `raw` / `block` node becomes its own zone.
+- Zone merge rule: adjacent `text` / `escape` / `separator` / `inline` nodes are grouped into one zone.
+- Incremental update reparses only a slice of `newSource` that is believed to be "dirty", then stitches:
+  - untouched left zones (reused by reference)
+  - newly parsed dirty zones
+  - untouched right zones (position-shifted and deep-copied)
+
+The public contract is correctness: `updateIncremental(...)` aims to match a full `parseStructural(newSource, {trackPositions:true})`
+result, subject to documented boundary assumptions.
+
+## How `updateIncremental(...)` Works
+
+The update pipeline is deterministic and has four stages:
+
+1. Validate edit consistency. Offsets must be valid against `doc.source`, `newSource.length` must match the edit delta,
+   and `edit.newText` must match the corresponding slice in `newSource`.
+2. Choose an initial dirty range by zone overlap. It finds zones that intersect
+   `[edit.startOffset, edit.oldEndOffset)`, then includes a one-zone lookbehind and a one-zone lookahead. If no overlap
+   exists, it treats the edit as insertion between zones and dirties the adjacent zones.
+3. Reparse dirty slice and stabilize the right boundary. It parses `newSource.slice(dirtyStartNew, dirtyEndNew)` with
+   a tracker built from `newSource` and `baseOffset=dirtyStartNew`, then rebuilds zones. If the reparsed content does
+   not fully "cover" the expected right boundary, it expands dirty range rightward by one zone and retries until stable
+   (or EOF).
+4. Stitch zones. Left zones are reused by reference, dirty zones are rebuilt, right zones are deep-copied and their
+   `position` is shifted by delta.
+
+### Dirty Range Examples
+
+Common cases look like:
+
+- Replace inside a zone: overlap exists, so dirty range includes that zone plus one neighbor on each side.
+- Insert at a zone boundary: overlap is empty (insertion), so dirty range chooses the zones immediately around the insert.
+- Insert at offset 0: insertionIndex becomes 0, dirty range includes zone 0 to make sure the newly inserted prefix is
+  parsed into the first zone.
+
+The algorithm is conservative on purpose: the extra neighbor zones reduce boundary bugs at the cost of some extra parsing.
+
+## Boundary Rules And Fallbacks
+
+The algorithm relies on a few explicit assumptions. When a case violates them, a full rebuild is safer and often cheaper
+than trying to be clever.
+
+### Left Boundary
+
+Left boundary expansion is fixed to a one-zone buffer. If an edit can invalidate parsing state further left than one zone,
+prefer a full rebuild:
+
+```ts
+doc = parseIncremental(newSource, doc.parseOptions);
+```
+
+Examples that can invalidate more than one zone depend on grammar and zone layout, but include edits that change how a later
+close-tag matches an earlier open-tag across multiple zones.
+
+### Multi-Edit Transactions
+
+The API is designed for "one edit per call". If an editor produces a batch (for example IME composition, formatting, or
+collaboration merges), apply them sequentially in the same order used to build the final `newSource`.
+
+If there is only a final `newSource` and a list of patches, consider building a single merged edit in the editor layer
+and calling `updateIncremental(...)` once.
+
+### Zone Coverage Tail Gaps
+
+Normal parser output produces zones that cover the whole source without gaps. To defend against malformed snapshots,
+`updateIncremental(...)` falls back to `parseIncremental(...)` when `edit.startOffset` or `edit.oldEndOffset` is to the
+right of `doc.zones[doc.zones.length - 1].endOffset`.
 
 ## Exports
 
@@ -69,7 +143,7 @@ Applies a single edit to an existing snapshot:
 - Internally it reparses a conservative dirty range (overlap zone(s) plus one neighbor on each side).
 - If reparsing changes the right boundary, the dirty range expands rightward until stable or EOF.
 - Left boundary expansion is currently fixed (one-zone buffer from `findDirtyRange(...)`).
-- Zones strictly after the dirty range are re-used with lazy position projection (no recursive deep-copy at update time).
+- Zones strictly after the dirty range are position-shifted by recursive deep-copy and then re-used.
 
 `updateIncremental(...)` currently assumes a single edit per call. For multi-edit transactions, call it repeatedly in
 the order the edits were applied (or build your own batch edit abstraction on top).
@@ -96,16 +170,27 @@ if (!result.ok) {
 }
 ```
 
-#### Performance Notes (Lazy Projection)
+Code meanings:
 
-To keep per-keystroke updates cheap, zones strictly to the right of the dirty range are kept as-is and wrapped with a
-lazy projector:
+- `INVALID_EDIT_RANGE`: offsets are invalid against `doc.source` (negative, inverted, or out of bounds).
+- `NEW_SOURCE_LENGTH_MISMATCH`: `newSource.length` does not match applying the edit delta to the previous source.
+- `EDIT_TEXT_MISMATCH`: `edit.newText` does not match `newSource` at `edit.startOffset`.
+- `UNKNOWN`: unexpected error (bugs or external exceptions).
 
-- The structural nodes are returned as `Proxy` objects.
-- `position` (and nested `args` / `children`) are projected on-demand using the new document `tracker` and the edit
-  delta.
-- This makes `updateIncremental(...)` closer to O(dirty range size) for typical edits, at the cost of shifting work to
-  later traversal of those right-side nodes.
+#### Performance Notes
+
+For deterministic plain-object semantics, zones strictly to the right of the dirty range are reprojected by recursive
+deep-copy (`shiftZone` -> `shiftNode`):
+
+- No `Proxy` objects are returned.
+- `position` fields are fully materialized during `updateIncremental(...)`.
+- Updates near the beginning of very large documents may still pay O(right-side subtree size) copying cost.
+
+If the workload is dominated by head-of-file edits on very large documents, consider a higher-level strategy:
+
+- Prefer `tryUpdateIncremental(...)` for the common path.
+- If edits are consistently near the beginning and the document is huge, it can be faster to rebuild from scratch than to
+  deep-copy most of the tree.
 
 ### Types
 
@@ -173,7 +258,7 @@ default.
 
 The common editor pipeline is:
 
-1. Keep `doc.tree` (structural) updated with `updateIncremental(...)`.
+1. Keep `doc.tree` (structural) updated with `updateIncremental(...)` or `tryUpdateIncremental(...)`.
 2. Use a structural query (e.g. `nodeAtOffset` / `enclosingNode` from `yume-dsl-token-walker`) to find the region.
 3. Call `parseSlice(fullText, node.position, parser, tracker)` to re-parse only that region into `TextToken[]`.
 
