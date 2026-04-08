@@ -7,7 +7,8 @@ keystroke. The page documents the incremental structural cache API added to `yum
 
 > ⚠️ **Experimental API**
 >
-> `parseIncremental(...)`, `updateIncremental(...)`, and `tryUpdateIncremental(...)` are currently experimental.
+> `createIncrementalSession(...)`, `parseIncremental(...)`, `updateIncremental(...)`, and `tryUpdateIncremental(...)`
+> are currently experimental.
 > Semantics and performance heuristics may continue to evolve in minor releases. Keep a "fallback to full rebuild"
 > path in production integrations.
 
@@ -31,25 +32,35 @@ If you only need substring parsing of a known region, `parseSlice(...)` alone is
 
 ## Quick Start (Editor Integration)
 
-Recommended usage: keep an `IncrementalDocument` as a structural cache, update it per edit using
-`tryUpdateIncremental(...)`, and fall back to `parseIncremental(...)` on failure.
+Recommended usage: create a session via `createIncrementalSession(...)` and call `session.applyEdit(...)` per edit.
+This keeps correctness as the hard guarantee while still taking incremental fast paths when they are beneficial.
 
 ```ts
 import { createParser } from "yume-dsl-rich-text";
-import { parseIncremental, tryUpdateIncremental } from "yume-dsl-rich-text";
+import { createIncrementalSession } from "yume-dsl-rich-text";
 
 const handlers = {/* ... */};
 const dsl = createParser({ handlers });
 
-let doc = parseIncremental(initialText, { handlers });
+const session = createIncrementalSession(
+  initialText,
+  { handlers },
+  {
+    strategy: "auto",
+    maxEditRatioForIncremental: 0.2,
+    sampleWindowSize: 24,
+    minSamplesForAdaptation: 6,
+    maxFallbackRate: 0.35,
+    switchToFullMultiplier: 1.1,
+    fullPreferenceCooldownEdits: 12,
+  },
+);
 
 function onEdit(startOffset: number, oldEndOffset: number, newText: string, newSource: string) {
-  const result = tryUpdateIncremental(doc, { startOffset, oldEndOffset, newText }, newSource);
-  if (!result.ok) {
-    doc = parseIncremental(newSource, doc.parseOptions);
-    return;
-  }
-  doc = result.value;
+  const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
+  const doc = result.doc;
+  // result.mode: "incremental" | "full-fallback"
+  // result.fallbackReason: present only for full-fallback
 }
 ```
 
@@ -63,60 +74,62 @@ function applyEdit(source: string, startOffset: number, oldEndOffset: number, ne
   return source.slice(0, startOffset) + newText + source.slice(oldEndOffset);
 }
 
-const newSource = applyEdit(doc.source, startOffset, oldEndOffset, newText);
-const result = tryUpdateIncremental(doc, { startOffset, oldEndOffset, newText }, newSource);
+const previous = session.getDocument();
+const newSource = applyEdit(previous.source, startOffset, oldEndOffset, newText);
+const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
 ```
 
 ## API Overview
 
 ```ts
-import { parseIncremental, updateIncremental, tryUpdateIncremental } from "yume-dsl-rich-text";
+import {
+  createIncrementalSession,
+  parseIncremental,
+  updateIncremental,
+  tryUpdateIncremental,
+} from "yume-dsl-rich-text";
 ```
 
 | API | Recommended | Purpose |
 |-----|-------------|---------|
+| `createIncrementalSession(source, options?, sessionOptions?)` | **recommended default** | Safe session API (`applyEdit` auto-fallback + adaptive strategy) |
 | `parseIncremental(source, options?)` | required | Build initial snapshot (`source`/`tree`/`zones`/`parseOptions`) |
-| `tryUpdateIncremental(doc, edit, newSource, options?)` | recommended | Exception-free update: `{ok:true,value}` or `{ok:false,error}` |
-| `updateIncremental(doc, edit, newSource, options?)` | optional | Throwing update, useful with a centralized exception boundary |
+| `tryUpdateIncremental(doc, edit, newSource, options?)` | advanced / experimental | Exception-free low-level update: `{ok:true,value}` or `{ok:false,error}` |
+| `updateIncremental(doc, edit, newSource, options?)` | advanced / experimental | Throwing low-level update, useful with a centralized exception boundary |
 
 Notes:
 
 - `trackPositions` is forced on internally for incremental updates.
 - `edit.startOffset` / `edit.oldEndOffset` are offsets into the old text (`doc.source`), and `oldEndOffset` is exclusive.
 - `newSource` must be the full updated text (the API does not apply edits).
+- `sessionOptions.strategy` supports `"auto"` (default), `"incremental-only"`, and `"full-only"`.
 
-## Error Handling (Prefer `tryUpdateIncremental`)
+## Result Handling (Session API)
 
-`tryUpdateIncremental(...)` returns `IncrementalUpdateResult`, with `error.code` for classification.
+`session.applyEdit(...)` returns a safe result object and does not require a try/catch boundary.
 
 ```ts
-const result = tryUpdateIncremental(doc, edit, newSource);
-if (!result.ok) {
-  const code = result.error.code;
-  if (
-    code === "INVALID_EDIT_RANGE" ||
-    code === "NEW_SOURCE_LENGTH_MISMATCH" ||
-    code === "EDIT_TEXT_MISMATCH"
-  ) {
-    doc = parseIncremental(newSource, doc.parseOptions);
-  } else if (code === "UNKNOWN") {
-    doc = parseIncremental(newSource, doc.parseOptions);
-  }
+const result = session.applyEdit(edit, newSource);
+if (result.mode === "full-fallback") {
+  console.log(result.fallbackReason);
 }
 ```
 
-Code meanings:
+Common `fallbackReason` values:
 
 - `INVALID_EDIT_RANGE`: offsets are invalid against `doc.source` (negative, inverted, or out of bounds).
 - `NEW_SOURCE_LENGTH_MISMATCH`: `newSource.length` does not match applying the edit delta to the previous source.
 - `EDIT_TEXT_MISMATCH`: `edit.newText` does not match `newSource` at `edit.startOffset`.
 - `UNKNOWN`: unexpected error (bugs or external exceptions).
+- `AUTO_LARGE_EDIT`: auto strategy detected a too-large edit ratio.
+- `AUTO_COOLDOWN`: auto strategy is temporarily full-preferred.
+- `FULL_ONLY_STRATEGY`: full rebuild forced by `strategy: "full-only"`.
 
 ## Batched Edits (IME / Formatting / Collaboration)
 
 The API is designed for "one edit per call". For a batch of edits, common approaches are:
 
-1. Apply edits sequentially, in the same order used to build the final `newSource`.
+1. Apply edits sequentially via `session.applyEdit(...)`, in the same order used to build the final `newSource`.
 2. Merge patches into a single large edit in the editor layer, then call once.
 
 Approach 1 is usually easier to debug.
@@ -125,7 +138,7 @@ Approach 1 is usually easier to debug.
 
 A common editor pipeline is "structural cache for region selection, token-walker for local tokenization":
 
-1. Keep `doc.tree` / `doc.zones` updated with `tryUpdateIncremental(...)`.
+1. Keep `doc.tree` / `doc.zones` updated with `session.applyEdit(...)`.
 2. Use a structural query (for example `nodeAtOffset` / `enclosingNode` from `yume-dsl-token-walker`) to select a region.
 3. Call `parseSlice(fullText, node.position, dsl, tracker)` to re-parse only that region into `TextToken[]`.
 
@@ -166,12 +179,13 @@ Incremental update is zone-bounded, not an arbitrary window reparse. Current beh
 5. **Malformed-snapshot fallback:**
    - If the input snapshot is unsafe (for example empty zones or broken tail coverage), update falls back to full rebuild.
 
-Practical integration rule: treat `tryUpdateIncremental(...)` as a fast path and `parseIncremental(...)` as a guaranteed path.
+Practical integration rule: use `createIncrementalSession(...)` by default; reserve low-level APIs for advanced tuning.
 
 ## Exports
 
 ```ts
 import {
+  createIncrementalSession,
   parseIncremental,
   updateIncremental,
   tryUpdateIncremental,
@@ -181,6 +195,12 @@ import type {
   IncrementalDocument,
   IncrementalEdit,
   IncrementalParseOptions,
+  IncrementalSession,
+  IncrementalSessionOptions,
+  IncrementalSessionApplyMode,
+  IncrementalSessionApplyResult,
+  IncrementalSessionFallbackReason,
+  IncrementalSessionStrategy,
   IncrementalUpdateErrorCode,
   IncrementalUpdateError,
   IncrementalUpdateResult,

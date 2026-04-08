@@ -7,7 +7,8 @@
 
 > ⚠️ **实验性 API（Experimental）**
 >
-> `parseIncremental(...)` / `updateIncremental(...)` / `tryUpdateIncremental(...)` 目前属于实验性质能力。
+> `createIncrementalSession(...)` / `parseIncremental(...)` / `updateIncremental(...)` / `tryUpdateIncremental(...)`
+> 目前属于实验性质能力。
 > 语义与性能策略可能在后续小版本继续调整。生产接入建议始终保留“失败即全量回退”的兜底路径。
 
 增量 API 会维护：
@@ -30,41 +31,40 @@
 
 ## 快速开始（编辑器接入）
 
-**推荐用法：** 把 `IncrementalDocument` 当作编辑器的“结构缓存”，每次编辑优先走 `tryUpdateIncremental(...)`，失败就全量回退
-`parseIncremental(...)`。
+**推荐用法：** 通过 `createIncrementalSession(...)` 创建会话，然后每次编辑调用
+`session.applyEdit(...)`。它会在保证语义正确的前提下尽量走增量，必要时自动全量回退。
 
 下面的示例假设你的编辑器已经能提供三元组 `(startOffset, oldEndOffset, newText)` 以及编辑后的整篇 `newSource`：
 
 ```ts
 import { createParser } from "yume-dsl-rich-text";
 import {
-  parseIncremental,
-  tryUpdateIncremental,
+  createIncrementalSession,
 } from "yume-dsl-rich-text";
 
 // 运行时解析器（渲染/导出）用的 handlers
 const handlers = {/* ... */};
 const dsl = createParser({ handlers });
 
-// structural 缓存：用于高亮/outline/lint/增量管线
-let doc = parseIncremental(initialText, { handlers });
+const session = createIncrementalSession(
+  initialText,
+  { handlers },
+  {
+    strategy: "auto",
+    maxEditRatioForIncremental: 0.2,
+    sampleWindowSize: 24,
+    minSamplesForAdaptation: 6,
+    maxFallbackRate: 0.35,
+    switchToFullMultiplier: 1.1,
+    fullPreferenceCooldownEdits: 12,
+  },
+);
 
 function onEdit(startOffset: number, oldEndOffset: number, newText: string, newSource: string) {
-  const result = tryUpdateIncremental(
-    doc,
-    { startOffset, oldEndOffset, newText },
-    newSource,
-    // 通常不需要传；不传会复用 doc.parseOptions
-    undefined,
-  );
-
-  if (!result.ok) {
-    // 失败就回退全量重建：简单、稳定、也便于打日志
-    doc = parseIncremental(newSource, doc.parseOptions);
-    return;
-  }
-
-  doc = result.value;
+  const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
+  const doc = result.doc;
+  // result.mode: "incremental" | "full-fallback"
+  // result.fallbackReason: 仅 full-fallback 时存在
   // doc.tree / doc.zones 可用于：
   // - 结构高亮
   // - outline
@@ -84,14 +84,16 @@ function applyEdit(source: string, startOffset: number, oldEndOffset: number, ne
   return source.slice(0, startOffset) + newText + source.slice(oldEndOffset);
 }
 
-const newSource = applyEdit(doc.source, startOffset, oldEndOffset, newText);
-const result = tryUpdateIncremental(doc, { startOffset, oldEndOffset, newText }, newSource);
+const previous = session.getDocument();
+const newSource = applyEdit(previous.source, startOffset, oldEndOffset, newText);
+const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
 ```
 
 ## API 一览
 
 ```ts
 import {
+  createIncrementalSession,
   parseIncremental,
   updateIncremental,
   tryUpdateIncremental,
@@ -102,50 +104,44 @@ import {
 
 | API | 推荐程度 | 干嘛的 |
 |-----|----------|--------|
+| `createIncrementalSession(source, options?, sessionOptions?)` | **默认推荐** | 会话级安全入口（`applyEdit` 自动回退 + 自适应策略） |
 | `parseIncremental(source, options?)` | 必须 | 构建初始快照（`source`/`tree`/`zones`/`parseOptions`） |
-| `tryUpdateIncremental(doc, edit, newSource, options?)` | **推荐** | 不抛异常的更新入口：返回 `{ok:true,value}` 或 `{ok:false,error}` |
-| `updateIncremental(doc, edit, newSource, options?)` | 可选 | 抛异常版本，适合你已经有统一异常边界的场景 |
+| `tryUpdateIncremental(doc, edit, newSource, options?)` | 进阶 / 实验 | 不抛异常的底层更新入口：返回 `{ok:true,value}` 或 `{ok:false,error}` |
+| `updateIncremental(doc, edit, newSource, options?)` | 进阶 / 实验 | 抛异常的底层更新入口，适合你已经有统一异常边界的场景 |
 
 注意点（用法层面）：
 
 - `trackPositions` 在增量路径中会被**内部强制开启**，不需要、也不能在 options 里关掉。
 - `edit.startOffset` / `edit.oldEndOffset` 是**旧文本 `doc.source`** 的 offset，且 `oldEndOffset` 是 exclusive。
 - `newSource` 必须是编辑后的整篇文本（此 API 不会替你“应用 edit”）。
+- `sessionOptions.strategy` 支持 `"auto"`（默认）、`"incremental-only"`、`"full-only"`。
 
-## 错误处理（推荐用 `tryUpdateIncremental`）
+## 结果处理（会话 API）
 
-`tryUpdateIncremental(...)` 返回 `IncrementalUpdateResult`，其中 `error.code` 用于分类处理。
+`session.applyEdit(...)` 默认不抛异常，返回结构化结果。
 
 ```ts
-const result = tryUpdateIncremental(doc, edit, newSource);
-if (!result.ok) {
-  const code = result.error.code;
-  if (
-    code === "INVALID_EDIT_RANGE" ||
-    code === "NEW_SOURCE_LENGTH_MISMATCH" ||
-    code === "EDIT_TEXT_MISMATCH"
-  ) {
-    // 调用方传参不一致：直接全量回退最省心
-    doc = parseIncremental(newSource, doc.parseOptions);
-  } else if (code === "UNKNOWN") {
-    // 可能是实现 bug 或外部异常：建议记录 source/edit 方便复现
-    doc = parseIncremental(newSource, doc.parseOptions);
-  }
+const result = session.applyEdit(edit, newSource);
+if (result.mode === "full-fallback") {
+  console.log(result.fallbackReason);
 }
 ```
 
-code 含义（实用版）：
+常见 `fallbackReason`：
 
 - `INVALID_EDIT_RANGE`：offsets 对旧文本非法（负数、反向、越界）。
 - `NEW_SOURCE_LENGTH_MISMATCH`：`newSource.length` 与 edit delta 不匹配。
 - `EDIT_TEXT_MISMATCH`：`edit.newText` 与 `newSource` 在 `startOffset` 处的切片不一致。
 - `UNKNOWN`：非预期异常（实现 bug 或外部异常）。
+- `AUTO_LARGE_EDIT`：`auto` 策略判定本次编辑比例过大，直接全量。
+- `AUTO_COOLDOWN`：`auto` 策略暂时进入全量偏好冷却窗口。
+- `FULL_ONLY_STRATEGY`：由 `strategy: "full-only"` 强制全量。
 
 ## 多段编辑（IME / 格式化 / 协作合并）
 
 增量接口是“一次调用对应一个 edit”。如果编辑器一次提交多段 patch，有两种常见做法：
 
-1. 按编辑器应用顺序逐个调用 `tryUpdateIncremental(...)`，每一步都传对应的 `newSource`。
+1. 按编辑器应用顺序逐个调用 `session.applyEdit(...)`，每一步都传对应的 `newSource`。
 2. 在编辑器层把多段 patch 合并成一个大的 `(startOffset, oldEndOffset, newText)`，然后只调用一次。
 
 建议优先选 1：出错定位更容易（哪一步开始不一致一眼就能看到）。
@@ -154,7 +150,7 @@ code 含义（实用版）：
 
 最常见的增量管线是“结构缓存负责定位，token-walker 负责局部 token 化”：
 
-1. 用 `tryUpdateIncremental(...)` 维护最新的 `doc.tree` / `doc.zones`。
+1. 用 `session.applyEdit(...)` 维护最新的 `doc.tree` / `doc.zones`。
 2. 用结构查询（例如 `yume-dsl-token-walker` 的 `nodeAtOffset` / `enclosingNode`）找“应该重算 tokens 的范围”。
 3. 调 `parseSlice(fullText, node.position, dsl, tracker)` 只把该范围重解析成 `TextToken[]`，再做渲染或更细粒度 lint。
 
@@ -195,12 +191,13 @@ code 含义（实用版）：
 5. **快照异常回退：**
    - 若输入快照异常（例如 `zones` 为空、尾部 coverage 异常），会直接回退全量重建。
 
-实务建议：编辑器集成中把 `tryUpdateIncremental(...)` 当“尝试路径”，把 `parseIncremental(...)` 当“必达路径”。
+实务建议：默认走 `createIncrementalSession(...)`，只有在需要完全自定义控制时再使用底层 API。
 
 ## 导出（类型）
 
 ```ts
 import {
+  createIncrementalSession,
   parseIncremental,
   updateIncremental,
   tryUpdateIncremental,
@@ -210,6 +207,12 @@ import type {
   IncrementalDocument,
   IncrementalEdit,
   IncrementalParseOptions,
+  IncrementalSession,
+  IncrementalSessionOptions,
+  IncrementalSessionApplyMode,
+  IncrementalSessionApplyResult,
+  IncrementalSessionFallbackReason,
+  IncrementalSessionStrategy,
   IncrementalUpdateErrorCode,
   IncrementalUpdateError,
   IncrementalUpdateResult,
