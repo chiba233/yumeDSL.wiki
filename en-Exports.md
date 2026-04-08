@@ -77,6 +77,11 @@ Complete export reference. For detailed documentation of each export, follow the
 | TokenDraft | Handler return type — `type`, `value`, plus extra fields | [Token Structure](en-Token-Structure) |
 | StructuralNode | Form-preserving node (inline / raw / block / text / escape / separator) | [API Reference](en-API-Reference) |
 | Zone | Contiguous group of structural nodes with source offsets | [API Reference](en-API-Reference) |
+
+### Incremental Parsing
+
+| Type | Description | Details |
+|------|-------------|---------|
 | IncrementalDocument | Cached structural snapshot (`source`, `tree`, `zones`) | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalEdit | Single edit descriptor for `updateIncremental` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalParseOptions | `StructuralParseOptions` without `trackPositions` | [Incremental Parsing](en-Incremental-Parsing) |

@@ -78,12 +78,17 @@
 | TokenDraft     | handler 返回类型——`type`、`value` + 额外字段              | [Token 结构](zh-CN-Token-结构) |
 | StructuralNode | 保留形式的节点（inline / raw / block / text / escape / separator） | [API 参考](zh-CN-API-参考)     |
 | Zone           | 带源码偏移量的连续结构化节点分组                                  | [API 参考](zh-CN-API-参考)     |
-| IncrementalDocument | structural 增量快照（`source`/`tree`/`zones`）             | [增量解析](zh-CN-增量解析)        |
-| IncrementalEdit | `updateIncremental` 的单次编辑描述符                         | [增量解析](zh-CN-增量解析)        |
-| IncrementalParseOptions | 不含 `trackPositions` 的 `StructuralParseOptions` | [增量解析](zh-CN-增量解析)        |
-| IncrementalUpdateErrorCode | 增量更新错误码字符串联合类型                         | [增量解析](zh-CN-增量解析)        |
-| IncrementalUpdateError | 增量更新错误对象（`Error` + `code`）                     | [增量解析](zh-CN-增量解析)        |
-| IncrementalUpdateResult | `tryUpdateIncremental` 的返回值（`{ok:true,value}` / `{ok:false,error}`） | [增量解析](zh-CN-增量解析)        |
+
+### 增量解析
+
+| 类型                     | 说明                                                | 详情                     |
+|------------------------|---------------------------------------------------|------------------------|
+| IncrementalDocument | structural 增量快照（`source`/`tree`/`zones`）             | [增量解析](zh-CN-增量解析) |
+| IncrementalEdit | `updateIncremental` 的单次编辑描述符                         | [增量解析](zh-CN-增量解析) |
+| IncrementalParseOptions | 不含 `trackPositions` 的 `StructuralParseOptions` | [增量解析](zh-CN-增量解析) |
+| IncrementalUpdateErrorCode | 增量更新错误码字符串联合类型                         | [增量解析](zh-CN-增量解析) |
+| IncrementalUpdateError | 增量更新错误对象（`Error` + `code`）                     | [增量解析](zh-CN-增量解析) |
+| IncrementalUpdateResult | `tryUpdateIncremental` 的返回值（`{ok:true,value}` / `{ok:false,error}`） | [增量解析](zh-CN-增量解析) |
 
 ### 类型收窄
 
