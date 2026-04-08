@@ -17,185 +17,104 @@ based on the current implementation in parse.ts / resolveOptions.ts / structural
 scanner.ts / render.ts / builders.ts. No ellipses, no "and so on" — every function
 named here corresponds to a locatable piece of source.
 
-```text
-text: string
-options: ParseOptions   ← handlers / blockTags / allowForms / syntax / tagName /
-                          createId / onError / position
-       │
-       ▼
-parseRichText(text, options)               (parse.ts:163)
-       │
-       ├── if (!text) return [];           ← empty-string short-circuit, none of the stages below run
-       │
-       ├── base = resolveParsePipelineBase(text, options)         (parse.ts:135)
-       │       │
-       │       ├── gating = buildGatingContext(handlers, allowForms)   (resolveOptions.ts)
-       │       │       └── splits handlers into inline / raw / block buckets, computes
-       │       │           registeredTags and allowInline — the indices the gating layer needs
-       │       │
-       │       ├── blockTagSet = resolveBlockTags(gating.handlers, options.blockTags)   (parse.ts:79)
-       │       │       └── deriveBlockTags first auto-derives a lookup from
-       │       │           handler.raw / handler.block; if options.blockTags overrides any tag,
-       │       │           the user declaration replaces the derived entry only for those tags
-       │       │
-       │       └── resolved = resolveBaseOptions(text, options)        (resolveOptions.ts)
-       │               └── resolves the final syntax / tagName / tracker (a PositionTracker
-       │                   is constructed when options.position is enabled, otherwise null)
-       │
-       ├── seed = 0; createId = options.createId ?? (() => `rt-${seed++}`)
-       │
-       ├── renderCtx = createRenderContextFromBase(text, base, createId)   (parse.ts:144)
-       │       └── packs source / handlers / registeredTags / allowInline /
-       │           blockTagSet / tracker / syntax / createId into a RenderContext.
-       │           Note: only the tracker is shared with structural — not its final span semantics.
-       │
-       └── return withLegacyAmbientState(syntax, tagName, createId, () =>
-                renderNodes(
-                    parseStructuralWithResolved(text, base.resolved, base.gating, options.onError),
-                    renderCtx,
-                    "root",
-                ),
-           )
-              │
-              │   ▲ withLegacyAmbientState is the compatibility shim (parse.ts:101):
-              │     it temporarily injects ambient state via withSyntax /
-              │     withTagNameConfig / withCreateId so legacy utilities that don't
-              │     accept ctx still work. suppressDeprecation keeps the shim itself
-              │     from emitting warnings.
-              ▼
-parseStructuralWithResolved(text, resolved, gating, onError)         (structural.ts)
-       │
-       └── parseNodesWithFactory(text, factory, depth=0, insideArgs=false,
-                                 baseOffset=0, syntax, tagName, gating,
-                                 tracker, onError)
-              │
-              ├── Closure-local syntax tokens: endTag / escapeChar / tagPrefix / tagOpen /
-              │   tagClose / tagDivider / rawOpen / rawClose / blockOpen / blockClose
-              │   are pulled out of syntax once and only read inside the main loop.
-              │
-              ├── Internal helpers:
-              │     · pushNode / appendBuf / flushBuffer (structural.ts:284)
-              │       — flushBuffer uses a segment-pair fast path for 1- or 2-segment buffers,
-              │         avoiding any temporary array allocation
-              │     · pushChildFrame / completeChild (structural.ts:340)
-              │     · tryPushInlineChild (structural.ts:453)
-              │       — gating check + flushBuffer + makeFrame + push, all in one
-              │     · buildComplexMeta (structural.ts:408) — meta and span for raw / block
-              │
-              ├── stack: ParseFrame[] = [makeFrame(text, 0, false, 0)]
-              │     — this is the explicit stack that replaced recursion in 1.1.2
-              │
-              └── while (stack.length > 0) {                          (structural.ts:484)
-                      const frame = stack[stack.length - 1];
+```mermaid
+flowchart TD
+  A[text + ParseOptions] --> B[parseRichText parse.ts]
+  B --> C{empty text?}
+  C -->|yes| Z[return empty array]
+  C -->|no| D[resolveParsePipelineBase parse.ts]
 
-                      ── Branch A: frame done (488)
-                         if (frame.i >= frame.textEnd) {
-                             if (frame.closingEndTag !== null) {
-                                 // inline frame ran off the end without closing:
-                                 //   emitError("INLINE_NOT_CLOSED")
-                                 //   pop, return the tag header to the parent buf as plain text
-                             } else {
-                                 flushBuffer(frame); pop();
-                                 if (returnKind === null) return frame.nodes;  // root exit
-                                 completeChild(frame);                          // hand result to parent
-                             }
-                             continue;
-                         }
+  subgraph BASE[Base Resolve]
+    D --> D1[buildGatingContext resolveOptions.ts]
+    D --> D2[resolveBlockTags parse.ts]
+    D --> D3[resolveBaseOptions resolveOptions.ts]
+    D3 --> D4[resolve syntax/tagName/tracker]
+  end
 
-                      ── Branch B: escape sequence (518)
-                         readEscapedSequence(frameText, i, syntax)
-                             ↓ on an escape-char hit, checks escapableTokens in length-descending order
-                         on match: flushBuffer → pushNode(factory.escape(...)) → i = next
+  D --> E[createId seed or options.createId]
+  E --> F[createRenderContextFromBase parse.ts]
+  F --> G[withLegacyAmbientState compat wrapper]
+  G --> H[parseStructuralWithResolved structural.ts]
 
-                      ── Branch C: inline frame's argClose detection (535)
-                         Entered only when frame.closingEndTag !== null:
-                             if (startsWith(tagClose, i)) {
-                                 if (parenDepth > 0) {        // bare inner (
-                                     parenDepth--; appendBuf; i += tagClose.length
-                                 } else if (startsWith(endTag, i)) {     // )$$
-                                     flushBuffer; pop; completeChild     // inline close
-                                 } else if (startsWith(rawOpen, i)) {    // )%
-                                     call findRawClose, run gating check, then
-                                     push raw child frame OR fall back to text
-                                 } else if (startsWith(blockOpen, i)) {  // )*
-                                     call findBlockClose, push blockArgs child frame
-                                     (two phases: args first, then content frame)
-                                 } else {
-                                     // a lone ) — neither close nor a known suffix → plain char
-                                     appendBuf; i++
-                                 }
-                             }
-                         (after Branch C runs, the loop `continue`s — D / E / F are skipped)
+  subgraph STRUCT[structural.ts main path]
+    H --> H1[parseNodesWithFactory]
+    H1 --> H2[prepare syntax closures]
+    H2 --> H3[stack = makeFrame root]
+    H3 --> H4[while stack.length > 0]
+    H4 --> H4A[A frame-finish branch]
+    H4 --> H4B[B escape branch]
+    H4 --> H4C[C inline argClose branch]
+    H4 --> H4D[D unexpected endTag branch]
+    H4 --> H4E[E args separator branch]
+    H4 --> H4F[F tag-head branch]
+    H4 --> H4G[G inline parenDepth branch]
+    H4 --> H4H[H text fallback branch]
+    H4F --> H5[getTagCloserType]
+    H5 --> H6[findTagArgClose scanner.ts]
+  end
 
-                      ── Branch D: unexpected endTag in a non-inline frame
-                         else if (startsWith(endTag, i)) {
-                             // endTag found where it shouldn't be: emitError and skip past
-                         }
+  H1 --> I[StructuralNode array]
 
-                      ── Branch E: separator inside args
-                         else if (frame.insideArgs && startsWith(tagDivider, i)) {
-                             flushBuffer; pushNode(factory.separator(...)); i++
-                         }
+  subgraph SCAN[scanner.ts helpers]
+    I --> I1[findBlockClose]
+    I --> I2[findRawClose]
+    I --> I3[findInlineClose compat-only]
+  end
 
-                      ── Branch F: tag header
-                         info = readTagStartInfo(frameText, i, syntax, tagName)
-                             ↓ internally: startsWith(tagPrefix) + char-class check on the name
-                         if info != null:
-                             closer = getTagCloserType(frameText, info, syntax, blockTagSet)
-                                 ↑ this is the **only** place that calls findTagArgClose,
-                                   to decide form (inline / raw / block) at root/block level
-                             dispatch on closer:
-                                 inline → tryPushInlineChild
-                                 raw    → buildComplexMeta + push raw child frame directly
-                                 block  → buildComplexMeta + push blockArgs child frame
-                             if gating rejects: degrade to text, appendBuf the entire tag header
-
-                      ── Branch G: bare ( counter inside an inline frame
-                         else if (frame.closingEndTag !== null && startsWith(tagOpen, i)) {
-                             parenDepth++; appendBuf; i++
-                         }
-
-                      ── Branch H: fallback text
-                         else { appendBuf; i++; }
-                  }
-       │
-       │   parseNodesWithFactory returns StructuralNode[]
-       │   (the factory tags each node as IndexedStructuralNode for the render layer)
-       ▼
-Helper scans (only triggered at root/block level — never per inline-nesting level):
-   · findTagArgClose   (scanner.ts) — used by getTagCloserType, runs once per new tag header
-   · findBlockClose    (scanner.ts) — block-form close boundary search, manages its own depth
-   · findRawClose      (scanner.ts) — raw-form close boundary search
-   · findInlineClose   (scanner.ts) — legacy path; the inline-frame main loop never enters it
-
-       │
-       ▼
-renderNodes(structuralNodes, renderCtx, "root")             (render.ts)
-       │
-       ├── Explicit-stack walk over each IndexedStructuralNode:
-       │     · text     node → mergeTextToken (merges with the previous adjacent text token)
-       │     · escape   node → readEscaped → emit createTextToken
-       │     · separator     → only meaningful inside an args context
-       │     · inline   node → look up handlers[tag], call handler({ args, ctx, ... })
-       │                      handler may call materializeTextTokens(children, ctx)
-       │     · raw      node → handler.raw({ raw, ctx, ... })
-       │     · block    node → handler.block({ args, body, ctx, ... })
-       │                      surrounded by normalizeBlockTagContent /
-       │                      consumeBlockTagTrailingLineBreak for line-break handling
-       │
-       ├── Tokens returned by handlers go through appendToken:
-       │     · type === "text" → mergeTextToken (merge with adjacent text)
-       │     · everything else → push directly
-       │
-       └── materializeTextTokens(children, ctx)         (builders.ts)
-              └── On entry, checks the WeakSet `materializedArrays`
-                  (builders.ts:83–86): if the child array has already been materialized,
-                  return immediately and skip walking the subtree again.
-                  This is the change that killed the render-layer O(n²) in 1.1.2.
-       │
-       ▼
-TextToken[] — this is the final return value of parseRichText
+  I --> J[renderNodes render.ts]
+  J --> J1[explicit stack traversal]
+  J1 --> J2[mergeTextToken / handler dispatch]
+  J2 --> J3[materializeTextTokens builders.ts]
+  J3 --> J4[WeakSet hit => skip repeated materialization]
+  J4 --> K[TextToken array]
 ```
+
+### Full node guide (no abbreviation)
+
+The chart maps to concrete execution stages as follows:
+
+1. **Entry stage (`parse.ts`)**
+   - `parseRichText(text, options)` first runs an empty-string short-circuit.
+   - Non-empty input enters `resolveParsePipelineBase(text, options)`.
+   - `createId` is resolved (`options.createId` or default `rt-${seed++}`).
+   - `createRenderContextFromBase(...)` builds render context.
+   - `withLegacyAmbientState(...)` wraps the structural + render pipeline for legacy ambient compatibility.
+
+2. **Base resolve stage (`parse.ts` + `resolveOptions.ts`)**
+   - `buildGatingContext(handlers, allowForms)` splits handlers by form and prepares gating indices.
+   - `resolveBlockTags(gating.handlers, options.blockTags)` derives block-tag lookup and applies explicit overrides.
+   - `resolveBaseOptions(text, options)` resolves final `syntax` / `tagName` / `tracker`.
+
+3. **Structural entry (`structural.ts`)**
+   - `parseStructuralWithResolved(...)` calls `parseNodesWithFactory(...)`.
+   - `parseNodesWithFactory` initializes closure-local syntax tokens and helper functions.
+   - The parser uses an explicit `stack = [makeFrame(root)]` and iterates with `while (stack.length > 0)`.
+
+4. **Structural main-loop branches (`A` to `H`)**
+   - `A` frame done: flush/pop/complete child or return root.
+   - `B` escape sequence: emit `escape` node and advance.
+   - `C` inline argClose: local `)` handling with `parenDepth` + suffix checks (`)$$` / `)%` / `)*`).
+   - `D` unexpected `endTag` in non-inline frame.
+   - `E` args separator (`tagDivider`) handling.
+   - `F` tag-head detection + form decision via `getTagCloserType` (`findTagArgClose` entry).
+   - `G` bare `(` tracking inside inline frames (`parenDepth++`).
+   - `H` fallback text append.
+
+5. **Scanner helper stage (`scanner.ts`)**
+   - `findTagArgClose` for form decision.
+   - `findBlockClose` for block close boundary.
+   - `findRawClose` for raw close boundary.
+   - `findInlineClose` remains compatibility path.
+
+6. **Render stage (`render.ts` + `builders.ts`)**
+   - `renderNodes(...)` uses explicit-stack traversal over structural nodes.
+   - Node dispatch handles `text` / `escape` / `inline` / `raw` / `block` with handler calls.
+   - `appendToken` merges adjacent text tokens.
+   - `materializeTextTokens(...)` uses `WeakSet(materializedArrays)` to skip repeated subtree materialization.
+
+7. **Output stage**
+   - `parseRichText(...)` returns `TextToken[]`.
+   - `parseStructural(...)` returns `StructuralNode[]` at structural stage exit.
 
 Three places in this diagram are worth a second look — they are exactly the spots
 that turned the pre-1.1.2 O(n²) into Θ(n):
