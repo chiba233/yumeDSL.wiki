@@ -607,7 +607,7 @@ validator.
 
 ---
 
-## Incremental parsing: `parseIncremental` / `updateIncremental`
+## Incremental parsing: `parseIncremental` / `createIncrementalSession`
 
 Incremental structural caching API for editor workflows. This maintains an updated `StructuralNode[]` + `Zone[]`
 snapshot across edits without reparsing the entire document every time.
@@ -625,19 +625,18 @@ function parseIncremental(
 
 Builds a snapshot by parsing structural tree with `trackPositions: true` (forced) and running `buildZones(...)`.
 
-### `updateIncremental(doc, edit, newSource, options?)`
+### `createIncrementalSession(source, options?, sessionOptions?)`
 
 ```ts
-function updateIncremental(
-  doc: IncrementalDocument,
-  edit: IncrementalEdit,
-  newSource: string,
+function createIncrementalSession(
+  source: string,
   options?: IncrementalParseOptions,
-): IncrementalDocument;
+  sessionOptions?: IncrementalSessionOptions,
+): IncrementalSession;
 ```
 
-Applies one edit to the cached snapshot. Note that `edit` offsets are based on the old `doc.source`, while `newSource`
-is the full updated text.
+Creates a session-level incremental controller (`getDocument` / `applyEdit` / `rebuild`) with automatic full-fallback
+handling for edits.
 
 ---
 

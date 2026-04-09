@@ -7,7 +7,7 @@ keystroke. The page documents the incremental structural cache API added to `yum
 
 > 🚨🚨 **EXPERIMENTAL API (HIGH-CHANGE SURFACE)** 🚨🚨
 >
-> `createIncrementalSession(...)`, `parseIncremental(...)`, `updateIncremental(...)`, and `tryUpdateIncremental(...)`
+> `createIncrementalSession(...)` and `parseIncremental(...)`
 > are experimental. Minor releases may change signatures/behavior/heuristics.
 >
 > Production rule: always keep a verified **full-rebuild fallback** path.
@@ -66,7 +66,7 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 
 ## Latest Version (1.2.3) — Copy/Paste Usage
 
-Use one of these patterns directly:
+Use this pattern directly:
 
 1) **Recommended (session-first)**
 
@@ -76,22 +76,7 @@ const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSour
 const doc = result.doc;
 ```
 
-2) **Low-level, throwing**
-
-```ts
-const nextDoc = updateIncremental(prevDoc, { startOffset, oldEndOffset, newText }, newSource, { handlers });
-```
-
-3) **Low-level, non-throwing**
-
-```ts
-const result = tryUpdateIncremental(prevDoc, { startOffset, oldEndOffset, newText }, newSource, { handlers });
-if (result.ok) {
-  const nextDoc = result.value;
-}
-```
-
-In `1.2.3`, low-level public signatures remain 4-argument APIs.
+In `1.2.3`, low-level updater exports are removed from public surface; use session API.
 
 ### If `newSource` Is Not Available
 
@@ -114,8 +99,6 @@ const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSour
 import {
   createIncrementalSession,
   parseIncremental,
-  updateIncremental,
-  tryUpdateIncremental,
 } from "yume-dsl-rich-text";
 ```
 
@@ -126,20 +109,6 @@ parseIncremental(
   source: string,
   options?: IncrementalParseOptions,
 ): IncrementalDocument
-
-updateIncremental(
-  doc: IncrementalDocument,
-  edit: IncrementalEdit,
-  newSource: string,
-  options?: IncrementalParseOptions,
-): IncrementalDocument
-
-tryUpdateIncremental(
-  doc: IncrementalDocument,
-  edit: IncrementalEdit,
-  newSource: string,
-  options?: IncrementalParseOptions,
-): IncrementalUpdateResult
 
 createIncrementalSession(
   source: string,
@@ -152,8 +121,6 @@ createIncrementalSession(
 |-----|-------------|---------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **recommended default** | Safe session API (`applyEdit` auto-fallback + adaptive strategy) |
 | `parseIncremental(source, options?)` | required | Build initial snapshot (`source`/`tree`/`zones`/`parseOptions`) |
-| `tryUpdateIncremental(doc, edit, newSource, options?)` | advanced / experimental | Exception-free low-level update: `{ok:true,value}` or `{ok:false,error}` |
-| `updateIncremental(doc, edit, newSource, options?)` | advanced / experimental | Throwing low-level update, useful with a centralized exception boundary |
 
 Notes:
 
@@ -166,10 +133,10 @@ Notes:
 
 | Version | What changed | Integration impact |
 |---|---|---|
-| `1.2.0` | Introduced `parseIncremental` / `updateIncremental` / `tryUpdateIncremental` | Low-level incremental API first appeared |
+| `1.2.0` | Introduced `parseIncremental` plus low-level update helpers | Incremental structural cache API first appeared |
 | `1.2.1` | Added `createIncrementalSession(...)` + adaptive auto strategy (`mode`/`fallbackReason`) | Session-first integration became recommended |
-| `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path | Behavior is safer but more conservative; if using low-level APIs directly, re-check fallback behavior |
-| `1.2.3` | Hid internal observer from public low-level signatures (back to 4 args), kept only internal mode reporting for session fallback accounting | Integration surface is cleaner; no new low-level algorithm guardrails were added in this version |
+| `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path | Behavior became safer but more conservative internally |
+| `1.2.3` | Removed low-level updater exports from public surface (`updateIncremental` / `tryUpdateIncremental`), kept mode reporting internal for session fallback accounting | Public integration is session-first; direct low-level updater calls are no longer supported |
 
 If you are on older docs or examples, always match usage to your installed package version.
 
@@ -211,7 +178,7 @@ flowchart TD
   D -->|no| F{auto and in full-preferred cooldown}
   F -->|yes| G[full rebuild]
   G --> G1[result mode full-fallback reason AUTO_COOLDOWN]
-  F -->|no| H[tryUpdateIncremental]
+  F -->|no| H[incremental update attempt]
 
   H -->|ok| I[update currentDoc]
   I --> I1[result mode incremental]
@@ -244,7 +211,7 @@ flowchart TD
 
 ### Internal rebuild accounting (auto strategy)
 
-`updateIncremental(...)` may internally choose a full `parseIncremental(...)` rebuild on guarded paths
+Internal incremental update may choose a full `parseIncremental(...)` rebuild on guarded paths
 (for example probe rejection, option-fingerprint mismatch, malformed snapshot, or expansion-budget guard).
 
 `session.applyEdit(...)` still returns `mode: "incremental"` when the low-level call succeeds, but auto-policy
@@ -307,7 +274,7 @@ Practical tips:
 - `edit.newText` must match `newSource` at `startOffset`, otherwise `EDIT_TEXT_MISMATCH` is returned.
 - Raw/block forms depend on real newlines. `"\\n"` is not the same as `"\n"`.
 
-## Boundary Rules (`updateIncremental`)
+## Boundary Rules (internal updater)
 
 Incremental update is zone-bounded, not an arbitrary window reparse. Current behavior:
 
@@ -326,7 +293,7 @@ Incremental update is zone-bounded, not an arbitrary window reparse. Current beh
 5. **Malformed-snapshot fallback:**
    - If the input snapshot is unsafe (for example empty zones or broken tail coverage), update falls back to full rebuild.
 
-Practical integration rule: use `createIncrementalSession(...)` by default; reserve low-level APIs for advanced tuning.
+Practical integration rule: use `createIncrementalSession(...)` as the public integration path.
 
 ## Exports
 
@@ -334,8 +301,6 @@ Practical integration rule: use `createIncrementalSession(...)` by default; rese
 import {
   createIncrementalSession,
   parseIncremental,
-  updateIncremental,
-  tryUpdateIncremental,
 } from "yume-dsl-rich-text";
 
 import type {
@@ -348,8 +313,5 @@ import type {
   IncrementalSessionApplyResult,
   IncrementalSessionFallbackReason,
   IncrementalSessionStrategy,
-  IncrementalUpdateErrorCode,
-  IncrementalUpdateError,
-  IncrementalUpdateResult,
 } from "yume-dsl-rich-text";
 ```

@@ -589,7 +589,7 @@ for (const zone of zones) {
 
 ---
 
-## 增量解析：`parseIncremental` / `updateIncremental`
+## 增量解析：`parseIncremental` / `createIncrementalSession`
 
 面向编辑器工作流的 structural 增量缓存 API。它会在多次编辑之间维护更新后的 `StructuralNode[]` + `Zone[]` 快照，
 避免每次都对整篇文档做全量 structural 扫描。
@@ -607,18 +607,17 @@ function parseIncremental(
 
 构建快照：内部强制开启 `trackPositions: true`，并执行 `buildZones(...)`。
 
-### `updateIncremental(doc, edit, newSource, options?)`
+### `createIncrementalSession(source, options?, sessionOptions?)`
 
 ```ts
-function updateIncremental(
-  doc: IncrementalDocument,
-  edit: IncrementalEdit,
-  newSource: string,
+function createIncrementalSession(
+  source: string,
   options?: IncrementalParseOptions,
-): IncrementalDocument;
+  sessionOptions?: IncrementalSessionOptions,
+): IncrementalSession;
 ```
 
-对快照应用一次编辑。注意 `edit` 的 offset 基于旧文本 `doc.source`，而 `newSource` 是编辑后的完整新文本。
+创建会话级增量控制器（`getDocument` / `applyEdit` / `rebuild`），编辑时会自动处理全量回退。
 
 ---
 

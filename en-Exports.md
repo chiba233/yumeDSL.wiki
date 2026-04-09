@@ -17,15 +17,13 @@ Complete export reference. For detailed documentation of each export, follow the
 ## Incremental Parsing
 
 > 🚨 Experimental surface:
-> `parseIncremental`, `updateIncremental`, `tryUpdateIncremental`, and `createIncrementalSession`
+> `parseIncremental` and `createIncrementalSession`
 > may introduce breaking changes in minor releases.
 > Always pin version and follow the versioned usage notes in [Incremental Parsing](en-Incremental-Parsing).
 
 | Export | Signature | Description | Details |
 |--------|-----------|-------------|---------|
 | parseIncremental | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument` | Build an incremental structural snapshot | [Incremental Parsing](en-Incremental-Parsing) |
-| updateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalDocument` | Incrementally update a snapshot with one edit | [Incremental Parsing](en-Incremental-Parsing) |
-| tryUpdateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalUpdateResult` | Exception-free incremental update (`ok`/`error`) | [Incremental Parsing](en-Incremental-Parsing) |
 | createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => IncrementalSession` | Session-level incremental API with auto fallback and adaptive strategy | [Incremental Parsing](en-Incremental-Parsing) |
 
 ## Configuration
@@ -94,11 +92,8 @@ Complete export reference. For detailed documentation of each export, follow the
 | Type | Description | Details |
 |------|-------------|---------|
 | IncrementalDocument | Cached structural snapshot (`source`, `tree`, `zones`) | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalEdit | Single edit descriptor for `updateIncremental` | [Incremental Parsing](en-Incremental-Parsing) |
+| IncrementalEdit | Single edit descriptor for `session.applyEdit(...)` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalParseOptions | `StructuralParseOptions` without `trackPositions` | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalUpdateErrorCode | Error code union for incremental update validation | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalUpdateError | Incremental update error object (`Error` + `code`) | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalUpdateResult | Return type of `tryUpdateIncremental` (`{ok:true,value}` / `{ok:false,error}`) | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalSession | Session interface (`getDocument` / `applyEdit` / `rebuild`) | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalSessionOptions | Adaptive strategy options for `createIncrementalSession` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalSessionApplyMode | `"incremental" \| "full-fallback"` | [Incremental Parsing](en-Incremental-Parsing) |

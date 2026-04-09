@@ -7,7 +7,7 @@
 
 > 🚨🚨 **实验性 API（高变化面）** 🚨🚨
 >
-> `createIncrementalSession(...)` / `parseIncremental(...)` / `updateIncremental(...)` / `tryUpdateIncremental(...)`
+> `createIncrementalSession(...)` / `parseIncremental(...)`
 > 均属于实验能力，小版本内可能出现签名/行为/策略调整。
 >
 > 生产接入规则：必须保留并验证“可随时全量重建”的兜底路径。
@@ -76,7 +76,7 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 
 ## 最新版本（1.2.3）直接可用写法
 
-按下面三种模式直接选一种：
+按下面模式直接使用：
 
 1）**推荐（session-first）**
 
@@ -86,22 +86,7 @@ const result = session.applyEdit({startOffset, oldEndOffset, newText}, newSource
 const doc = result.doc;
 ```
 
-2）**底层抛异常写法**
-
-```ts
-const nextDoc = updateIncremental(prevDoc, {startOffset, oldEndOffset, newText}, newSource, {handlers});
-```
-
-3）**底层不抛异常写法**
-
-```ts
-const result = tryUpdateIncremental(prevDoc, {startOffset, oldEndOffset, newText}, newSource, {handlers});
-if (result.ok) {
-    const nextDoc = result.value;
-}
-```
-
-`1.2.3` 的 low-level 公共签名保持为 4 参数。
+`1.2.3` 起，low-level updater 不再公开导出，公共接入请使用 session API。
 
 ### 如果你没有 `newSource`
 
@@ -125,8 +110,6 @@ const result = session.applyEdit({startOffset, oldEndOffset, newText}, newSource
 import {
     createIncrementalSession,
     parseIncremental,
-    updateIncremental,
-    tryUpdateIncremental,
 } from "yume-dsl-rich-text";
 ```
 
@@ -137,20 +120,6 @@ parseIncremental(
   source: string,
   options?: IncrementalParseOptions,
 ): IncrementalDocument
-
-updateIncremental(
-  doc: IncrementalDocument,
-  edit: IncrementalEdit,
-  newSource: string,
-  options?: IncrementalParseOptions,
-): IncrementalDocument
-
-tryUpdateIncremental(
-  doc: IncrementalDocument,
-  edit: IncrementalEdit,
-  newSource: string,
-  options?: IncrementalParseOptions,
-): IncrementalUpdateResult
 
 createIncrementalSession(
   source: string,
@@ -165,8 +134,6 @@ createIncrementalSession(
 |---------------------------------------------------------------|----------|-------------------------------------------------------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **默认推荐** | 会话级安全入口（`applyEdit` 自动回退 + 自适应策略）                     |
 | `parseIncremental(source, options?)`                          | 必须       | 构建初始快照（`source`/`tree`/`zones`/`parseOptions`）        |
-| `tryUpdateIncremental(doc, edit, newSource, options?)`        | 进阶 / 实验  | 不抛异常的底层更新入口：返回 `{ok:true,value}` 或 `{ok:false,error}` |
-| `updateIncremental(doc, edit, newSource, options?)`           | 进阶 / 实验  | 抛异常的底层更新入口，适合你已经有统一异常边界的场景                            |
 
 注意点（用法层面）：
 
@@ -179,10 +146,10 @@ createIncrementalSession(
 
 | 版本      | 变化点                                                                          | 接入影响                                    |
 |---------|------------------------------------------------------------------------------|-----------------------------------------|
-| `1.2.0` | 首次引入 `parseIncremental` / `updateIncremental` / `tryUpdateIncremental`       | 低层增量能力首次可用                              |
+| `1.2.0` | 首次引入 `parseIncremental` 与 low-level 更新辅助能力                               | 增量 structural 缓存能力首次可用                    |
 | `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略（`mode`/`fallbackReason`）     | 推荐从“手动 low-level”切到“session-first”      |
-| `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                          | 正确性更稳但可能更保守；直接用 low-level API 时需按回退语义接入 |
-| `1.2.3` | 将内部 observer 从低层公共签名移除（`updateIncremental` / `tryUpdateIncremental` 恢复 4 参数），仅保留内部 mode 上报用于 session 统计 | 接入面更干净；本版本未新增低层算法保护分支 |
+| `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                          | 内部正确性更稳但可能更保守                         |
+| `1.2.3` | 从公共导出面移除 low-level updater（`updateIncremental` / `tryUpdateIncremental`），仅保留内部 mode 上报用于 session 统计 | 公共接入改为 session-first；不再支持直接调用 low-level updater |
 
 若你使用旧文档或历史示例，请先对齐本地安装版本再套用代码。
 
@@ -223,7 +190,7 @@ flowchart TD
     D -->|否| F{auto 且处于全量优先冷却窗口}
     F -->|是| G[全量重建]
     G --> G1[返回 mode full-fallback reason AUTO_COOLDOWN]
-    F -->|否| H[调用 tryUpdateIncremental]
+    F -->|否| H[执行内部增量更新尝试]
     H -->|ok| I[更新 currentDoc]
     I --> I1[返回 mode incremental]
     H -->|error| J[全量重建]
@@ -255,7 +222,7 @@ flowchart TD
 
 ### 内部全量重建的统计语义（auto 策略）
 
-`updateIncremental(...)` 在受保护路径上可能会内部改走全量 `parseIncremental(...)`
+内部增量更新在受保护路径上可能会改走全量 `parseIncremental(...)`
 （例如 seam probe 拒绝、options 指纹不兼容、快照异常、扩展预算触发）。
 
 这类场景下，`session.applyEdit(...)` 在低层调用成功时仍返回 `mode: "incremental"`；但 auto 策略的
@@ -319,7 +286,7 @@ if (result.mode === "full-fallback") {
 - `edit.newText` 必须和 `newSource` 对得上；如果你传了“长度对了但内容不是这个 edit”，会直接报 `EDIT_TEXT_MISMATCH`。
 - raw/block 语法依赖真实换行：如果你在测试里写 `"\\n"`（反斜杠+n）而不是 `"\n"`，解析行为会完全不同。
 
-## 边界规则（`updateIncremental`）
+## 边界规则（内部 updater）
 
 增量更新不是任意窗口重算，而是按 `Zone[]` 做边界稳定。当前实现可以按下面规则理解：
 
@@ -337,7 +304,7 @@ if (result.mode === "full-fallback") {
 5. **快照异常回退：**
     - 若输入快照异常（例如 `zones` 为空、尾部 coverage 异常），会直接回退全量重建。
 
-实务建议：默认走 `createIncrementalSession(...)`，只有在需要完全自定义控制时再使用底层 API。
+实务建议：公共接入默认并仅使用 `createIncrementalSession(...)`。
 
 ## 导出（类型）
 
@@ -345,8 +312,6 @@ if (result.mode === "full-fallback") {
 import {
     createIncrementalSession,
     parseIncremental,
-    updateIncremental,
-    tryUpdateIncremental,
 } from "yume-dsl-rich-text";
 
 import type {
@@ -359,8 +324,5 @@ import type {
     IncrementalSessionApplyResult,
     IncrementalSessionFallbackReason,
     IncrementalSessionStrategy,
-    IncrementalUpdateErrorCode,
-    IncrementalUpdateError,
-    IncrementalUpdateResult,
 } from "yume-dsl-rich-text";
 ```

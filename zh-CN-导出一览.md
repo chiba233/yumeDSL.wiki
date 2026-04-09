@@ -18,15 +18,13 @@
 ## 增量解析
 
 > 🚨 实验性接口：
-> `parseIncremental`、`updateIncremental`、`tryUpdateIncremental`、`createIncrementalSession`
+> `parseIncremental`、`createIncrementalSession`
 > 在小版本中可能出现 breaking change。
 > 生产接入请固定版本，并以 [增量解析](zh-CN-增量解析) 页的版本用法说明为准。
 
 | 导出                     | 签名                                                                                                                                   | 说明                      | 详情                 |
 |------------------------|--------------------------------------------------------------------------------------------------------------------------------------|-------------------------|--------------------|
 | parseIncremental         | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument`                                                         | 构建增量 structural 快照      | [增量解析](zh-CN-增量解析) |
-| updateIncremental        | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalDocument`     | 对快照应用一次 edit 并增量更新      | [增量解析](zh-CN-增量解析) |
-| tryUpdateIncremental     | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalUpdateResult` | 无异常的增量更新（返回 ok/error）   | [增量解析](zh-CN-增量解析) |
 | createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => IncrementalSession`              | 会话级增量 API（自动回退 + 自适应策略） | [增量解析](zh-CN-增量解析) |
 
 ## 配置
@@ -95,11 +93,8 @@
 | 类型                               | 说明                                                                  | 详情                 |
 |----------------------------------|---------------------------------------------------------------------|--------------------|
 | IncrementalDocument              | structural 增量快照（`source`/`tree`/`zones`）                            | [增量解析](zh-CN-增量解析) |
-| IncrementalEdit                  | `updateIncremental` 的单次编辑描述符                                        | [增量解析](zh-CN-增量解析) |
+| IncrementalEdit                  | `session.applyEdit(...)` 的单次编辑描述符                                   | [增量解析](zh-CN-增量解析) |
 | IncrementalParseOptions          | 不含 `trackPositions` 的 `StructuralParseOptions`                      | [增量解析](zh-CN-增量解析) |
-| IncrementalUpdateErrorCode       | 增量更新错误码字符串联合类型                                                      | [增量解析](zh-CN-增量解析) |
-| IncrementalUpdateError           | 增量更新错误对象（`Error` + `code`）                                          | [增量解析](zh-CN-增量解析) |
-| IncrementalUpdateResult          | `tryUpdateIncremental` 的返回值（`{ok:true,value}` / `{ok:false,error}`） | [增量解析](zh-CN-增量解析) |
 | IncrementalSession               | 会话接口（`getDocument` / `applyEdit` / `rebuild`）                       | [增量解析](zh-CN-增量解析) |
 | IncrementalSessionOptions        | `createIncrementalSession` 的自适应策略配置                                 | [增量解析](zh-CN-增量解析) |
 | IncrementalSessionApplyMode      | `"incremental" \| "full-fallback"`                                  | [增量解析](zh-CN-增量解析) |
