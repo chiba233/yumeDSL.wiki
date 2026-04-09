@@ -614,7 +614,7 @@ z_dirty = 脏窗扩展后涉及的 zone 数
 H       = handler 数据总量 + syntax 字段 + allowForms 元素数（parseOptions 规模）
 ```
 
-下面依次分析 `updateIncrementalInternal`（`incremental.ts:862–961`）的每一步。
+下面依次分析 `updateIncrementalInternal`（`incremental.ts:883–980`）的每一步。
 
 ### 增量更新主流程分解
 
