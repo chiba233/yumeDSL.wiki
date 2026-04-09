@@ -38,70 +38,70 @@
 下面的示例假设你的编辑器已经能提供三元组 `(startOffset, oldEndOffset, newText)` 以及编辑后的整篇 `newSource`：
 
 ```ts
-import { createParser } from "yume-dsl-rich-text";
+import {createParser} from "yume-dsl-rich-text";
 import {
-  createIncrementalSession,
+    createIncrementalSession,
 } from "yume-dsl-rich-text";
 
 // 运行时解析器（渲染/导出）用的 handlers
 const handlers = {/* ... */};
-const dsl = createParser({ handlers });
+const dsl = createParser({handlers});
 
 const session = createIncrementalSession(
-  initialText,
-  { handlers },
-  {
-    strategy: "auto",
-    maxEditRatioForIncremental: 0.2,
-    sampleWindowSize: 24,
-    minSamplesForAdaptation: 6,
-    maxFallbackRate: 0.35,
-    switchToFullMultiplier: 1.1,
-    fullPreferenceCooldownEdits: 12,
-  },
+    initialText,
+    {handlers},
+    {
+        strategy: "auto",
+        maxEditRatioForIncremental: 0.2,
+        sampleWindowSize: 24,
+        minSamplesForAdaptation: 6,
+        maxFallbackRate: 0.35,
+        switchToFullMultiplier: 1.1,
+        fullPreferenceCooldownEdits: 12,
+    },
 );
 
 function onEdit(startOffset: number, oldEndOffset: number, newText: string, newSource: string) {
-  const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
-  const doc = result.doc;
-  // result.mode: "incremental" | "full-fallback"
-  // result.fallbackReason: 仅 full-fallback 时存在
-  // doc.tree / doc.zones 可用于：
-  // - 结构高亮
-  // - outline
-  // - lint（结构级）
-  // - 给 token-walker 定位切片范围
+    const result = session.applyEdit({startOffset, oldEndOffset, newText}, newSource);
+    const doc = result.doc;
+    // result.mode: "incremental" | "full-fallback"
+    // result.fallbackReason: 仅 full-fallback 时存在
+    // doc.tree / doc.zones 可用于：
+    // - 结构高亮
+    // - outline
+    // - lint（结构级）
+    // - 给 token-walker 定位切片范围
 }
 ```
 
-## 最新版本（1.2.2）直接可用写法
+## 最新版本（1.2.3）直接可用写法
 
 按下面三种模式直接选一种：
 
 1）**推荐（session-first）**
 
 ```ts
-const session = createIncrementalSession(initialSource, { handlers });
-const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
+const session = createIncrementalSession(initialSource, {handlers});
+const result = session.applyEdit({startOffset, oldEndOffset, newText}, newSource);
 const doc = result.doc;
 ```
 
 2）**底层抛异常写法**
 
 ```ts
-const nextDoc = updateIncremental(prevDoc, { startOffset, oldEndOffset, newText }, newSource, { handlers });
+const nextDoc = updateIncremental(prevDoc, {startOffset, oldEndOffset, newText}, newSource, {handlers});
 ```
 
 3）**底层不抛异常写法**
 
 ```ts
-const result = tryUpdateIncremental(prevDoc, { startOffset, oldEndOffset, newText }, newSource, { handlers });
+const result = tryUpdateIncremental(prevDoc, {startOffset, oldEndOffset, newText}, newSource, {handlers});
 if (result.ok) {
-  const nextDoc = result.value;
+    const nextDoc = result.value;
 }
 ```
 
-`1.2.2` 的 low-level API 里有额外的可选参数 `__internalObserver`；业务代码通常不需要传它。
+`1.2.3` 的 low-level 公共签名保持为 4 参数。
 
 ### 如果你没有 `newSource`
 
@@ -111,69 +111,82 @@ if (result.ok) {
 
 ```ts
 function applyEdit(source: string, startOffset: number, oldEndOffset: number, newText: string) {
-  return source.slice(0, startOffset) + newText + source.slice(oldEndOffset);
+    return source.slice(0, startOffset) + newText + source.slice(oldEndOffset);
 }
 
 const previous = session.getDocument();
 const newSource = applyEdit(previous.source, startOffset, oldEndOffset, newText);
-const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
+const result = session.applyEdit({startOffset, oldEndOffset, newText}, newSource);
 ```
 
 ## API 一览
 
 ```ts
 import {
-  createIncrementalSession,
-  parseIncremental,
-  updateIncremental,
-  tryUpdateIncremental,
+    createIncrementalSession,
+    parseIncremental,
+    updateIncremental,
+    tryUpdateIncremental,
 } from "yume-dsl-rich-text";
 ```
 
-### 当前版本（1.2.2）精确签名
+### 当前版本（1.2.3）精确签名
 
 ```ts
 parseIncremental(
-  source: string,
-  options?: IncrementalParseOptions,
-): IncrementalDocument
+    source
+:
+string,
+    options ? : IncrementalParseOptions,
+):
+IncrementalDocument
 
 updateIncremental(
-  doc: IncrementalDocument,
-  edit: IncrementalEdit,
-  newSource: string,
-  options?: IncrementalParseOptions,
-  __internalObserver?: (mode: "incremental" | "internal-full-rebuild") => void,
-): IncrementalDocument
+    doc
+:
+IncrementalDocument,
+    edit
+:
+IncrementalEdit,
+    newSource
+:
+string,
+    options ? : IncrementalParseOptions,
+):
+IncrementalDocument
 
 tryUpdateIncremental(
-  doc: IncrementalDocument,
-  edit: IncrementalEdit,
-  newSource: string,
-  options?: IncrementalParseOptions,
-  __internalObserver?: (mode: "incremental" | "internal-full-rebuild") => void,
-): IncrementalUpdateResult
+    doc
+:
+IncrementalDocument,
+    edit
+:
+IncrementalEdit,
+    newSource
+:
+string,
+    options ? : IncrementalParseOptions,
+):
+IncrementalUpdateResult
 
 createIncrementalSession(
-  source: string,
-  options?: IncrementalParseOptions,
-  sessionOptions?: IncrementalSessionOptions,
-): IncrementalSession
+    source
+:
+string,
+    options ? : IncrementalParseOptions,
+    sessionOptions ? : IncrementalSessionOptions,
+):
+IncrementalSession
 ```
-
-说明：
-
-- `__internalObserver` 虽在当前导出签名中可见，但定位是内部/会话统计观测点。
-- 业务接入请优先使用 `createIncrementalSession(...).applyEdit(...)`，不要依赖 `__internalObserver` 语义。
 
 一句话对比：
 
-| API | 推荐程度 | 干嘛的 |
-|-----|----------|--------|
-| `createIncrementalSession(source, options?, sessionOptions?)` | **默认推荐** | 会话级安全入口（`applyEdit` 自动回退 + 自适应策略） |
-| `parseIncremental(source, options?)` | 必须 | 构建初始快照（`source`/`tree`/`zones`/`parseOptions`） |
-| `tryUpdateIncremental(doc, edit, newSource, options?, __internalObserver?)` | 进阶 / 实验 | 不抛异常的底层更新入口：返回 `{ok:true,value}` 或 `{ok:false,error}` |
-| `updateIncremental(doc, edit, newSource, options?, __internalObserver?)` | 进阶 / 实验 | 抛异常的底层更新入口，适合你已经有统一异常边界的场景 |
+| API                                                           | 推荐程度     | 干嘛的                                                   |
+|---------------------------------------------------------------|----------|-------------------------------------------------------|
+| `createIncrementalSession(source, options?, sessionOptions?)` | **默认推荐** | 会话级安全入口（`applyEdit` 自动回退 + 自适应策略）                     |
+| `parseIncremental(source, options?)`                          | 必须       | 构建初始快照（`source`/`tree`/`zones`/`parseOptions`）        |
+| `tryUpdateIncremental(doc, edit, newSource, options?)`        | 进阶 / 实验  | 不抛异常的底层更新入口：返回 `{ok:true,value}` 或 `{ok:false,error}` |
+| `updateIncremental(doc, edit, newSource, options?)`           | 进阶 / 实验  | 抛异常的底层更新入口，适合你已经有统一异常边界的场景                            |
 
 注意点（用法层面）：
 
@@ -184,11 +197,12 @@ createIncrementalSession(
 
 ## 版本差异（增量 API）
 
-| 版本 | 变化点 | 接入影响 |
-|---|---|---|
-| `1.2.0` | 首次引入 `parseIncremental` / `updateIncremental` / `tryUpdateIncremental` | 低层增量能力首次可用 |
-| `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略（`mode`/`fallbackReason`） | 推荐从“手动 low-level”切到“session-first” |
-| `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径；当前 low-level 签名包含 `__internalObserver?` | 正确性更稳但可能更保守；直接用 low-level API 时需按当前签名和回退语义接入 |
+| 版本      | 变化点                                                                          | 接入影响                                    |
+|---------|------------------------------------------------------------------------------|-----------------------------------------|
+| `1.2.0` | 首次引入 `parseIncremental` / `updateIncremental` / `tryUpdateIncremental`       | 低层增量能力首次可用                              |
+| `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略（`mode`/`fallbackReason`）     | 推荐从“手动 low-level”切到“session-first”      |
+| `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                          | 正确性更稳但可能更保守；直接用 low-level API 时需按回退语义接入 |
+| `1.2.3` | 将内部 observer 从低层公共签名移除（`updateIncremental` / `tryUpdateIncremental` 恢复 4 参数） | 算法不变；接入面更干净                             |
 
 若你使用旧文档或历史示例，请先对齐本地安装版本再套用代码。
 
@@ -206,60 +220,58 @@ createIncrementalSession(
 ### 策略行为
 
 - `strategy: "incremental-only"`：
-  - 优先走底层增量更新
-  - 仅在底层更新失败时回退全量
+    - 优先走底层增量更新
+    - 仅在底层更新失败时回退全量
 - `strategy: "full-only"`：
-  - 始终全量重建
-  - `fallbackReason` 固定为 `FULL_ONLY_STRATEGY`
+    - 始终全量重建
+    - `fallbackReason` 固定为 `FULL_ONLY_STRATEGY`
 - `strategy: "auto"`（默认）：
-  - 大编辑会直接全量
-  - 可能进入临时“全量优先”冷却窗口
-  - 非冷却期优先尝试增量
+    - 大编辑会直接全量
+    - 可能进入临时“全量优先”冷却窗口
+    - 非冷却期优先尝试增量
 
 ### `applyEdit` 决策流程图
 
 ```mermaid
 flowchart TD
-  A[applyEdit edit newSource] --> B{strategy}
-  B -->|full-only| C[全量重建]
-  C --> C1[返回 mode full-fallback reason FULL_ONLY_STRATEGY]
-
-  B -->|auto 或 incremental-only| D{auto 且 editRatio > maxEditRatioForIncremental}
-  D -->|是| E[全量重建]
-  E --> E1[返回 mode full-fallback reason AUTO_LARGE_EDIT]
-  D -->|否| F{auto 且处于全量优先冷却窗口}
-  F -->|是| G[全量重建]
-  G --> G1[返回 mode full-fallback reason AUTO_COOLDOWN]
-  F -->|否| H[调用 tryUpdateIncremental]
-
-  H -->|ok| I[更新 currentDoc]
-  I --> I1[返回 mode incremental]
-  H -->|error| J[全量重建]
-  J --> J1[返回 mode full-fallback reason error.code]
+    A[applyEdit edit newSource] --> B{strategy}
+    B -->|full - only| C[全量重建]
+    C --> C1[返回 mode full-fallback reason FULL_ONLY_STRATEGY]
+    B -->|auto 或 incremental - only| D{auto 且 editRatio > maxEditRatioForIncremental}
+    D -->|是| E[全量重建]
+    E --> E1[返回 mode full-fallback reason AUTO_LARGE_EDIT]
+    D -->|否| F{auto 且处于全量优先冷却窗口}
+    F -->|是| G[全量重建]
+    G --> G1[返回 mode full-fallback reason AUTO_COOLDOWN]
+    F -->|否| H[调用 tryUpdateIncremental]
+    H -->|ok| I[更新 currentDoc]
+    I --> I1[返回 mode incremental]
+    H -->|error| J[全量重建]
+    J --> J1[返回 mode full-fallback reason error.code]
 ```
 
 ### Auto 策略默认值
 
-| 选项 | 默认值 | 作用 |
-|------|--------|------|
-| `maxEditRatioForIncremental` | `0.2` | 若 `max(替换长度, 插入长度) / 旧文档长度` 超过阈值，直接全量（`AUTO_LARGE_EDIT`） |
-| `sampleWindowSize` | `24` | 自适应统计的滑动窗口大小 |
-| `minSamplesForAdaptation` | `6` | 启动自适应判断所需最小样本数 |
-| `maxFallbackRate` | `0.35` | 窗口内回退率超过阈值时，切入全量优先冷却 |
-| `switchToFullMultiplier` | `1.1` | 若“增量平均耗时 > 全量平均耗时 * 倍率”，切入全量优先冷却 |
-| `fullPreferenceCooldownEdits` | `12` | 冷却窗口编辑次数（期间 `AUTO_COOLDOWN`） |
+| 选项                            | 默认值    | 作用                                                       |
+|-------------------------------|--------|----------------------------------------------------------|
+| `maxEditRatioForIncremental`  | `0.2`  | 若 `max(替换长度, 插入长度) / 旧文档长度` 超过阈值，直接全量（`AUTO_LARGE_EDIT`） |
+| `sampleWindowSize`            | `24`   | 自适应统计的滑动窗口大小                                             |
+| `minSamplesForAdaptation`     | `6`    | 启动自适应判断所需最小样本数                                           |
+| `maxFallbackRate`             | `0.35` | 窗口内回退率超过阈值时，切入全量优先冷却                                     |
+| `switchToFullMultiplier`      | `1.1`  | 若“增量平均耗时 > 全量平均耗时 * 倍率”，切入全量优先冷却                         |
+| `fullPreferenceCooldownEdits` | `12`   | 冷却窗口编辑次数（期间 `AUTO_COOLDOWN`）                             |
 
 ### `fallbackReason` 对照
 
 - 底层更新校验/一致性失败：
-  - `INVALID_EDIT_RANGE`
-  - `NEW_SOURCE_LENGTH_MISMATCH`
-  - `EDIT_TEXT_MISMATCH`
-  - `UNKNOWN`
+    - `INVALID_EDIT_RANGE`
+    - `NEW_SOURCE_LENGTH_MISMATCH`
+    - `EDIT_TEXT_MISMATCH`
+    - `UNKNOWN`
 - 策略触发的回退：
-  - `AUTO_LARGE_EDIT`
-  - `AUTO_COOLDOWN`
-  - `FULL_ONLY_STRATEGY`
+    - `AUTO_LARGE_EDIT`
+    - `AUTO_COOLDOWN`
+    - `FULL_ONLY_STRATEGY`
 
 ### 内部全量重建的统计语义（auto 策略）
 
@@ -276,7 +288,7 @@ fallback-rate 采样现在会把它计为一次 fallback mark，使自适应决�
 ```ts
 const result = session.applyEdit(edit, newSource);
 if (result.mode === "full-fallback") {
-  console.log(result.fallbackReason);
+    console.log(result.fallbackReason);
 }
 ```
 
@@ -317,7 +329,8 @@ if (result.mode === "full-fallback") {
 
 - 文档很大且编辑点经常在头部：不要迷信增量，直接全量 `parseIncremental(...)` 可能更快。
 - 文档很大但编辑点局部、且你后续只需要局部 token：组合 `parseSlice(...)` 往往收益最大。
-- 把 options 当作不可变配置：`parseIncremental` 会把 options 做浅快照存进 `doc.parseOptions`，避免“调用方后续 mutate options 导致幽灵行为”。
+- 把 options 当作不可变配置：`parseIncremental` 会把 options 做浅快照存进 `doc.parseOptions`，避免“调用方后续 mutate
+  options 导致幽灵行为”。
 
 ## 常见坑（踩一次就会记住）
 
@@ -331,18 +344,18 @@ if (result.mode === "full-fallback") {
 增量更新不是任意窗口重算，而是按 `Zone[]` 做边界稳定。当前实现可以按下面规则理解：
 
 1. **初始脏区（zone 级）：**
-   - 若 edit 与已有 zone 相交：初始范围为“相交区间 + 左 1 zone + 右 1 zone”。
-   - 若 edit 为纯插入且无相交：初始范围取“插入点两侧相邻 zone”。
+    - 若 edit 与已有 zone 相交：初始范围为“相交区间 + 左 1 zone + 右 1 zone”。
+    - 若 edit 为纯插入且无相交：初始范围取“插入点两侧相邻 zone”。
 2. **左边界固定：**
-   - 左侧只保守回看 1 个 zone，不会继续向左扩。
-   - 若你的编辑可能影响更左侧解析状态（跨多 zone），应直接全量回退。
+    - 左侧只保守回看 1 个 zone，不会继续向左扩。
+    - 若你的编辑可能影响更左侧解析状态（跨多 zone），应直接全量回退。
 3. **右边界稳定扩展：**
-   - 重解析当前脏区后，若“重解析末端 offset”与“当前脏区右端 offset”不一致，则继续向右扩 1 zone。
-   - 直到右边界稳定，或到达文档末尾。
+    - 重解析当前脏区后，若“重解析末端 offset”与“当前脏区右端 offset”不一致，则继续向右扩 1 zone。
+    - 直到右边界稳定，或到达文档末尾。
 4. **扩展预算保护：**
-   - 右扩过程中有累计重解析字节预算；超过阈值会自动回退全量 `parseIncremental(...)`，避免异常场景反复扩窗。
+    - 右扩过程中有累计重解析字节预算；超过阈值会自动回退全量 `parseIncremental(...)`，避免异常场景反复扩窗。
 5. **快照异常回退：**
-   - 若输入快照异常（例如 `zones` 为空、尾部 coverage 异常），会直接回退全量重建。
+    - 若输入快照异常（例如 `zones` 为空、尾部 coverage 异常），会直接回退全量重建。
 
 实务建议：默认走 `createIncrementalSession(...)`，只有在需要完全自定义控制时再使用底层 API。
 
@@ -350,24 +363,24 @@ if (result.mode === "full-fallback") {
 
 ```ts
 import {
-  createIncrementalSession,
-  parseIncremental,
-  updateIncremental,
-  tryUpdateIncremental,
+    createIncrementalSession,
+    parseIncremental,
+    updateIncremental,
+    tryUpdateIncremental,
 } from "yume-dsl-rich-text";
 
 import type {
-  IncrementalDocument,
-  IncrementalEdit,
-  IncrementalParseOptions,
-  IncrementalSession,
-  IncrementalSessionOptions,
-  IncrementalSessionApplyMode,
-  IncrementalSessionApplyResult,
-  IncrementalSessionFallbackReason,
-  IncrementalSessionStrategy,
-  IncrementalUpdateErrorCode,
-  IncrementalUpdateError,
-  IncrementalUpdateResult,
+    IncrementalDocument,
+    IncrementalEdit,
+    IncrementalParseOptions,
+    IncrementalSession,
+    IncrementalSessionOptions,
+    IncrementalSessionApplyMode,
+    IncrementalSessionApplyResult,
+    IncrementalSessionFallbackReason,
+    IncrementalSessionStrategy,
+    IncrementalUpdateErrorCode,
+    IncrementalUpdateError,
+    IncrementalUpdateResult,
 } from "yume-dsl-rich-text";
 ```

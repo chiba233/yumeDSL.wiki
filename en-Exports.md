@@ -24,8 +24,8 @@ Complete export reference. For detailed documentation of each export, follow the
 | Export | Signature | Description | Details |
 |--------|-----------|-------------|---------|
 | parseIncremental | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument` | Build an incremental structural snapshot | [Incremental Parsing](en-Incremental-Parsing) |
-| updateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions, __internalObserver?: (mode: "incremental" \| "internal-full-rebuild") => void) => IncrementalDocument` | Incrementally update a snapshot with one edit | [Incremental Parsing](en-Incremental-Parsing) |
-| tryUpdateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions, __internalObserver?: (mode: "incremental" \| "internal-full-rebuild") => void) => IncrementalUpdateResult` | Exception-free incremental update (`ok`/`error`) | [Incremental Parsing](en-Incremental-Parsing) |
+| updateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalDocument` | Incrementally update a snapshot with one edit | [Incremental Parsing](en-Incremental-Parsing) |
+| tryUpdateIncremental | `(doc: IncrementalDocument, edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => IncrementalUpdateResult` | Exception-free incremental update (`ok`/`error`) | [Incremental Parsing](en-Incremental-Parsing) |
 | createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => IncrementalSession` | Session-level incremental API with auto fallback and adaptive strategy | [Incremental Parsing](en-Incremental-Parsing) |
 
 ## Configuration

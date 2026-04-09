@@ -64,7 +64,7 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 }
 ```
 
-## Latest Version (1.2.2) — Copy/Paste Usage
+## Latest Version (1.2.3) — Copy/Paste Usage
 
 Use one of these patterns directly:
 
@@ -91,8 +91,7 @@ if (result.ok) {
 }
 ```
 
-In `1.2.2`, low-level APIs expose an extra optional `__internalObserver` parameter. Application code should normally
-omit it.
+In `1.2.3`, low-level public signatures remain 4-argument APIs.
 
 ### If `newSource` Is Not Available
 
@@ -120,7 +119,7 @@ import {
 } from "yume-dsl-rich-text";
 ```
 
-### Exact signatures in current release (1.2.2)
+### Exact signatures in current release (1.2.3)
 
 ```ts
 parseIncremental(
@@ -133,7 +132,6 @@ updateIncremental(
   edit: IncrementalEdit,
   newSource: string,
   options?: IncrementalParseOptions,
-  __internalObserver?: (mode: "incremental" | "internal-full-rebuild") => void,
 ): IncrementalDocument
 
 tryUpdateIncremental(
@@ -141,7 +139,6 @@ tryUpdateIncremental(
   edit: IncrementalEdit,
   newSource: string,
   options?: IncrementalParseOptions,
-  __internalObserver?: (mode: "incremental" | "internal-full-rebuild") => void,
 ): IncrementalUpdateResult
 
 createIncrementalSession(
@@ -151,18 +148,12 @@ createIncrementalSession(
 ): IncrementalSession
 ```
 
-Notes:
-
-- `__internalObserver` is exported in the current signature but intended for internal/session telemetry.
-- For application integrations, prefer `createIncrementalSession(...).applyEdit(...)` and do not depend on
-  `__internalObserver` behavior.
-
 | API | Recommended | Purpose |
 |-----|-------------|---------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **recommended default** | Safe session API (`applyEdit` auto-fallback + adaptive strategy) |
 | `parseIncremental(source, options?)` | required | Build initial snapshot (`source`/`tree`/`zones`/`parseOptions`) |
-| `tryUpdateIncremental(doc, edit, newSource, options?, __internalObserver?)` | advanced / experimental | Exception-free low-level update: `{ok:true,value}` or `{ok:false,error}` |
-| `updateIncremental(doc, edit, newSource, options?, __internalObserver?)` | advanced / experimental | Throwing low-level update, useful with a centralized exception boundary |
+| `tryUpdateIncremental(doc, edit, newSource, options?)` | advanced / experimental | Exception-free low-level update: `{ok:true,value}` or `{ok:false,error}` |
+| `updateIncremental(doc, edit, newSource, options?)` | advanced / experimental | Throwing low-level update, useful with a centralized exception boundary |
 
 Notes:
 
@@ -177,7 +168,8 @@ Notes:
 |---|---|---|
 | `1.2.0` | Introduced `parseIncremental` / `updateIncremental` / `tryUpdateIncremental` | Low-level incremental API first appeared |
 | `1.2.1` | Added `createIncrementalSession(...)` + adaptive auto strategy (`mode`/`fallbackReason`) | Session-first integration became recommended |
-| `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path; current low-level signatures include `__internalObserver?` | Behavior is safer but more conservative; if using low-level APIs directly, re-check signatures and fallback behavior |
+| `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path | Behavior is safer but more conservative; if using low-level APIs directly, re-check fallback behavior |
+| `1.2.3` | Hid internal observer from public low-level signatures (`updateIncremental` / `tryUpdateIncremental` back to 4 args) | No algorithm change; integration surface is cleaner |
 
 If you are on older docs or examples, always match usage to your installed package version.
 
