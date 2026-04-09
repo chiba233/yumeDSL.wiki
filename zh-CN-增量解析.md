@@ -200,7 +200,7 @@ const doc = parseIncremental(source, options);
 | `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略（`mode`/`fallbackReason`）     | 推荐从"手动 low-level"切到"session-first"      |
 | `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                          | 内部正确性更稳但可能更保守                         |
 | `1.2.3` | 移除 low-level updater 公开导出，精简 session-only 类型，options 指纹改为内部状态 | 公共接入改为 session-first，调用方靠返回值推导类型 |
-| `1.2.4` | 右侧 zone 复用改为惰性 delta 平移（O(1) per zone）；快照克隆引入 frozen 快路径；签名哈希改为有界采样（头尾各 32 字符）；内部重构压缩 | 头部编辑性能大幅改善；无公共 API 变化 |
+| `1.2.4` | 右侧 zone 复用改为惰性 delta 平移（O(1) per zone）；快照克隆引入 frozen 快路径；签名哈希改为有界采样（头尾各 32 字符）；纯 inline 文档 zone 切分（`softZoneNodeCap`）；低 zone 守卫；内部重构压缩 | 头部编辑性能大幅改善；纯 inline 文档增量可用；新增可选会话选项 `softZoneNodeCap` |
 
 如果你手上有旧文档或历史示例，先确认本地装的版本再套用代码，免得对不上。
 
@@ -257,7 +257,10 @@ flowchart TD
     FP -->|是| ZE{"zone 列表<br/>非空?"}
     ZE -->|否| ZE1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
-    ZE -->|是| TG{"尾部覆盖<br/>安全?"}
+    ZE -->|是| ZL{"zone 数量<br/>> 1?"}
+    ZL -->|否| ZL1["✗ full-fallback · INTERNAL_FULL_REBUILD<br/>（低 zone 守卫）"]
+
+    ZL -->|是| TG{"尾部覆盖<br/>安全?"}
     TG -->|否| TG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
     TG -->|是| DZ["定位脏区 zone 范围"]
@@ -360,6 +363,81 @@ if (result.mode === "full-fallback") {
 - 文档很大但只需要局部 token：组合 `parseSlice(...)` 往往收益最大——结构缓存定位，token-walker 局部重解析。
 - 把 options 当作不可变配置：`parseIncremental` 会把 options 做快照存进 `doc.parseOptions`（handlers 里 plain object/array 字段会递归克隆），这样调用方后续 mutate options 也不会造成幽灵行为。
 - 保持 `handlers` 引用稳定：增量复用靠 options fingerprint 判断兼容性，handler 函数引用不变 = fingerprint 不变 = 不会触发全量。
+
+## Zone 切分与实测性能（1.2.4+）
+
+增量解析的收益取决于 zone 数量——zone 越多，单次编辑需要重解析的窗口越小，可复用的左/右 zone 越多。
+
+### 问题：纯 inline 文档只有 1 个 zone
+
+在 1.2.4 之前，`buildZones(...)` 的切分规则是：只有 `raw` 和 `block` 节点才是 zone 边界。如果你的文档全是 text / escape / separator / inline（没有任何 `$$tag()%...%end$$` 或 `$$tag()*\n...\n*end$$`），整个文档只会产出 **1 个 zone**。
+
+1 个 zone 意味着增量路径的"脏区"就是整篇文档——跟全量重建一样，还多了签名比对、seam probe 等开销。低 zone 守卫（见下文）会在 zone ≤ 1 时直接跳到全量重建，避免白白浪费。
+
+### 解决方案：软节点上限切分
+
+1.2.4 的增量路径内部引入了 `buildZonesInternal(nodes, softNodeCap)`：当连续非 breaker 节点累积到 `softNodeCap`（默认 64）时，自动在节点 `endOffset` 处切分出新 zone。
+
+- 切分点始终落在节点边界上 → 合法的解析重入点
+- 不影响 seam probe 不变量（probe 仍然比较签名，不关心切分原因）
+- 公开 API `buildZones(...)` **不受影响**——它内部传 `softNodeCap = Infinity`，行为与 1.2.x 完全一致
+
+你可以通过 `IncrementalSessionOptions.softZoneNodeCap` 调节这个值：
+
+```ts
+const session = createIncrementalSession(source, { handlers }, {
+  softZoneNodeCap: 128,  // 更大的 zone → 更少的签名比对开销，但脏窗更宽
+});
+```
+
+### 低 zone 守卫
+
+当上一快照的 zone 数量 ≤ 1 时（典型场景：极短文档或无 handler 的纯文本），增量路径直接跳到全量重建。原因很简单：1 个 zone 没有任何左/右可复用结构，增量路径的全部开销（签名、probe、delta）都是浪费。
+
+这个守卫在流程图里对应 "zone 数量 > 1?" 节点。触发时返回 `INTERNAL_FULL_REBUILD`。
+
+### 什么场景收益最大
+
+```text
+场景                           zone 数    增量收益
+──────────────────────────────────────────────────────────
+纯 inline + zone 切分           ~264      ★★★★★  ~10×
+中等 raw/block 密度              ~3700     ★★★★   ~9×
+密集 raw/block                  ~17000+   ★★     ~3.5×
+短文档（< 几百字符）              ≤ 1       ☆      走全量更快
+无 handler 纯文本                1         ☆      走全量更快
+```
+
+zone 不是越多越好——每个 zone 都有签名计算、assembly 拼接、delta shift 的固定常数开销。实测表明几百到几千 zone 是甜区，超过万级后 zone 开销反而占主导。
+
+经验法则：**只要文档长到全量重建开始让你感觉到延迟（比如 > 10 ms），zone 切分就能把增量拉到可用范围。**
+
+### 实测数据（1 MB 文档，鲲鹏 920 aarch64，Node v24.14.0）
+
+| 场景 | zone 数 | 增量 median | 全量 | 加速比 | GC 稳定性 |
+|------|---------|-----------|------|--------|----------|
+| 纯 inline（softCap=64） | 264 | ~12 ms | ~127 ms | **~10×** | 50 次连续编辑无退化，median ~9 ms |
+| 稀疏 raw（每 50 行 1 个 breaker） | 1571 | ~12 ms | ~130 ms | **~10×** | — |
+| 中等 raw（每 20 行 1 个 breaker） | 3757 | ~15 ms | ~130 ms | **~9×** | — |
+| 密集 raw（每 10 行 1 个 breaker） | 7015 | ~19 ms | ~130 ms | **~7×** | — |
+| 超密集 raw（每 3 行 1 个 breaker） | 17871 | ~38 ms | ~136 ms | **~3.5×** | — |
+
+> 测试环境与[性能](zh-CN-性能)页同机同口径。编辑位置固定在头部区域（最坏方向：右侧 zone 最多），单字符替换。
+
+### Mermaid：zone 切分决策
+
+```mermaid
+flowchart TD
+    N["顶层节点序列"] --> IS{"节点是<br/>raw / block?"}
+    IS -->|是| HB["硬边界：独占 zone"]
+    IS -->|否| ACC["累积到软 zone"]
+    ACC --> CAP{"节点数<br/>≥ softNodeCap?"}
+    CAP -->|是| FLUSH["切分：flush 当前软 zone"]
+    FLUSH --> ACC
+    CAP -->|否| NEXT["继续累积"]
+    NEXT --> IS
+    HB --> IS
+```
 
 ## 常见坑（踩一次就会记住）
 
@@ -526,10 +604,13 @@ export interface IncrementalSessionOptions {
   switchToFullMultiplier?: number;
   fullPreferenceCooldownEdits?: number;
   maxEditRatioForIncremental?: number;
+  softZoneNodeCap?: number;
 }
 ```
 
 这些参数主要影响 `"auto"` 的自适应行为，默认值和具体效果见上文的表格。
+
+`softZoneNodeCap` 控制增量内部 zone 构建的软切分上限——连续非 breaker 节点超过此数量时自动切分成多个 zone。默认值 `64`。对于纯 inline 文档，这个参数决定了 zone 粒度，直接影响增量复用率。最小有效值 2（内部 clamp）。
 
 ### `applyEdit` 返回字段
 

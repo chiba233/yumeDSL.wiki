@@ -614,7 +614,7 @@ z_dirty = 脏窗扩展后涉及的 zone 数
 H       = handler 数据总量 + syntax 字段 + allowForms 元素数（parseOptions 规模）
 ```
 
-下面依次分析 `updateIncrementalInternal`（`incremental.ts:883–980`）的每一步。
+下面依次分析 `updateIncrementalInternal`（`incremental.ts:893–1001`）的每一步。
 
 ### 增量更新主流程分解
 
@@ -640,7 +640,7 @@ flowchart LR
 
 `updateIncrementalInternal` 可拆成七个串行阶段（加上 zone 守卫共八步）：
 
-1. **Edit validation**（`assertValidEdit`，`incremental.ts:802–826`）：
+1. **Edit validation**（`assertValidEdit`，`incremental.ts:804–828`）：
    执行 `newSource.slice(edit.startOffset, edit.startOffset + edit.newText.length)`
    并与 `edit.newText` 做字符串比较。
    `slice` + `===` 的开销 = O(Δ)。
@@ -652,38 +652,38 @@ flowchart LR
    对于前一文档（`doc`），fingerprint 必然已缓存，所以上一侧为 O(1)。
    当 `options` 参数为 `undefined`（session 常见路径），直接复用旧值，O(1)。
 
-3. **Dirty range finding**（`findDirtyRange`，`incremental.ts:701–732`）：
+3. **Dirty range finding**（`findDirtyRange`，`incremental.ts:702–738`）：
    一次线性扫描所有 zone 找 overlap。循环上界 = Z，每步 O(1) 比较。
    `T_dirtyFind(Z) = O(Z)`。
 
-4. **Dirty window reparse**（`reparseDirtyWindowUntilStable`，`incremental.ts:739–795`）：
+4. **Dirty window reparse**（`reparseDirtyWindowUntilStable`，`incremental.ts:740–800`）：
    关键路径，下一节单独分析。
 
 5. **Seam probe**（`isSafeRightReuse`，`incremental.ts:475–522`）：
    验证右侧 zone 可安全复用。下文 §seam probe 单独分析。
 
-6. **Lazy delta shifting**（`deferShiftZone`，`incremental.ts:629–643`）：
+6. **Lazy delta shifting**（`deferShiftZone`，`incremental.ts:630–646`）：
    对每个右侧 zone 创建一个新 Zone 对象、一次 `WeakMap.get`、一次 `WeakMap.set`、
    可选拷贝签名缓存 → 每个 zone O(1)。
    `T_shift = O(Z_right) = O(Z - z_dirty)`。
 
-7. **Document assembly**（`incremental.ts:949`）：
+7. **Document assembly**（`incremental.ts:990`）：
    `[...leftZones, ...dirtyZones, ...rightZones]` — 数组展开 + `installLazyDocument`。
    总元素 = 最终 zone 数 ≤ Z + O(z_dirty)，所以 `T_assemble = O(Z)`。
 
 ### 脏窗重解析的摊还预算
 
-`reparseDirtyWindowUntilStable`（`incremental.ts:739–795`）是增量路径上唯一可能
+`reparseDirtyWindowUntilStable`（`incremental.ts:740–800`）是增量路径上唯一可能
 放大到 O(n) 的环节。
 
 **不变量 1：每轮扩展恰好多纳入 1 个 zone。**
-循环体（`incremental.ts:760–794`）在右边界未稳定时执行
-`nextDirtyTo += 1`（`incremental.ts:794`），即每轮扩展 1 个 zone。设扩展次数为 k，则
+循环体（`incremental.ts:762–796`）在右边界未稳定时执行
+`nextDirtyTo += 1`（`incremental.ts:796`），即每轮扩展 1 个 zone。设扩展次数为 k，则
 k ≤ Z（最多把所有 zone 都纳入脏窗）。
 
 **不变量 2：每轮重解析的窗口字节 = dirtyEndNew − dirtyStartNew。**
 每轮解析的 slice 长度 = `reparsedWindowSize`，并累加到
-`nextCumulativeReparsedBytes`（`incremental.ts:766`）。
+`nextCumulativeReparsedBytes`（`incremental.ts:768`）。
 
 窗口是单调递增的（每轮右端多一个 zone），设第 i 轮窗口宽度 W_i。
 各轮总开销：
@@ -695,11 +695,11 @@ k ≤ Z（最多把所有 zone 都纳入脏窗）。
 最坏情况下 W_i 可以逐轮递增，导致 Σ 趋于二次方——这正是 budget 守卫要防止的。
 
 **不变量 3：`cumulativeBudget = Math.max(newSource.length * 2, 1024)`**
-（`incremental.ts:905`）。
+（`incremental.ts:942`）。
 
 `nextCumulativeReparsedBytes > cumulativeBudget` 时
-（`incremental.ts:767`），函数立即返回 `budgetExceeded = true`，
-调用方（`incremental.ts:927`）执行 `fullRebuild()`——即 `parseIncremental(newSource)`，
+（`incremental.ts:769`），函数立即返回 `budgetExceeded = true`，
+调用方（`incremental.ts:960`）执行 `fullRebuild()`——即 `parseIncremental(newSource)`，
 复杂度 Θ(n)。
 
 因此存在两条路径：
@@ -757,7 +757,7 @@ T_probe ≤ O(W_probe) + O(4096)
 **Session 路径优化：** 在 `createIncrementalSession` 中，`applyEdit` 的 `nextOptions`
 参数通常为 `undefined`（用户不改配置），此时
 `const nextParseOptionsSnapshot = options ? cloneParseOptions(options) : doc.parseOptions`
-（`incremental.ts:879`）直接复用旧快照，**不发生克隆**。
+（`incremental.ts:911`）直接复用旧快照，**不发生克隆**。
 
 ```text
 T_clone = O(H)    （H 独立于 n，且常见路径为 O(1)）
@@ -765,7 +765,7 @@ T_clone = O(H)    （H 独立于 n，且常见路径为 O(1)）
 
 ### Lazy delta 平移的成本模型
 
-`deferShiftZone`（`incremental.ts:629–643`）创建新 Zone 对象并把 delta 累积到
+`deferShiftZone`（`incremental.ts:630–646`）创建新 Zone 对象并把 delta 累积到
 `zonePendingDeltaMap`（WeakMap）。操作序列：
 
 ```text
@@ -777,9 +777,9 @@ T_clone = O(H)    （H 独立于 n，且常见路径为 O(1)）
 
 每个右侧 zone 恒定开销 → `T_shift = O(Z_right)`。
 
-**物化（`materializeZone`，`incremental.ts:647–658`）** 在消费者首次访问
+**物化（`materializeZone`，`incremental.ts:648–676`）** 在消费者首次访问
 `doc.tree` 或 `doc.zones` 时按需触发。它对每个待物化 zone 调用 `shiftNode`
-（`incremental.ts:571–608`），后者使用**显式栈**（`incremental.ts:573`）迭代
+（`incremental.ts:572–608`），后者使用**显式栈**（`incremental.ts:575`）迭代
 遍历所有子节点，开销 = O(该 zone 内节点数)。
 
 全部 zone 物化总开销 = O(全文档节点数) = O(n)。但此开销是 **lazy** 的：
@@ -820,12 +820,60 @@ T_edit_typical ≤ O(W_dirty + Z_right + H)
 对于光标附近的单字符插入，W_dirty 通常为几百字节级别，Z_right ≈ Z，
 H 在 session 路径为 O(1) → 整体亚线性。
 
+### Zone 数量与增量开销的权衡（1.2.4+）
+
+上面的闭合公式清楚地表明：`findDirtyRange`、`deferShiftZone`、`assemble`
+三步的开销都是 **O(Z)**。Z 越大，这些"骨架开销"占总时间的比例就越高。
+当编辑局部性很好（W_dirty ≪ n）时，Z 反而成为主导项。
+
+**Zone 切分改变了 Z 的来源。** 1.2.4 之前，Z 完全由文档中 `raw` / `block`
+节点（"硬 zone breaker"）的分布决定。1.2.4 引入 `softZoneNodeCap`
+（默认 64，`zones.ts:30`）后，非 breaker 节点每累积到上限就切出一个新 zone。
+因此：
+
+```text
+Z ≈ N_breaker + ⌈N_nonbreaker / softNodeCap⌉
+```
+
+其中 `N_breaker` 是 raw/block 节点数，`N_nonbreaker` 是 text/inline/escape/separator
+节点数。同一篇文档，`softNodeCap` 越小 → Z 越大 → 脏窗更窄（W_dirty ↓）但
+骨架开销更高（Z ↑）。
+
+**实测数据（1 MB 文档，鲲鹏 920，Node v24.14.0，头部单字符替换）：**
+
+| zone 数 | 来源 | 增量 median | 全量 | 加速比 | 说明 |
+|---------|------|-----------|------|--------|------|
+| 264 | 纯 inline，softCap=64 | ~12 ms | ~127 ms | **~10×** | 甜区 |
+| 1 571 | 稀疏 raw（每 50 行） | ~12 ms | ~130 ms | **~10×** | 甜区 |
+| 3 757 | 中等 raw（每 20 行） | ~15 ms | ~130 ms | ~9× | 仍良好 |
+| 7 015 | 密集 raw（每 10 行） | ~19 ms | ~130 ms | ~7× | 骨架开销上升 |
+| 17 871 | 超密集 raw（每 3 行） | ~38 ms | ~136 ms | ~3.5× | Z 占主导 |
+
+> 头部编辑是最坏方向（Z_right ≈ Z），尾部编辑更快。
+
+**甜区：几百到几千 zone。** 在此范围内，脏窗足够窄而骨架开销尚可忽略，
+能拿到 ~10× 加速。超过万级后，骨架开销（主要是 `findDirtyRange` 的线性扫描和
+`deferShiftZone` 的逐 zone 创建）吃掉了大部分收益。
+
+这就是为什么 `SOFT_ZONE_NODE_CAP` 默认值为 64 而非更小——它在典型文档上
+把 Z 控制在几百到几千的范围，正好落在甜区。
+
+### 低 zone 守卫（1.2.4+）
+
+当 `prevZones.length ≤ 1`（`incremental.ts:937`）时，增量路径没有可复用的
+zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyRange` + `seam probe` +
+`assemble` 开销纯属浪费。
+
+1.2.4 在 `updateIncrementalInternal` 入口加了守卫：`prevZones.length ≤ 1`
+直接走 `fullRebuild()`，跳过整个增量管线。这保证了单 zone 文档（纯文本、
+纯 inline、无 handler 等场景）**不会比裸全量更慢**。
+
 ### Session 自适应策略的复杂度
 
-`createIncrementalSession`（`incremental.ts:1017–1164`）在
+`createIncrementalSession`（`incremental.ts:1058–1242`）在
 `updateIncrementalInternal` 之上增加自适应策略层。
 
-**`applyEdit`（`incremental.ts:1106–1159`）的策略门控：**
+**`applyEdit`（`incremental.ts:1175–1238`）的策略门控：**
 
 ```text
 1. strategy === "full-only"                         → runRebuild   O(1) 判断
@@ -836,14 +884,14 @@ H 在 session 路径为 O(1) → 整体亚线性。
 
 每条分支内部的额外操作：
 
-- `editRatio` 计算（`incremental.ts:1115–1118`）：2 次减法 + 1 次除法 = O(1)。
-  `maxEditRatioForIncremental` 默认 0.2（`incremental.ts:1029–1031`）。
+- `editRatio` 计算（`incremental.ts:1187–1189`）：2 次减法 + 1 次除法 = O(1)。
+  `maxEditRatioForIncremental` 默认 0.2（`incremental.ts:1084–1086`）。
 - 计时：2 次 `now()` 调用 = O(1)。
-- `recordBounded`（`incremental.ts:1050–1054`）：向有界数组 push + 可能的 shift。
-  数组长度 ≤ `sampleWindowSize`（默认 24，`incremental.ts:1024`）。
+- `recordBounded`（`incremental.ts:1107–1112`）：向有界数组 push + 可能的 shift。
+  数组长度 ≤ `sampleWindowSize`（默认 24，`incremental.ts:1079`）。
   push = O(1)；shift = O(sampleWindowSize) = O(24) = O(1)。
 
-**`maybeAdaptPolicy`（`incremental.ts:1082–1099`）：**
+**`maybeAdaptPolicy`（`incremental.ts:1143–1170`）：**
 
 - `average(fallbackMarks)`：遍历 ≤ sampleWindowSize 元素 → O(24) = O(1)。
 - `average(incrementalDurations)` 和 `average(fullDurations)` 同理。
@@ -881,12 +929,12 @@ T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
 **1. 最坏脏窗扩展：每次扩展都刚好不稳定**
 
 构造方式：每个 zone 的右边界在编辑后恰好与下一个 zone 的解析结果不一致，
-导致 `reparsedEnd ≠ dirtyEndNew`（`incremental.ts:786`），每轮扩展 1 个 zone。
+导致 `reparsedEnd ≠ dirtyEndNew`（`incremental.ts:788`），每轮扩展 1 个 zone。
 
 设 Z 个 zone 全部被纳入脏窗，第 i 轮窗口宽度 W_i 单调递增。
 若无 budget 守卫，总成本 = Σ W_i = O(Z · W_max) → 可达 O(n²)。
 
-但 `cumulativeBudget = max(2n, 1024)`（`incremental.ts:905`）保证
+但 `cumulativeBudget = max(2n, 1024)`（`incremental.ts:942`）保证
 Σ W_i ≤ 2n 后立即 bail out：
 
 ```text
@@ -901,10 +949,15 @@ T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
 构造方式：文档只有 1–3 个 zone（如一段超长纯文本），probe 窗口
 `probeEndOld − probeStartOld` 接近 n。
 
+> **1.2.4 注：** 低 zone 守卫（`prevZones.length ≤ 1`，`incremental.ts:937`）
+> 会在 zone 数 ≤ 1 时直接走全量重建，跳过增量路径。因此"仅 1 个巨型 zone"
+> 的极端情况在实践中不再命中 seam probe——而是在守卫处就被截断。但若 zone 数 = 2–3，
+> probe 窗口仍可能很大。
+
 probe 重解析开销 = O(n)，签名比对 ≤ O(4096) = O(1)。
 
 即使 probe 重解析了整个文档，`probeSliceBytes` 仅是信息上报
-（`incremental.ts:944`），不累加到 `cumulativeReparsedBytes`——但 probe
+（`incremental.ts:983`），不累加到 `cumulativeReparsedBytes`——但 probe
 重解析本身就是对 newSource 子串的全量 parse，开销 Θ(W_probe)。
 在 W_probe → n 时，probe 开销 = O(n)，与 full rebuild 同量级。
 
@@ -915,9 +968,9 @@ probe 重解析开销 = O(n)，签名比对 ≤ O(4096) = O(1)。
 
 构造方式：每次 `applyEdit` 传入一个 handlers/syntax/allowForms 不同的 options，
 使 `previousOptionsFingerprint !== nextOptionsFingerprint`
-（`incremental.ts:898`），直接触发 `fullRebuild()`。
+（`incremental.ts:930`），直接触发 `fullRebuild()`。
 
 每次 full rebuild = `parseIncremental(newSource)` = Θ(n)。
 这是**设计预期行为**——options 变化意味着解析规则改变，旧 zone 不可信，
 必须重建。Session 的 `maybeAdaptPolicy` 会检测到高 fallback rate 并切换
-到 full-only 策略（`incremental.ts:1088–1090`），避免无意义的增量尝试开销。
+到 full-only 策略（`incremental.ts:1150`），避免无意义的增量尝试开销。

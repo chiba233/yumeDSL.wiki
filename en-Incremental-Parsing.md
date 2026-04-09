@@ -187,7 +187,7 @@ The typical workflow looks like this:
 | `1.2.1` | Added `createIncrementalSession(...)` + adaptive auto strategy (`mode`/`fallbackReason`) | Session-first integration became recommended |
 | `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path | Behavior became safer but more conservative internally |
 | `1.2.3` | Removed low-level updater exports, trimmed session-only types, moved options fingerprint to internal state | Public integration is session-first; rely on return-value inference |
-| `1.2.4` | Right-side zone reuse switched to lazy delta shifting (O(1) per zone); snapshot clone uses frozen fast-path; signature hashing switched to bounded sampling (first/last 32 chars); internal refactoring | Head-of-file edit performance greatly improved; no public API changes |
+| `1.2.4` | Right-side zone reuse switched to lazy delta shifting (O(1) per zone); snapshot clone uses frozen fast-path; signature hashing switched to bounded sampling (first/last 32 chars); zone splitting for pure-inline documents (`softZoneNodeCap`); low-zone guard; internal refactoring | Head-of-file edit performance greatly improved; pure-inline documents now benefit from incremental; new optional session option `softZoneNodeCap` |
 
 If you're on older docs or examples, always match your usage to the version you actually have installed.
 
@@ -244,7 +244,10 @@ flowchart TD
     FP -->|yes| ZE{"zone list<br/>non-empty?"}
     ZE -->|no| ZE1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
-    ZE -->|yes| TG{"tail coverage<br/>safe?"}
+    ZE -->|yes| ZL{"zone count<br/>> 1?"}
+    ZL -->|no| ZL1["✗ full-fallback · INTERNAL_FULL_REBUILD<br/>(low-zone guard)"]
+
+    ZL -->|yes| TG{"tail coverage<br/>safe?"}
     TG -->|no| TG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
     TG -->|yes| DZ["locate dirty zone range"]
@@ -504,10 +507,13 @@ export interface IncrementalSessionOptions {
   switchToFullMultiplier?: number;
   fullPreferenceCooldownEdits?: number;
   maxEditRatioForIncremental?: number;
+  softZoneNodeCap?: number;
 }
 ```
 
 These are the knobs used by the `"auto"` strategy; see the defaults table above for behavior.
+
+`softZoneNodeCap` controls the internal zone builder's soft splitting threshold — consecutive non-breaker nodes exceeding this count are split into separate zones. Default is `64`. For pure-inline documents, this parameter determines zone granularity and directly affects incremental reuse. Minimum effective value is 2 (clamped internally).
 
 ### `applyEdit` result fields
 
