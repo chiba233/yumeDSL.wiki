@@ -5,12 +5,12 @@
 `parseStructural(...)` is already fast, but in editor workflows you often want to avoid a full-document scan on every
 keystroke. The page documents the incremental structural cache API added to `yume-dsl-rich-text`.
 
-> ⚠️ **Experimental API**
+> 🚨🚨 **EXPERIMENTAL API (HIGH-CHANGE SURFACE)** 🚨🚨
 >
 > `createIncrementalSession(...)`, `parseIncremental(...)`, `updateIncremental(...)`, and `tryUpdateIncremental(...)`
-> are currently experimental.
-> Semantics and performance heuristics may continue to evolve in minor releases. Keep a "fallback to full rebuild"
-> path in production integrations.
+> are experimental. Minor releases may change signatures/behavior/heuristics.
+>
+> Production rule: always keep a verified **full-rebuild fallback** path.
 
 The incremental API maintains:
 
@@ -64,6 +64,36 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 }
 ```
 
+## Latest Version (1.2.2) — Copy/Paste Usage
+
+Use one of these patterns directly:
+
+1) **Recommended (session-first)**
+
+```ts
+const session = createIncrementalSession(initialSource, { handlers });
+const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
+const doc = result.doc;
+```
+
+2) **Low-level, throwing**
+
+```ts
+const nextDoc = updateIncremental(prevDoc, { startOffset, oldEndOffset, newText }, newSource, { handlers });
+```
+
+3) **Low-level, non-throwing**
+
+```ts
+const result = tryUpdateIncremental(prevDoc, { startOffset, oldEndOffset, newText }, newSource, { handlers });
+if (result.ok) {
+  const nextDoc = result.value;
+}
+```
+
+In `1.2.2`, low-level APIs expose an extra optional `__internalObserver` parameter. Application code should normally
+omit it.
+
 ### If `newSource` Is Not Available
 
 The incremental API requires `newSource` (full updated text). If only `(startOffset, oldEndOffset, newText)` is available,
@@ -90,12 +120,49 @@ import {
 } from "yume-dsl-rich-text";
 ```
 
+### Exact signatures in current release (1.2.2)
+
+```ts
+parseIncremental(
+  source: string,
+  options?: IncrementalParseOptions,
+): IncrementalDocument
+
+updateIncremental(
+  doc: IncrementalDocument,
+  edit: IncrementalEdit,
+  newSource: string,
+  options?: IncrementalParseOptions,
+  __internalObserver?: (mode: "incremental" | "internal-full-rebuild") => void,
+): IncrementalDocument
+
+tryUpdateIncremental(
+  doc: IncrementalDocument,
+  edit: IncrementalEdit,
+  newSource: string,
+  options?: IncrementalParseOptions,
+  __internalObserver?: (mode: "incremental" | "internal-full-rebuild") => void,
+): IncrementalUpdateResult
+
+createIncrementalSession(
+  source: string,
+  options?: IncrementalParseOptions,
+  sessionOptions?: IncrementalSessionOptions,
+): IncrementalSession
+```
+
+Notes:
+
+- `__internalObserver` is exported in the current signature but intended for internal/session telemetry.
+- For application integrations, prefer `createIncrementalSession(...).applyEdit(...)` and do not depend on
+  `__internalObserver` behavior.
+
 | API | Recommended | Purpose |
 |-----|-------------|---------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **recommended default** | Safe session API (`applyEdit` auto-fallback + adaptive strategy) |
 | `parseIncremental(source, options?)` | required | Build initial snapshot (`source`/`tree`/`zones`/`parseOptions`) |
-| `tryUpdateIncremental(doc, edit, newSource, options?)` | advanced / experimental | Exception-free low-level update: `{ok:true,value}` or `{ok:false,error}` |
-| `updateIncremental(doc, edit, newSource, options?)` | advanced / experimental | Throwing low-level update, useful with a centralized exception boundary |
+| `tryUpdateIncremental(doc, edit, newSource, options?, __internalObserver?)` | advanced / experimental | Exception-free low-level update: `{ok:true,value}` or `{ok:false,error}` |
+| `updateIncremental(doc, edit, newSource, options?, __internalObserver?)` | advanced / experimental | Throwing low-level update, useful with a centralized exception boundary |
 
 Notes:
 
@@ -103,6 +170,16 @@ Notes:
 - `edit.startOffset` / `edit.oldEndOffset` are offsets into the old text (`doc.source`), and `oldEndOffset` is exclusive.
 - `newSource` must be the full updated text (the API does not apply edits).
 - `sessionOptions.strategy` supports `"auto"` (default), `"incremental-only"`, and `"full-only"`.
+
+## Version Differences (incremental API)
+
+| Version | What changed | Integration impact |
+|---|---|---|
+| `1.2.0` | Introduced `parseIncremental` / `updateIncremental` / `tryUpdateIncremental` | Low-level incremental API first appeared |
+| `1.2.1` | Added `createIncrementalSession(...)` + adaptive auto strategy (`mode`/`fallbackReason`) | Session-first integration became recommended |
+| `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path; current low-level signatures include `__internalObserver?` | Behavior is safer but more conservative; if using low-level APIs directly, re-check signatures and fallback behavior |
+
+If you are on older docs or examples, always match usage to your installed package version.
 
 ## `createIncrementalSession` Semantics
 
@@ -172,6 +249,15 @@ flowchart TD
   - `AUTO_LARGE_EDIT`
   - `AUTO_COOLDOWN`
   - `FULL_ONLY_STRATEGY`
+
+### Internal rebuild accounting (auto strategy)
+
+`updateIncremental(...)` may internally choose a full `parseIncremental(...)` rebuild on guarded paths
+(for example probe rejection, option-fingerprint mismatch, malformed snapshot, or expansion-budget guard).
+
+`session.applyEdit(...)` still returns `mode: "incremental"` when the low-level call succeeds, but auto-policy
+fallback-rate sampling now counts that internal rebuild as a fallback mark. This keeps adaptation decisions aligned
+with actual work done.
 
 ## Result Handling (Session API)
 

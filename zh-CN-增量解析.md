@@ -5,11 +5,12 @@
 `parseStructural(...)` 已经很快，但在编辑器工作流里，你通常不希望每次按键都做一次全量 structural 扫描。
 本页介绍 `yume-dsl-rich-text` 新增的“增量 structural 缓存”API。
 
-> ⚠️ **实验性 API（Experimental）**
+> 🚨🚨 **实验性 API（高变化面）** 🚨🚨
 >
 > `createIncrementalSession(...)` / `parseIncremental(...)` / `updateIncremental(...)` / `tryUpdateIncremental(...)`
-> 目前属于实验性质能力。
-> 语义与性能策略可能在后续小版本继续调整。生产接入建议始终保留“失败即全量回退”的兜底路径。
+> 均属于实验能力，小版本内可能出现签名/行为/策略调整。
+>
+> 生产接入规则：必须保留并验证“可随时全量重建”的兜底路径。
 
 增量 API 会维护：
 
@@ -73,6 +74,35 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 }
 ```
 
+## 最新版本（1.2.2）直接可用写法
+
+按下面三种模式直接选一种：
+
+1）**推荐（session-first）**
+
+```ts
+const session = createIncrementalSession(initialSource, { handlers });
+const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
+const doc = result.doc;
+```
+
+2）**底层抛异常写法**
+
+```ts
+const nextDoc = updateIncremental(prevDoc, { startOffset, oldEndOffset, newText }, newSource, { handlers });
+```
+
+3）**底层不抛异常写法**
+
+```ts
+const result = tryUpdateIncremental(prevDoc, { startOffset, oldEndOffset, newText }, newSource, { handlers });
+if (result.ok) {
+  const nextDoc = result.value;
+}
+```
+
+`1.2.2` 的 low-level API 里有额外的可选参数 `__internalObserver`；业务代码通常不需要传它。
+
 ### 如果你没有 `newSource`
 
 增量 API 需要 `newSource`（整篇文本）。大多数编辑器本身就持有它，所以直接传进来即可。
@@ -100,14 +130,50 @@ import {
 } from "yume-dsl-rich-text";
 ```
 
+### 当前版本（1.2.2）精确签名
+
+```ts
+parseIncremental(
+  source: string,
+  options?: IncrementalParseOptions,
+): IncrementalDocument
+
+updateIncremental(
+  doc: IncrementalDocument,
+  edit: IncrementalEdit,
+  newSource: string,
+  options?: IncrementalParseOptions,
+  __internalObserver?: (mode: "incremental" | "internal-full-rebuild") => void,
+): IncrementalDocument
+
+tryUpdateIncremental(
+  doc: IncrementalDocument,
+  edit: IncrementalEdit,
+  newSource: string,
+  options?: IncrementalParseOptions,
+  __internalObserver?: (mode: "incremental" | "internal-full-rebuild") => void,
+): IncrementalUpdateResult
+
+createIncrementalSession(
+  source: string,
+  options?: IncrementalParseOptions,
+  sessionOptions?: IncrementalSessionOptions,
+): IncrementalSession
+```
+
+说明：
+
+- `__internalObserver` 虽在当前导出签名中可见，但定位是内部/会话统计观测点。
+- 业务接入请优先使用 `createIncrementalSession(...).applyEdit(...)`，不要依赖 `__internalObserver` 语义。
+
 一句话对比：
 
 | API | 推荐程度 | 干嘛的 |
 |-----|----------|--------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **默认推荐** | 会话级安全入口（`applyEdit` 自动回退 + 自适应策略） |
 | `parseIncremental(source, options?)` | 必须 | 构建初始快照（`source`/`tree`/`zones`/`parseOptions`） |
-| `tryUpdateIncremental(doc, edit, newSource, options?)` | 进阶 / 实验 | 不抛异常的底层更新入口：返回 `{ok:true,value}` 或 `{ok:false,error}` |
-| `updateIncremental(doc, edit, newSource, options?)` | 进阶 / 实验 | 抛异常的底层更新入口，适合你已经有统一异常边界的场景 |
+| `tryUpdateIncremental(doc, edit, newSource, options?, __internalObserver?)` | 进阶 / 实验 | 不抛异常的底层更新入口：返回 `{ok:true,value}` 或 `{ok:false,error}` |
+| `updateIncremental(doc, edit, newSource, options?, __internalObserver?)` | 进阶 / 实验 | 抛异常的底层更新入口，适合你已经有统一异常边界的场景 |
 
 注意点（用法层面）：
 
@@ -115,6 +181,16 @@ import {
 - `edit.startOffset` / `edit.oldEndOffset` 是**旧文本 `doc.source`** 的 offset，且 `oldEndOffset` 是 exclusive。
 - `newSource` 必须是编辑后的整篇文本（此 API 不会替你“应用 edit”）。
 - `sessionOptions.strategy` 支持 `"auto"`（默认）、`"incremental-only"`、`"full-only"`。
+
+## 版本差异（增量 API）
+
+| 版本 | 变化点 | 接入影响 |
+|---|---|---|
+| `1.2.0` | 首次引入 `parseIncremental` / `updateIncremental` / `tryUpdateIncremental` | 低层增量能力首次可用 |
+| `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略（`mode`/`fallbackReason`） | 推荐从“手动 low-level”切到“session-first” |
+| `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径；当前 low-level 签名包含 `__internalObserver?` | 正确性更稳但可能更保守；直接用 low-level API 时需按当前签名和回退语义接入 |
+
+若你使用旧文档或历史示例，请先对齐本地安装版本再套用代码。
 
 ## `createIncrementalSession` 语义细节
 
@@ -184,6 +260,14 @@ flowchart TD
   - `AUTO_LARGE_EDIT`
   - `AUTO_COOLDOWN`
   - `FULL_ONLY_STRATEGY`
+
+### 内部全量重建的统计语义（auto 策略）
+
+`updateIncremental(...)` 在受保护路径上可能会内部改走全量 `parseIncremental(...)`
+（例如 seam probe 拒绝、options 指纹不兼容、快照异常、扩展预算触发）。
+
+这类场景下，`session.applyEdit(...)` 在低层调用成功时仍返回 `mode: "incremental"`；但 auto 策略的
+fallback-rate 采样现在会把它计为一次 fallback mark，使自适应决策与真实执行成本一致。
 
 ## 结果处理（会话 API）
 
