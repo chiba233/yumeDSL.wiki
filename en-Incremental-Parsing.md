@@ -186,7 +186,7 @@ Use pattern:
 | `1.2.0` | Introduced `parseIncremental` plus low-level update helpers | Incremental structural cache API first appeared |
 | `1.2.1` | Added `createIncrementalSession(...)` + adaptive auto strategy (`mode`/`fallbackReason`) | Session-first integration became recommended |
 | `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path | Behavior became safer but more conservative internally |
-| `1.2.3` | Removed low-level updater exports from public surface (`updateIncremental` / `tryUpdateIncremental`), kept mode reporting internal for session fallback accounting | Public integration is session-first; direct low-level updater calls are no longer supported |
+| `1.2.3` | Removed low-level updater exports from public surface (`updateIncremental` / `tryUpdateIncremental`); trimmed session-only type exports (`IncrementalSession`, `IncrementalSessionApplyMode`, `IncrementalSessionApplyResult`, `IncrementalSessionFallbackReason`, `IncrementalSessionStrategy`) | Public integration is session-first; call sites rely on inference from `createIncrementalSession(...)` return values instead of importing session-only type aliases |
 
 If you are on older docs or examples, always match usage to your installed package version.
 

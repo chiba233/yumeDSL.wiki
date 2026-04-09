@@ -199,7 +199,7 @@ const doc = parseIncremental(source, options);
 | `1.2.0` | 首次引入 `parseIncremental` 与 low-level 更新辅助能力                               | 增量 structural 缓存能力首次可用                    |
 | `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略（`mode`/`fallbackReason`）     | 推荐从“手动 low-level”切到“session-first”      |
 | `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                          | 内部正确性更稳但可能更保守                         |
-| `1.2.3` | 从公共导出面移除 low-level updater（`updateIncremental` / `tryUpdateIncremental`），仅保留内部 mode 上报用于 session 统计 | 公共接入改为 session-first；不再支持直接调用 low-level updater |
+| `1.2.3` | 从公共导出面移除 low-level updater（`updateIncremental` / `tryUpdateIncremental`），并精简 session-only 的类型导出（`IncrementalSession`、`IncrementalSessionApplyMode`、`IncrementalSessionApplyResult`、`IncrementalSessionFallbackReason`、`IncrementalSessionStrategy`） | 公共接入改为 session-first；调用方依赖 `createIncrementalSession(...)` 返回值自动推导，而不是导入 session-only 类型别名 |
 
 若你使用旧文档或历史示例，请先对齐本地安装版本再套用代码。
 
