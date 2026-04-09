@@ -24,7 +24,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | Export | Signature | Description | Details |
 |--------|-----------|-------------|---------|
 | parseIncremental | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument` | Build an incremental structural snapshot | [Incremental Parsing](en-Incremental-Parsing) |
-| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => IncrementalSession` | Session-level incremental API with auto fallback and adaptive strategy | [Incremental Parsing](en-Incremental-Parsing) |
+| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => { doc: IncrementalDocument; mode: "incremental" \| "full-fallback"; fallbackReason?: "INVALID_EDIT_RANGE" \| "NEW_SOURCE_LENGTH_MISMATCH" \| "EDIT_TEXT_MISMATCH" \| "UNKNOWN" \| "FULL_ONLY_STRATEGY" \| "AUTO_COOLDOWN" \| "AUTO_LARGE_EDIT" }; rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument }` | Session-level incremental API with auto fallback and adaptive strategy | [Incremental Parsing](en-Incremental-Parsing) |
 
 ## Configuration
 
@@ -94,12 +94,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | IncrementalDocument | Cached structural snapshot (`source`, `tree`, `zones`) | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalEdit | Single edit descriptor for `session.applyEdit(...)` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalParseOptions | `StructuralParseOptions` without `trackPositions` | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalSession | Session interface (`getDocument` / `applyEdit` / `rebuild`) | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalSessionOptions | Adaptive strategy options for `createIncrementalSession` | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalSessionApplyMode | `"incremental" \| "full-fallback"` | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalSessionApplyResult | Safe result of `session.applyEdit(...)` | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalSessionFallbackReason | Fallback reason union for full rebuild path | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalSessionStrategy | `"auto" \| "incremental-only" \| "full-only"` | [Incremental Parsing](en-Incremental-Parsing) |
 
 ### Type Narrowing
 

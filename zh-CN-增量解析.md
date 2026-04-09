@@ -129,7 +129,26 @@ createIncrementalSession(
   source: string,
   options?: IncrementalParseOptions,
   sessionOptions?: IncrementalSessionOptions,
-): IncrementalSession
+): {
+  getDocument: () => IncrementalDocument;
+  applyEdit: (
+    edit: IncrementalEdit,
+    newSource: string,
+    options?: IncrementalParseOptions,
+  ) => {
+    doc: IncrementalDocument;
+    mode: "incremental" | "full-fallback";
+    fallbackReason?:
+      | "INVALID_EDIT_RANGE"
+      | "NEW_SOURCE_LENGTH_MISMATCH"
+      | "EDIT_TEXT_MISMATCH"
+      | "UNKNOWN"
+      | "FULL_ONLY_STRATEGY"
+      | "AUTO_COOLDOWN"
+      | "AUTO_LARGE_EDIT";
+  };
+  rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument;
+}
 ```
 
 一句话对比：
@@ -349,11 +368,137 @@ import type {
     IncrementalDocument,
     IncrementalEdit,
     IncrementalParseOptions,
-    IncrementalSession,
     IncrementalSessionOptions,
-    IncrementalSessionApplyMode,
-    IncrementalSessionApplyResult,
-    IncrementalSessionFallbackReason,
-    IncrementalSessionStrategy,
 } from "yume-dsl-rich-text";
 ```
+
+## 类型速查（字段级）
+
+增量类型的公开导出面会尽量保持最小；session 相关类型默认建议通过 `createIncrementalSession(...)` 的返回值推导，
+以保证类型安全同时减少需要手动 import 的类型数量。
+
+实务中 `createIncrementalSession(...)` 的返回值通常会被 TypeScript 自动推导出来，不需要手动声明额外的 session 类型名。
+
+本节其余部分仍会给出字段级语义，方便阅读与对齐实现。
+
+### `IncrementalEdit`
+
+针对上一次快照文本（`doc.source`）的一次编辑：
+
+```ts
+export interface IncrementalEdit {
+  startOffset: number;
+  oldEndOffset: number; // exclusive，基于旧文本 offsets
+  newText: string;
+}
+```
+
+注意：
+
+- `startOffset` / `oldEndOffset` 是基于旧文本（`session.getDocument().source`）的 offset。
+- `newText` 必须与 `newSource.slice(startOffset, startOffset + newText.length)` 一致，否则会触发回退原因 `EDIT_TEXT_MISMATCH`。
+
+### `IncrementalDocument`
+
+结构缓存快照：
+
+```ts
+export interface IncrementalDocument {
+  source: string;
+  zones: Zone[];
+  tree: StructuralNode[];
+  parseOptions?: IncrementalParseOptions;
+  optionsFingerprint?: string; // 内部兼容性指纹
+}
+```
+
+字段语义：
+
+- `source`：快照对应的整篇文本。
+- `tree`：顶层 `StructuralNode[]`（增量路径内部强制 `trackPositions: true`）。
+- `zones`：由 `buildZones(tree)` 得到的 `Zone[]`（按顶层节点做连续分组）。
+- `parseOptions`：传入 options 的浅快照（用于跨 edit 继承与兼容性判断）。
+- `optionsFingerprint`：内部字段；用于判断 options 兼容性（请视为不稳定实现细节）。
+
+### `IncrementalParseOptions`
+
+`parseIncremental(...)` / `createIncrementalSession(...)` / `session.applyEdit(...)` 接受的 options 类型：
+
+```ts
+export type IncrementalParseOptions = Omit<
+  StructuralParseOptions,
+  "trackPositions" | "baseOffset" | "tracker"
+>;
+```
+
+要点：
+
+- `trackPositions` 在增量路径会被内部强制开启（这里无法关闭）。
+- `baseOffset` / `tracker` 是增量切片更新的内部参数，不由调用方传入。
+- 尽量保持 `handlers` 的引用稳定，可提升增量复用命中率。
+
+### `IncrementalSession`
+
+`createIncrementalSession(...)` 返回一个 correctness-first 的会话对象，内部维护当前快照，并提供：
+
+- `getDocument(): IncrementalDocument`：读取当前快照。
+- `applyEdit(edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions)`：应用一次编辑并推进快照。
+- `rebuild(newSource: string, options?: IncrementalParseOptions): IncrementalDocument`：强制全量重建并替换快照。
+
+说明：
+
+- `applyEdit(...)` 默认不抛异常，返回结构化结果（`doc`、`mode`、可选 `fallbackReason`）。
+- `rebuild(...)` 会执行全量 `parseIncremental(...)` 并替换当前快照。
+
+### `IncrementalSessionApplyMode`
+
+`result.mode` 是一个字符串，含义如下：
+
+- `"incremental"`：本次调用推进成功（实现内部可能仍会做受保护的全量重建；上文已说明统计语义）。
+- `"full-fallback"`：本次调用直接基于 `newSource` 全量重建。
+
+### `IncrementalSessionStrategy`
+
+`sessionOptions.strategy` 是一个字符串：
+
+- `"auto"`：自适应策略（可能因为大编辑或冷却窗口而直接全量）。
+- `"incremental-only"`：优先尝试增量，失败才全量回退。
+- `"full-only"`：始终全量重建。
+
+### `IncrementalSessionFallbackReason`
+
+`result.fallbackReason` 仅当 `mode === "full-fallback"` 时存在。
+
+常见取值：
+
+- `INVALID_EDIT_RANGE`：offsets 对旧 `doc.source` 非法（负数、反向、越界）。
+- `NEW_SOURCE_LENGTH_MISMATCH`：`newSource.length` 与 edit delta 不匹配。
+- `EDIT_TEXT_MISMATCH`：`edit.newText` 与 `newSource` 在 `startOffset` 处切片不一致。
+- `UNKNOWN`：非预期异常（实现 bug 或外部异常）。
+- `FULL_ONLY_STRATEGY`：由 `strategy: "full-only"` 强制全量。
+- `AUTO_COOLDOWN`：`auto` 策略处于全量偏好冷却窗口。
+- `AUTO_LARGE_EDIT`：`auto` 策略判定编辑比例过大。
+
+### `IncrementalSessionOptions`
+
+```ts
+export interface IncrementalSessionOptions {
+  strategy?: "auto" | "incremental-only" | "full-only";
+  sampleWindowSize?: number;
+  minSamplesForAdaptation?: number;
+  maxFallbackRate?: number;
+  switchToFullMultiplier?: number;
+  fullPreferenceCooldownEdits?: number;
+  maxEditRatioForIncremental?: number;
+}
+```
+
+这些参数主要影响 `"auto"` 的自适应行为；默认值与行为见上文表格。
+
+### `IncrementalSessionApplyResult`
+
+`applyEdit(...)` 返回一个对象，包含字段：
+
+- `doc`：调用后最新的快照。
+- `mode`：`"incremental"` 或 `"full-fallback"`。
+- `fallbackReason`：仅当 `mode === "full-fallback"` 时存在。

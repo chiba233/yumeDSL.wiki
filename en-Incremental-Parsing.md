@@ -118,7 +118,26 @@ createIncrementalSession(
   source: string,
   options?: IncrementalParseOptions,
   sessionOptions?: IncrementalSessionOptions,
-): IncrementalSession
+): {
+  getDocument: () => IncrementalDocument;
+  applyEdit: (
+    edit: IncrementalEdit,
+    newSource: string,
+    options?: IncrementalParseOptions,
+  ) => {
+    doc: IncrementalDocument;
+    mode: "incremental" | "full-fallback";
+    fallbackReason?:
+      | "INVALID_EDIT_RANGE"
+      | "NEW_SOURCE_LENGTH_MISMATCH"
+      | "EDIT_TEXT_MISMATCH"
+      | "UNKNOWN"
+      | "FULL_ONLY_STRATEGY"
+      | "AUTO_COOLDOWN"
+      | "AUTO_LARGE_EDIT";
+  };
+  rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument;
+}
 ```
 
 | API | Recommended | Purpose |
@@ -338,11 +357,136 @@ import type {
   IncrementalDocument,
   IncrementalEdit,
   IncrementalParseOptions,
-  IncrementalSession,
   IncrementalSessionOptions,
-  IncrementalSessionApplyMode,
-  IncrementalSessionApplyResult,
-  IncrementalSessionFallbackReason,
-  IncrementalSessionStrategy,
 } from "yume-dsl-rich-text";
 ```
+
+## Type Reference
+
+Only a minimal set of incremental types are exported from the public surface. The rest are designed to be inferred from
+`createIncrementalSession(...)` return types to keep the API surface small while preserving type safety.
+
+In practice, session return values are inferred automatically from `createIncrementalSession(...)`, so you rarely need to
+declare any additional named session types.
+
+### `IncrementalEdit`
+
+One edit against the previous snapshot text (`doc.source`):
+
+```ts
+export interface IncrementalEdit {
+  startOffset: number;
+  oldEndOffset: number; // exclusive, in old source offsets
+  newText: string;
+}
+```
+
+Notes:
+
+- `startOffset` / `oldEndOffset` are offsets into the *old* text (`session.getDocument().source`).
+- `newText` must match `newSource.slice(startOffset, startOffset + newText.length)` for `applyEdit(...)` to accept it.
+
+### `IncrementalDocument`
+
+The cached structural snapshot:
+
+```ts
+export interface IncrementalDocument {
+  source: string;
+  zones: Zone[];
+  tree: StructuralNode[];
+  parseOptions?: IncrementalParseOptions;
+  optionsFingerprint?: string; // internal compatibility fingerprint
+}
+```
+
+Field semantics:
+
+- `source`: the full text backing this snapshot.
+- `tree`: the top-level `StructuralNode[]` with positions enabled (forced internally).
+- `zones`: contiguous groups of `tree` built by `buildZones(tree)`.
+- `parseOptions`: the shallow-cloned parse options snapshot carried forward across updates.
+- `optionsFingerprint`: internal; used to detect option-compatibility across edits (treat as non-stable).
+
+### `IncrementalParseOptions`
+
+The options type accepted by `parseIncremental(...)` / `createIncrementalSession(...)` / `session.applyEdit(...)`:
+
+```ts
+export type IncrementalParseOptions = Omit<
+  StructuralParseOptions,
+  "trackPositions" | "baseOffset" | "tracker"
+>;
+```
+
+Key implications:
+
+- `trackPositions` is always forced on for incremental paths (cannot be disabled here).
+- `baseOffset` / `tracker` are internal to incremental update slicing and are not caller-provided.
+- Keep `handlers` reference stable across edits to improve incremental reuse.
+
+### `IncrementalSession`
+
+`createIncrementalSession(...)` returns a correctness-first session object that keeps an internal snapshot and exposes:
+
+- `getDocument(): IncrementalDocument` — read current snapshot.
+- `applyEdit(edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions)` — apply one edit and advance.
+- `rebuild(newSource: string, options?: IncrementalParseOptions): IncrementalDocument` — force a full rebuild.
+
+Notes:
+
+- `applyEdit(...)` returns a structured result (`doc`, `mode`, optional `fallbackReason`) instead of throwing on normal validation mismatches.
+- `rebuild(...)` force-replaces the snapshot via full `parseIncremental(...)`.
+
+### `IncrementalSessionApplyMode`
+
+`result.mode` is a string with these meanings:
+
+- `"incremental"`: the session advanced successfully (may still have internally rebuilt; see notes above).
+- `"full-fallback"`: the session rebuilt from `newSource` on this call.
+
+### `IncrementalSessionStrategy`
+
+`sessionOptions.strategy` is a string:
+
+- `"auto"`: adaptive policy (may choose full rebuild for large edits or cooldown windows).
+- `"incremental-only"`: attempt incremental update first, fall back to full only on failure.
+- `"full-only"`: always full rebuild.
+
+### `IncrementalSessionFallbackReason`
+
+`result.fallbackReason` is present only when `mode === "full-fallback"`.
+
+Common values:
+
+- `INVALID_EDIT_RANGE`: offsets are invalid against old `doc.source`.
+- `NEW_SOURCE_LENGTH_MISMATCH`: `newSource.length` does not match applying edit delta.
+- `EDIT_TEXT_MISMATCH`: `edit.newText` does not match `newSource` at `startOffset`.
+- `UNKNOWN`: unexpected error (bugs or external exceptions).
+- `FULL_ONLY_STRATEGY`: forced by `strategy: "full-only"`.
+- `AUTO_COOLDOWN`: auto strategy is temporarily full-preferred.
+- `AUTO_LARGE_EDIT`: auto strategy detected a too-large edit ratio.
+
+### `IncrementalSessionOptions`
+
+```ts
+export interface IncrementalSessionOptions {
+  strategy?: "auto" | "incremental-only" | "full-only";
+  sampleWindowSize?: number;
+  minSamplesForAdaptation?: number;
+  maxFallbackRate?: number;
+  switchToFullMultiplier?: number;
+  fullPreferenceCooldownEdits?: number;
+  maxEditRatioForIncremental?: number;
+}
+```
+
+These are the knobs used by the `"auto"` strategy; see the defaults table above for behavior.
+
+### `IncrementalSessionApplyResult`
+
+`applyEdit(...)` returns an object with these fields:
+
+- `doc`: the updated current snapshot after the call.
+- `mode`: `"incremental"` or `"full-fallback"`.
+- `fallbackReason`: present only when `mode === "full-fallback"`.

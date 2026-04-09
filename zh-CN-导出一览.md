@@ -25,7 +25,7 @@
 | 导出                     | 签名                                                                                                                                   | 说明                      | 详情                 |
 |------------------------|--------------------------------------------------------------------------------------------------------------------------------------|-------------------------|--------------------|
 | parseIncremental         | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument`                                                         | 构建增量 structural 快照      | [增量解析](zh-CN-增量解析) |
-| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => IncrementalSession`              | 会话级增量 API（自动回退 + 自适应策略） | [增量解析](zh-CN-增量解析) |
+| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => { doc: IncrementalDocument; mode: "incremental" \| "full-fallback"; fallbackReason?: "INVALID_EDIT_RANGE" \| "NEW_SOURCE_LENGTH_MISMATCH" \| "EDIT_TEXT_MISMATCH" \| "UNKNOWN" \| "FULL_ONLY_STRATEGY" \| "AUTO_COOLDOWN" \| "AUTO_LARGE_EDIT" }; rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument }`              | 会话级增量 API（自动回退 + 自适应策略） | [增量解析](zh-CN-增量解析) |
 
 ## 配置
 
@@ -95,12 +95,7 @@
 | IncrementalDocument              | structural 增量快照（`source`/`tree`/`zones`）                            | [增量解析](zh-CN-增量解析) |
 | IncrementalEdit                  | `session.applyEdit(...)` 的单次编辑描述符                                   | [增量解析](zh-CN-增量解析) |
 | IncrementalParseOptions          | 不含 `trackPositions` 的 `StructuralParseOptions`                      | [增量解析](zh-CN-增量解析) |
-| IncrementalSession               | 会话接口（`getDocument` / `applyEdit` / `rebuild`）                       | [增量解析](zh-CN-增量解析) |
 | IncrementalSessionOptions        | `createIncrementalSession` 的自适应策略配置                                 | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionApplyMode      | `"incremental" \| "full-fallback"`                                  | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionApplyResult    | `session.applyEdit(...)` 的安全返回结果                                    | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionFallbackReason | 全量回退原因联合类型                                                          | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionStrategy       | `"auto" \| "incremental-only" \| "full-only"`                       | [增量解析](zh-CN-增量解析) |
 
 ### 类型收窄
 
