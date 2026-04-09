@@ -132,6 +132,7 @@ createIncrementalSession(
       | "NEW_SOURCE_LENGTH_MISMATCH"
       | "EDIT_TEXT_MISMATCH"
       | "UNKNOWN"
+      | "INTERNAL_FULL_REBUILD"
       | "FULL_ONLY_STRATEGY"
       | "AUTO_COOLDOWN"
       | "AUTO_LARGE_EDIT";
@@ -170,8 +171,10 @@ const doc = parseIncremental(source, options);
 `options` behavior:
 
 - `trackPositions` is ignored/overridden to `true` on this path.
-- `options` are shallow-cloned into `doc.parseOptions` (treat input options as immutable after passing in).
-- Reuse compatibility is checked by internal option fingerprinting; changing syntax/forms/handler identity can force full rebuild during edits.
+- `options` are captured into an internal snapshot (`handlers` plain object/array fields are cloned recursively).
+- Reuse compatibility is checked by internal option fingerprinting on effective parser behavior (syntax/forms/handler function identities).
+- Re-passing a new `options` object with behavior-equivalent values does not force full rebuild.
+- When `options` are provided to `applyEdit(...)`, the session still captures and carries that snapshot forward.
 
 Use pattern:
 
@@ -258,15 +261,15 @@ flowchart TD
   - `AUTO_LARGE_EDIT`
   - `AUTO_COOLDOWN`
   - `FULL_ONLY_STRATEGY`
+  - `INTERNAL_FULL_REBUILD`
 
 ### Internal rebuild accounting (auto strategy)
 
 Internal incremental update may choose a full `parseIncremental(...)` rebuild on guarded paths
 (for example probe rejection, option-fingerprint mismatch, malformed snapshot, or expansion-budget guard).
 
-`session.applyEdit(...)` still returns `mode: "incremental"` when the low-level call succeeds, but auto-policy
-fallback-rate sampling now counts that internal rebuild as a fallback mark. This keeps adaptation decisions aligned
-with actual work done.
+`session.applyEdit(...)` returns `mode: "full-fallback"` with `fallbackReason: "INTERNAL_FULL_REBUILD"` for these calls.
+This keeps external telemetry/benchmarking aligned with actual work done.
 
 ## Result Handling (Session API)
 
@@ -288,6 +291,7 @@ Common `fallbackReason` values:
 - `AUTO_LARGE_EDIT`: auto strategy detected a too-large edit ratio.
 - `AUTO_COOLDOWN`: auto strategy is temporarily full-preferred.
 - `FULL_ONLY_STRATEGY`: full rebuild forced by `strategy: "full-only"`.
+- `INTERNAL_FULL_REBUILD`: guarded incremental path escalated to full rebuild internally.
 
 ## Batched Edits (IME / Formatting / Collaboration)
 
@@ -315,7 +319,7 @@ Practical tips:
 
 - Very large document + frequent head-of-file edits: a full `parseIncremental(...)` rebuild can be faster.
 - Large document + localized edits + only local tokens needed: pairing with `parseSlice(...)` usually gives the best ROI.
-- Treat options as immutable. `parseIncremental(...)` stores a shallow snapshot as `doc.parseOptions`.
+- Treat options as immutable. `parseIncremental(...)` stores an internal snapshot as `doc.parseOptions`.
 
 ## Pitfalls
 
@@ -404,7 +408,7 @@ Field semantics:
 - `source`: the full text backing this snapshot.
 - `tree`: the top-level `StructuralNode[]` with positions enabled (forced internally).
 - `zones`: contiguous groups of `tree` built by `buildZones(tree)`.
-- `parseOptions`: the shallow-cloned parse options snapshot carried forward across updates.
+- `parseOptions`: the internal parse-options snapshot carried forward across updates.
 - Option-compatibility fingerprint is maintained internally as non-public state.
 
 ### `IncrementalParseOptions`
@@ -441,7 +445,7 @@ Notes:
 
 `result.mode` is a string with these meanings:
 
-- `"incremental"`: the session advanced successfully (may still have internally rebuilt; see notes above).
+- `"incremental"`: the session advanced through incremental path.
 - `"full-fallback"`: the session rebuilt from `newSource` on this call.
 
 ### `strategy` values
@@ -465,6 +469,7 @@ Common values:
 - `FULL_ONLY_STRATEGY`: forced by `strategy: "full-only"`.
 - `AUTO_COOLDOWN`: auto strategy is temporarily full-preferred.
 - `AUTO_LARGE_EDIT`: auto strategy detected a too-large edit ratio.
+- `INTERNAL_FULL_REBUILD`: guarded incremental path escalated to full rebuild internally.
 
 ### `IncrementalSessionOptions`
 

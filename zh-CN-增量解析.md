@@ -143,6 +143,7 @@ createIncrementalSession(
       | "NEW_SOURCE_LENGTH_MISMATCH"
       | "EDIT_TEXT_MISMATCH"
       | "UNKNOWN"
+      | "INTERNAL_FULL_REBUILD"
       | "FULL_ONLY_STRATEGY"
       | "AUTO_COOLDOWN"
       | "AUTO_LARGE_EDIT";
@@ -183,8 +184,10 @@ const doc = parseIncremental(source, options);
 `options` 行为说明：
 
 - `trackPositions` 在该路径会被忽略/覆盖为 `true`。
-- `options` 会浅拷贝后存入 `doc.parseOptions`（传入后请把 options 视为不可变）。
-- 后续增量复用会比较内部 options fingerprint；syntax / allowForms / handlers 引用身份变化都可能触发全量回退。
+- `options` 会存成内部快照（`handlers` 中 plain object/array 字段会做递归快照）。
+- 后续增量复用会比较内部 options fingerprint（按 parser 有效行为：syntax/forms/handler 函数身份）。
+- 每次传入新的 `options` 对象但行为等价时，不会强制触发全量回退。
+- 只要在 `applyEdit(...)` 传入了 `options`，会话仍会捕获并继承这次传入的快照。
 
 建议用法：
 
@@ -269,14 +272,15 @@ flowchart TD
     - `AUTO_LARGE_EDIT`
     - `AUTO_COOLDOWN`
     - `FULL_ONLY_STRATEGY`
+    - `INTERNAL_FULL_REBUILD`
 
 ### 内部全量重建的统计语义（auto 策略）
 
 内部增量更新在受保护路径上可能会改走全量 `parseIncremental(...)`
 （例如 seam probe 拒绝、options 指纹不兼容、快照异常、扩展预算触发）。
 
-这类场景下，`session.applyEdit(...)` 在低层调用成功时仍返回 `mode: "incremental"`；但 auto 策略的
-fallback-rate 采样现在会把它计为一次 fallback mark，使自适应决策与真实执行成本一致。
+这类场景下，`session.applyEdit(...)` 会返回 `mode: "full-fallback"`，并给出
+`fallbackReason: "INTERNAL_FULL_REBUILD"`，让外部监控/benchmark 与真实执行一致。
 
 ## 结果处理（会话 API）
 
@@ -298,6 +302,7 @@ if (result.mode === "full-fallback") {
 - `AUTO_LARGE_EDIT`：`auto` 策略判定本次编辑比例过大，直接全量。
 - `AUTO_COOLDOWN`：`auto` 策略暂时进入全量偏好冷却窗口。
 - `FULL_ONLY_STRATEGY`：由 `strategy: "full-only"` 强制全量。
+- `INTERNAL_FULL_REBUILD`：增量保护路径内部升级为全量重建。
 
 ## 多段编辑（IME / 格式化 / 协作合并）
 
@@ -416,7 +421,7 @@ export interface IncrementalDocument {
 - `source`：快照对应的整篇文本。
 - `tree`：顶层 `StructuralNode[]`（增量路径内部强制 `trackPositions: true`）。
 - `zones`：由 `buildZones(tree)` 得到的 `Zone[]`（按顶层节点做连续分组）。
-- `parseOptions`：传入 options 的浅快照（用于跨 edit 继承与兼容性判断）。
+- `parseOptions`：传入 options 的内部快照（用于跨 edit 继承与兼容性判断）。
 - options 兼容性指纹由内部状态维护，不属于公开字段。
 
 ### `IncrementalParseOptions`
@@ -453,7 +458,7 @@ export type IncrementalParseOptions = Omit<
 
 `result.mode` 是一个字符串，含义如下：
 
-- `"incremental"`：本次调用推进成功（实现内部可能仍会做受保护的全量重建；上文已说明统计语义）。
+- `"incremental"`：本次调用通过增量路径推进成功。
 - `"full-fallback"`：本次调用直接基于 `newSource` 全量重建。
 
 ### `strategy` 取值
@@ -477,6 +482,7 @@ export type IncrementalParseOptions = Omit<
 - `FULL_ONLY_STRATEGY`：由 `strategy: "full-only"` 强制全量。
 - `AUTO_COOLDOWN`：`auto` 策略处于全量偏好冷却窗口。
 - `AUTO_LARGE_EDIT`：`auto` 策略判定编辑比例过大。
+- `INTERNAL_FULL_REBUILD`：增量保护路径内部升级为全量重建。
 
 ### `IncrementalSessionOptions`
 
