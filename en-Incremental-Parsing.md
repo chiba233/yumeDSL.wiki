@@ -241,7 +241,13 @@ flowchart TD
     V -->|yes| FP{"options fingerprint<br/>compatible?"}
     FP -->|no| FP1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
-    FP -->|yes| DZ["locate dirty zone range"]
+    FP -->|yes| ZE{"zone list<br/>non-empty?"}
+    ZE -->|no| ZE1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
+
+    ZE -->|yes| TG{"tail coverage<br/>safe?"}
+    TG -->|no| TG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
+
+    TG -->|yes| DZ["locate dirty zone range"]
     DZ --> RP["reparse dirty window<br/>+ right-boundary stabilization"]
 
     RP --> BG{"expansion bytes<br/>over budget?"}

@@ -254,7 +254,13 @@ flowchart TD
     V -->|是| FP{"options 指纹<br/>兼容?"}
     FP -->|否| FP1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
-    FP -->|是| DZ["定位脏区 zone 范围"]
+    FP -->|是| ZE{"zone 列表<br/>非空?"}
+    ZE -->|否| ZE1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
+
+    ZE -->|是| TG{"尾部覆盖<br/>安全?"}
+    TG -->|否| TG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
+
+    TG -->|是| DZ["定位脏区 zone 范围"]
     DZ --> RP["重解析脏窗口<br/>+ 右边界稳定扩展"]
 
     RP --> BG{"扩展字节<br/>超预算?"}
