@@ -47,8 +47,12 @@ import {
 const handlers = {/* ... */};
 const dsl = createParser({handlers});
 
+// 1) 可选：先构建一次初始快照（用于首帧结构缓存/调试/基线持久化）
+const initialDoc = parseIncremental(initialText, {handlers});
+
+// 2) 推荐：用 session 维护后续编辑
 const session = createIncrementalSession(
-    initialText,
+    initialDoc.source,
     {handlers},
     {
         strategy: "auto",
@@ -141,6 +145,33 @@ createIncrementalSession(
 - `edit.startOffset` / `edit.oldEndOffset` 是**旧文本 `doc.source`** 的 offset，且 `oldEndOffset` 是 exclusive。
 - `newSource` 必须是编辑后的整篇文本（此 API 不会替你“应用 edit”）。
 - `sessionOptions.strategy` 支持 `"auto"`（默认）、`"incremental-only"`、`"full-only"`。
+
+## `parseIncremental(...)` 契约（你可以依赖什么）
+
+`parseIncremental(source, options?)` 是增量流程的“初始快照构建器”。
+
+```ts
+const doc = parseIncremental(source, options);
+```
+
+返回的 `doc` 保证：
+
+- `doc.source` 与输入 `source` 完全一致。
+- `doc.tree` 来自 structural parse，且内部强制 `trackPositions: true`。
+- `doc.zones` 由 `buildZones(doc.tree)` 构建。
+- zone 使用到的节点都携带源码位置（offset/line/column），并且坐标系基于 `doc.source`。
+
+`options` 行为说明：
+
+- `trackPositions` 在该路径会被忽略/覆盖为 `true`。
+- `options` 会浅拷贝后存入 `doc.parseOptions`（传入后请把 options 视为不可变）。
+- 后续增量复用会比较内部 options fingerprint；syntax / allowForms / handlers 引用身份变化都可能触发全量回退。
+
+建议用法：
+
+1. 首次加载文档时调用一次 `parseIncremental(...)`。
+2. 把返回的 `doc` 作为结构缓存基线。
+3. 后续每次编辑通过 `createIncrementalSession(...).applyEdit(...)` 安全推进缓存。
 
 ## 版本差异（增量 API）
 

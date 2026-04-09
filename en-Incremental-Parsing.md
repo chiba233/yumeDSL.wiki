@@ -42,8 +42,12 @@ import { createIncrementalSession } from "yume-dsl-rich-text";
 const handlers = {/* ... */};
 const dsl = createParser({ handlers });
 
+// 1) Optional: build an initial snapshot once (first-frame cache/debug/baseline persistence)
+const initialDoc = parseIncremental(initialText, { handlers });
+
+// 2) Recommended: use session for subsequent edits
 const session = createIncrementalSession(
-  initialText,
+  initialDoc.source,
   { handlers },
   {
     strategy: "auto",
@@ -128,6 +132,33 @@ Notes:
 - `edit.startOffset` / `edit.oldEndOffset` are offsets into the old text (`doc.source`), and `oldEndOffset` is exclusive.
 - `newSource` must be the full updated text (the API does not apply edits).
 - `sessionOptions.strategy` supports `"auto"` (default), `"incremental-only"`, and `"full-only"`.
+
+## `parseIncremental(...)` Contract (what you can rely on)
+
+`parseIncremental(source, options?)` is the snapshot initializer for incremental workflows.
+
+```ts
+const doc = parseIncremental(source, options);
+```
+
+`doc` guarantees:
+
+- `doc.source` is exactly the input `source`.
+- `doc.tree` is structural parse output with `trackPositions` forced on.
+- `doc.zones` is built from `doc.tree` via `buildZones(...)`.
+- Every node used by zones carries source positions (offset/line/column) relative to `doc.source`.
+
+`options` behavior:
+
+- `trackPositions` is ignored/overridden to `true` on this path.
+- `options` are shallow-cloned into `doc.parseOptions` (treat input options as immutable after passing in).
+- Reuse compatibility is checked by internal option fingerprinting; changing syntax/forms/handler identity can force full rebuild during edits.
+
+Use pattern:
+
+1. Call `parseIncremental(...)` once for initial snapshot.
+2. Keep the returned `doc` as your source-of-truth cache.
+3. Use `createIncrementalSession(...).applyEdit(...)` to advance that cache safely per edit.
 
 ## Version Differences (incremental API)
 
