@@ -408,7 +408,6 @@ export interface IncrementalDocument {
   zones: Zone[];
   tree: StructuralNode[];
   parseOptions?: IncrementalParseOptions;
-  optionsFingerprint?: string; // 内部兼容性指纹
 }
 ```
 
@@ -418,7 +417,7 @@ export interface IncrementalDocument {
 - `tree`：顶层 `StructuralNode[]`（增量路径内部强制 `trackPositions: true`）。
 - `zones`：由 `buildZones(tree)` 得到的 `Zone[]`（按顶层节点做连续分组）。
 - `parseOptions`：传入 options 的浅快照（用于跨 edit 继承与兼容性判断）。
-- `optionsFingerprint`：内部字段；用于判断 options 兼容性（请视为不稳定实现细节）。
+- options 兼容性指纹由内部状态维护，不属于公开字段。
 
 ### `IncrementalParseOptions`
 

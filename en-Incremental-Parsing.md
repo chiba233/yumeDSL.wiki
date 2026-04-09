@@ -396,7 +396,6 @@ export interface IncrementalDocument {
   zones: Zone[];
   tree: StructuralNode[];
   parseOptions?: IncrementalParseOptions;
-  optionsFingerprint?: string; // internal compatibility fingerprint
 }
 ```
 
@@ -406,7 +405,7 @@ Field semantics:
 - `tree`: the top-level `StructuralNode[]` with positions enabled (forced internally).
 - `zones`: contiguous groups of `tree` built by `buildZones(tree)`.
 - `parseOptions`: the shallow-cloned parse options snapshot carried forward across updates.
-- `optionsFingerprint`: internal; used to detect option-compatibility across edits (treat as non-stable).
+- Option-compatibility fingerprint is maintained internally as non-public state.
 
 ### `IncrementalParseOptions`
 
