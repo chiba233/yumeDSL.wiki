@@ -186,7 +186,7 @@ Use pattern:
 | `1.2.0` | Introduced `parseIncremental` plus low-level update helpers | Incremental structural cache API first appeared |
 | `1.2.1` | Added `createIncrementalSession(...)` + adaptive auto strategy (`mode`/`fallbackReason`) | Session-first integration became recommended |
 | `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path | Behavior became safer but more conservative internally |
-| `1.2.3` | Removed low-level updater exports from public surface (`updateIncremental` / `tryUpdateIncremental`); trimmed session-only type exports (`IncrementalSession`, `IncrementalSessionApplyMode`, `IncrementalSessionApplyResult`, `IncrementalSessionFallbackReason`, `IncrementalSessionStrategy`) | Public integration is session-first; call sites rely on inference from `createIncrementalSession(...)` return values instead of importing session-only type aliases |
+| `1.2.3` | Removed low-level updater exports from public surface (`updateIncremental` / `tryUpdateIncremental`); trimmed session-only type exports (`IncrementalSession`, `IncrementalSessionApplyMode`, `IncrementalSessionApplyResult`, `IncrementalSessionFallbackReason`, `IncrementalSessionStrategy`); moved options fingerprint (`optionsFingerprint`) to internal non-public state | Public integration is session-first; call sites rely on inference from `createIncrementalSession(...)` return values instead of importing session-only type aliases, and no longer consume any fingerprint field from `IncrementalDocument` |
 
 If you are on older docs or examples, always match usage to your installed package version.
 
@@ -424,7 +424,7 @@ Key implications:
 - `baseOffset` / `tracker` are internal to incremental update slicing and are not caller-provided.
 - Keep `handlers` reference stable across edits to improve incremental reuse.
 
-### `IncrementalSession`
+### Session object
 
 `createIncrementalSession(...)` returns a correctness-first session object that keeps an internal snapshot and exposes:
 
@@ -437,14 +437,14 @@ Notes:
 - `applyEdit(...)` returns a structured result (`doc`, `mode`, optional `fallbackReason`) instead of throwing on normal validation mismatches.
 - `rebuild(...)` force-replaces the snapshot via full `parseIncremental(...)`.
 
-### `IncrementalSessionApplyMode`
+### `applyEdit` mode values
 
 `result.mode` is a string with these meanings:
 
 - `"incremental"`: the session advanced successfully (may still have internally rebuilt; see notes above).
 - `"full-fallback"`: the session rebuilt from `newSource` on this call.
 
-### `IncrementalSessionStrategy`
+### `strategy` values
 
 `sessionOptions.strategy` is a string:
 
@@ -452,7 +452,7 @@ Notes:
 - `"incremental-only"`: attempt incremental update first, fall back to full only on failure.
 - `"full-only"`: always full rebuild.
 
-### `IncrementalSessionFallbackReason`
+### `fallbackReason` values
 
 `result.fallbackReason` is present only when `mode === "full-fallback"`.
 
@@ -482,7 +482,7 @@ export interface IncrementalSessionOptions {
 
 These are the knobs used by the `"auto"` strategy; see the defaults table above for behavior.
 
-### `IncrementalSessionApplyResult`
+### `applyEdit` result fields
 
 `applyEdit(...)` returns an object with these fields:
 

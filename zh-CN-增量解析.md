@@ -199,7 +199,7 @@ const doc = parseIncremental(source, options);
 | `1.2.0` | 首次引入 `parseIncremental` 与 low-level 更新辅助能力                               | 增量 structural 缓存能力首次可用                    |
 | `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略（`mode`/`fallbackReason`）     | 推荐从“手动 low-level”切到“session-first”      |
 | `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                          | 内部正确性更稳但可能更保守                         |
-| `1.2.3` | 从公共导出面移除 low-level updater（`updateIncremental` / `tryUpdateIncremental`），并精简 session-only 的类型导出（`IncrementalSession`、`IncrementalSessionApplyMode`、`IncrementalSessionApplyResult`、`IncrementalSessionFallbackReason`、`IncrementalSessionStrategy`） | 公共接入改为 session-first；调用方依赖 `createIncrementalSession(...)` 返回值自动推导，而不是导入 session-only 类型别名 |
+| `1.2.3` | 从公共导出面移除 low-level updater（`updateIncremental` / `tryUpdateIncremental`），并精简 session-only 的类型导出（`IncrementalSession`、`IncrementalSessionApplyMode`、`IncrementalSessionApplyResult`、`IncrementalSessionFallbackReason`、`IncrementalSessionStrategy`）；options 指纹（`optionsFingerprint`）改为内部非公开状态 | 公共接入改为 session-first；调用方依赖 `createIncrementalSession(...)` 返回值自动推导，而不是导入 session-only 类型别名，同时不再依赖 `IncrementalDocument` 的指纹字段 |
 
 若你使用旧文档或历史示例，请先对齐本地安装版本再套用代码。
 
@@ -436,7 +436,7 @@ export type IncrementalParseOptions = Omit<
 - `baseOffset` / `tracker` 是增量切片更新的内部参数，不由调用方传入。
 - 尽量保持 `handlers` 的引用稳定，可提升增量复用命中率。
 
-### `IncrementalSession`
+### 会话对象
 
 `createIncrementalSession(...)` 返回一个 correctness-first 的会话对象，内部维护当前快照，并提供：
 
@@ -449,14 +449,14 @@ export type IncrementalParseOptions = Omit<
 - `applyEdit(...)` 默认不抛异常，返回结构化结果（`doc`、`mode`、可选 `fallbackReason`）。
 - `rebuild(...)` 会执行全量 `parseIncremental(...)` 并替换当前快照。
 
-### `IncrementalSessionApplyMode`
+### `applyEdit` 的 `mode` 取值
 
 `result.mode` 是一个字符串，含义如下：
 
 - `"incremental"`：本次调用推进成功（实现内部可能仍会做受保护的全量重建；上文已说明统计语义）。
 - `"full-fallback"`：本次调用直接基于 `newSource` 全量重建。
 
-### `IncrementalSessionStrategy`
+### `strategy` 取值
 
 `sessionOptions.strategy` 是一个字符串：
 
@@ -464,7 +464,7 @@ export type IncrementalParseOptions = Omit<
 - `"incremental-only"`：优先尝试增量，失败才全量回退。
 - `"full-only"`：始终全量重建。
 
-### `IncrementalSessionFallbackReason`
+### `fallbackReason` 取值
 
 `result.fallbackReason` 仅当 `mode === "full-fallback"` 时存在。
 
@@ -494,7 +494,7 @@ export interface IncrementalSessionOptions {
 
 这些参数主要影响 `"auto"` 的自适应行为；默认值与行为见上文表格。
 
-### `IncrementalSessionApplyResult`
+### `applyEdit` 返回字段
 
 `applyEdit(...)` 返回一个对象，包含字段：
 
