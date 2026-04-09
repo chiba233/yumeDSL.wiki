@@ -169,7 +169,7 @@ Notes:
 | `1.2.0` | Introduced `parseIncremental` / `updateIncremental` / `tryUpdateIncremental` | Low-level incremental API first appeared |
 | `1.2.1` | Added `createIncrementalSession(...)` + adaptive auto strategy (`mode`/`fallbackReason`) | Session-first integration became recommended |
 | `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path | Behavior is safer but more conservative; if using low-level APIs directly, re-check fallback behavior |
-| `1.2.3` | Hid internal observer from public low-level signatures (`updateIncremental` / `tryUpdateIncremental` back to 4 args) | No algorithm change; integration surface is cleaner |
+| `1.2.3` | Hid internal observer from public low-level signatures (back to 4 args), kept only internal mode reporting for session fallback accounting | Integration surface is cleaner; no new low-level algorithm guardrails were added in this version |
 
 If you are on older docs or examples, always match usage to your installed package version.
 
@@ -313,13 +313,13 @@ Incremental update is zone-bounded, not an arbitrary window reparse. Current beh
 
 1. **Initial dirty range (zone-level):**
    - If the edit overlaps existing zones: start with "overlap range + one zone on the left + one zone on the right".
-   - If the edit is a pure insertion with no overlap: start from the two neighbor zones around the insertion point.
-2. **Fixed left boundary:**
-   - The left side is a one-zone lookbehind and does not keep expanding left.
-   - If your edit can invalidate parse state further left, fall back to full rebuild.
-3. **Right-boundary stabilization:**
+   - If the edit is a pure insertion with no overlap: start from insertion neighbors with a one-zone left lookbehind.
+2. **Right-boundary stabilization:**
    - Reparse the dirty window; if reparsed end offset does not match current dirty-window end offset, expand right by one zone.
    - Repeat until stable or EOF.
+3. **Right-seam probe for reuse:**
+   - Right-side zone reuse requires seam probe validation.
+   - Probe mismatch falls back to full rebuild.
 4. **Expansion budget guard:**
    - The loop tracks cumulative reparsed bytes; once the budget is exceeded, it automatically falls back to full
      `parseIncremental(...)` rebuild to avoid pathological repeated expansion.

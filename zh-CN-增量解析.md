@@ -134,49 +134,29 @@ import {
 
 ```ts
 parseIncremental(
-    source
-:
-string,
-    options ? : IncrementalParseOptions,
-):
-IncrementalDocument
+  source: string,
+  options?: IncrementalParseOptions,
+): IncrementalDocument
 
 updateIncremental(
-    doc
-:
-IncrementalDocument,
-    edit
-:
-IncrementalEdit,
-    newSource
-:
-string,
-    options ? : IncrementalParseOptions,
-):
-IncrementalDocument
+  doc: IncrementalDocument,
+  edit: IncrementalEdit,
+  newSource: string,
+  options?: IncrementalParseOptions,
+): IncrementalDocument
 
 tryUpdateIncremental(
-    doc
-:
-IncrementalDocument,
-    edit
-:
-IncrementalEdit,
-    newSource
-:
-string,
-    options ? : IncrementalParseOptions,
-):
-IncrementalUpdateResult
+  doc: IncrementalDocument,
+  edit: IncrementalEdit,
+  newSource: string,
+  options?: IncrementalParseOptions,
+): IncrementalUpdateResult
 
 createIncrementalSession(
-    source
-:
-string,
-    options ? : IncrementalParseOptions,
-    sessionOptions ? : IncrementalSessionOptions,
-):
-IncrementalSession
+  source: string,
+  options?: IncrementalParseOptions,
+  sessionOptions?: IncrementalSessionOptions,
+): IncrementalSession
 ```
 
 一句话对比：
@@ -202,7 +182,7 @@ IncrementalSession
 | `1.2.0` | 首次引入 `parseIncremental` / `updateIncremental` / `tryUpdateIncremental`       | 低层增量能力首次可用                              |
 | `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略（`mode`/`fallbackReason`）     | 推荐从“手动 low-level”切到“session-first”      |
 | `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                          | 正确性更稳但可能更保守；直接用 low-level API 时需按回退语义接入 |
-| `1.2.3` | 将内部 observer 从低层公共签名移除（`updateIncremental` / `tryUpdateIncremental` 恢复 4 参数） | 算法不变；接入面更干净                             |
+| `1.2.3` | 将内部 observer 从低层公共签名移除（`updateIncremental` / `tryUpdateIncremental` 恢复 4 参数），仅保留内部 mode 上报用于 session 统计 | 接入面更干净；本版本未新增低层算法保护分支 |
 
 若你使用旧文档或历史示例，请先对齐本地安装版本再套用代码。
 
@@ -346,12 +326,12 @@ if (result.mode === "full-fallback") {
 1. **初始脏区（zone 级）：**
     - 若 edit 与已有 zone 相交：初始范围为“相交区间 + 左 1 zone + 右 1 zone”。
     - 若 edit 为纯插入且无相交：初始范围取“插入点两侧相邻 zone”。
-2. **左边界固定：**
-    - 左侧只保守回看 1 个 zone，不会继续向左扩。
-    - 若你的编辑可能影响更左侧解析状态（跨多 zone），应直接全量回退。
-3. **右边界稳定扩展：**
+2. **右边界稳定扩展：**
     - 重解析当前脏区后，若“重解析末端 offset”与“当前脏区右端 offset”不一致，则继续向右扩 1 zone。
     - 直到右边界稳定，或到达文档末尾。
+3. **右接缝 probe 复用校验：**
+    - 右侧 zone 复用必须通过 seam probe。
+    - probe 不通过会直接全量回退。
 4. **扩展预算保护：**
     - 右扩过程中有累计重解析字节预算；超过阈值会自动回退全量 `parseIncremental(...)`，避免异常场景反复扩窗。
 5. **快照异常回退：**
