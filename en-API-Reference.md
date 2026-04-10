@@ -79,6 +79,7 @@ Most of the time you only need to bind `handlers`. The rest tags along for conve
 | `syntax`         | Custom syntax tokens (if you override `$$` prefix, etc.)                 |
 | `tagName`        | Custom tag-name character rules                                          |
 | `allowForms`     | Restrict accepted tag forms (default: all forms enabled)                 |
+| `implicitInlineShorthand` | Enable `tag(...)` shorthand for inline tags (since 1.3)         |
 | `depthLimit`     | Nesting limit -- rarely changes per call                                 |
 | `createId`       | Custom token id generator (can be overridden per call)                   |
 | `blockTags`      | Tags that receive block-level line-break normalization                   |
@@ -91,7 +92,7 @@ Most of the time you only need to bind `handlers`. The rest tags along for conve
 |--------------|---------------------------------|--------------------|--------------------------------------------------------------------------------|
 | `parse`      | DSL text + overrides?           | `TextToken[]`      | All `ParseOptions` -- overrides merge one level deep for `syntax`/`tagName`    |
 | `strip`      | DSL text + overrides?           | `string`           | Same as `parse`                                                                |
-| `structural` | DSL text + overrides?           | `StructuralNode[]` | `handlers`, `allowForms`, `syntax`, `tagName`, `depthLimit`, `trackPositions`  |
+| `structural` | DSL text + overrides?           | `StructuralNode[]` | `handlers`, `allowForms`, `implicitInlineShorthand`, `syntax`, `tagName`, `depthLimit`, `trackPositions`  |
 | `print`      | `StructuralNode[]` + overrides? | `string`           | `syntax` only -- overrides merge with defaults. Lossless serializer, no gating |
 
 ### Per-call override merging (since 1.0.11)

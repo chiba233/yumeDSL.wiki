@@ -77,6 +77,7 @@ interface Parser {
 | `syntax`         | 自定义语法 token（如果你覆盖了 `$$` 前缀等）        |
 | `tagName`        | 自定义标签名字符规则                          |
 | `allowForms`     | 限制可接受的标签形式（默认：所有形式启用）               |
+| `implicitInlineShorthand` | 启用 `tag(...)` inline 简写（1.3 起）  |
 | `depthLimit`     | 嵌套限制——很少需要每次调用都改变                   |
 | `createId`       | 自定义 token id 生成器（可按调用覆盖）            |
 | `blockTags`      | 接受 block 级换行规范化的标签                  |
@@ -89,7 +90,7 @@ interface Parser {
 |--------------|---------------------------------|--------------------|--------------------------------------------------------------------------|
 | `parse`      | DSL 文本 + overrides?             | `TextToken[]`      | 所有 `ParseOptions`——overrides 对 `syntax`/`tagName` 进行一层深合并                |
 | `strip`      | DSL 文本 + overrides?             | `string`           | 与 `parse` 相同                                                             |
-| `structural` | DSL 文本 + overrides?             | `StructuralNode[]` | `handlers`、`allowForms`、`syntax`、`tagName`、`depthLimit`、`trackPositions` |
+| `structural` | DSL 文本 + overrides?             | `StructuralNode[]` | `handlers`、`allowForms`、`implicitInlineShorthand`、`syntax`、`tagName`、`depthLimit`、`trackPositions` |
 | `print`      | `StructuralNode[]` + overrides? | `string`           | 仅 `syntax`——overrides 与 defaults 深合并。无损序列化器，不进行门控                        |
 
 ### 按调用覆盖合并（自 1.0.11 起）
