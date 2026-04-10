@@ -121,6 +121,7 @@ Complete export reference. For detailed documentation of each export, follow the
 |------|-------------|---------|
 | TagHandler | Handler with optional `inline`, `block`, `raw` methods | [Writing Tag Handlers](en-Writing-Tag-Handlers) |
 | TagForm | `"inline" \| "block" \| "raw"` | [DSL Syntax](en-DSL-Syntax) |
+| InlineShorthandOption | `boolean \| readonly string[]` — shorthand control for `implicitInlineShorthand` | [ParseOptions](en-ParseOptions) |
 | PipeArgs | Parsed pipe-separated arguments with text/token accessors | [Handler Utilities](en-Handler-Utilities) |
 | PipeHandlerDefinition | Per-tag definition for `createPipeHandlers` | [Handler Helpers](en-Handler-Helpers) |
 | BlockTagInput | Input shape for `declareMultilineTags` | [Handler Helpers](en-Handler-Helpers) |

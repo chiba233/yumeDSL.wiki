@@ -73,6 +73,28 @@ const plain = dsl.strip("Hello $$bold(world)$$!");
 
 Useful for search indexing, plain-text previews, or accessibility fallbacks.
 
+### 4. Use shorthand syntax (since 1.3)
+
+If your scenario doesn't need the `$$...$$` wrapper, enable implicit inline shorthand:
+
+```ts
+const dsl = createParser({
+    handlers: {
+        ...createSimpleInlineHandlers(["bold", "italic"]),
+    },
+    implicitInlineShorthand: true,   // or ["bold", "italic"] for allowlist
+});
+
+const tokens = dsl.parse("Hello bold(world)!");
+// equivalent to "Hello $$bold(world)$$!"
+```
+
+- Full DSL syntax (`$$tag(...)$$`) always takes priority over shorthand
+- Literal parentheses use `\(` / `\)` escape
+- Only inline tags registered in `handlers` are recognized
+
+See [DSL Syntax — Implicit inline shorthand](en-DSL-Syntax#implicit-inline-shorthand) and [ParseOptions — `implicitInlineShorthand`](en-ParseOptions#implicitinlineshorthand).
+
 ---
 
 ## What to read next

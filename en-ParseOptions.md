@@ -23,6 +23,7 @@ Lots of options, but most have sensible defaults — **`handlers` alone is enoug
 handlers  syntax  ...  createId  blockTags  ...
 depthLimit tagName     onError   mode(deprecated)
 allowForms             trackPositions
+implicitInlineShorthand
 baseOffset
 tracker
 ```
@@ -40,6 +41,7 @@ tracker
 | Option | In a nutshell | Default |
 |--------|-------------|---------|
 | `allowForms` | Globally restrict which tag forms (inline/raw/block) are accepted | all enabled |
+| `implicitInlineShorthand` | Control `name(...)` shorthand in inline args. _Since 1.3_ | `false` |
 | `depthLimit` | Max nesting depth to prevent stack overflow | 50 |
 
 ### Custom syntax
@@ -89,6 +91,36 @@ Globally restrict which tag forms the parser accepts. Unlisted forms degrade to 
 // UGC scenario: inline only, block/raw too dangerous
 parseRichText(input, { handlers, allowForms: ["inline"] });
 ```
+
+### `implicitInlineShorthand`
+
+> _Since 1.3_
+
+```ts
+implicitInlineShorthand?: boolean | readonly string[]
+```
+
+Control implicit inline shorthand (`name(...)`) inside inline argument context. When enabled, the parser recognizes
+`tagName(` as an inline tag open inside an existing inline arg — no `$$` prefix needed.
+
+- `false` (default): disabled — only full `$$tag(...)$$` syntax recognized.
+- `true`: enabled for every registered tag that supports inline form.
+- `string[]`: enabled only for listed tag names.
+
+```ts
+// Enable for all inline-capable tags
+parseRichText("$$bold(Hello italic(world))$$", {
+    handlers, implicitInlineShorthand: true,
+});
+
+// Enable only for specific tags
+parseRichText("$$bold(Hello italic(world))$$", {
+    handlers, implicitInlineShorthand: ["italic"],
+});
+```
+
+**Parsing priority:** full DSL structures (`$$tag(...)$$`, raw, block) always match first. Shorthand is only attempted
+when no full structure is found. Literal parentheses inside shorthand args must be escaped with `\)` / `\(`.
 
 ### `depthLimit`
 

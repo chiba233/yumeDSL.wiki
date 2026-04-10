@@ -15,6 +15,10 @@ yume-dsl-rich-text 的标签语法一共三种形式。记住下面这张图就�
 │  → 在文本流中开闭                           │
 │  → 内容递归解析（嵌套标签会被识别）            │
 │  → 最常用：粗体、斜体、链接                   │
+│                                           │
+│  简写（1.3）：bold(Hello italic(world))    │
+│  → 需启用 implicitInlineShorthand          │
+│  → 仅 `)` 关闭，无需 `$$` 包裹              │
 └───────────────────────────────────────────┘
 
 ┌─ Raw ─────────────────────────────────────┐
@@ -43,6 +47,7 @@ yume-dsl-rich-text 的标签语法一共三种形式。记住下面这张图就�
 | 形式     | 语法                       | 内容递归解析？ | 关闭方式          | 典型用途       |
 |--------|--------------------------|---------|---------------|------------|
 | Inline | `$$tag(content)$$`       | 是       | `)$$` 在文本流中   | 粗体、链接、行内标注 |
+| Inline 简写 | `tag(content)` | 是       | `)` 在文本流中     | 同上（需启用 `implicitInlineShorthand`，1.3 起） |
 | Raw    | `$$tag(arg)% ... %end$$` | 否       | `%end$$` 独占一行 | 代码、数学公式    |
 | Block  | `$$tag(arg)* ... *end$$` | 是       | `*end$$` 独占一行 | 提示框、折叠区块   |
 
@@ -74,6 +79,31 @@ $$bold(Hello $$italic(beautiful)$$ world)$$
 ```
 
 → bold 里面套了一个 italic，完全合法。想嵌多深嵌多深（默认上限 50 层）。
+
+### 隐式 inline 简写
+
+> _1.3 起_ — 需要启用 `implicitInlineShorthand` 选项。
+
+在 inline 参数区内，已注册的标签名可以用更短的 `name(...)` 形式——无需 `$$` 前缀：
+
+```
+$$bold(Hello italic(world))$$
+```
+
+等价于：
+
+```
+$$bold(Hello $$italic(world)$$)$$
+```
+
+**规则：**
+
+- 仅在 inline 参数区内生效，顶层文本不受影响。
+- 完整 DSL 语法（`$$tag(...)$$`）始终优先于简写。
+- 简写参数中的字面括号需要转义：`\(` 和 `\)`。
+- 仅 `handlers` 中已注册且支持 inline form 的标签会被识别为简写。
+
+详见 [ParseOptions — `implicitInlineShorthand`](zh-CN-ParseOptions-选项#implicitinlineshorthand) 了解配置方式。
 
 ---
 

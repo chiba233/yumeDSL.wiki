@@ -74,6 +74,28 @@ const plain = dsl.strip("Hello $$bold(world)$$!");
 
 搜索索引、纯文本预览、无障碍回退都能用。
 
+### 4. 使用简写语法（1.3 起）
+
+如果你的场景不需要 `$$...$$` 包裹，可以启用隐式 inline 简写：
+
+```ts
+const dsl = createParser({
+    handlers: {
+        ...createSimpleInlineHandlers(["bold", "italic"]),
+    },
+    implicitInlineShorthand: true,   // 或 ["bold", "italic"] 白名单
+});
+
+const tokens = dsl.parse("Hello bold(world)!");
+// 等价于 "Hello $$bold(world)$$!"
+```
+
+- 完整 DSL 语法（`$$tag(...)$$`）始终优先于简写
+- 字面括号用 `\(` / `\)` 转义
+- 仅 `handlers` 中注册的 inline 标签会被识别
+
+详见 [DSL 语法 — 隐式 inline 简写](zh-CN-DSL-语法#隐式-inline-简写) 和 [ParseOptions — `implicitInlineShorthand`](zh-CN-ParseOptions-选项#implicitinlineshorthand)。
+
 ---
 
 ## 接下来读什么

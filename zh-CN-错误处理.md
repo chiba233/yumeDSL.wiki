@@ -95,6 +95,7 @@ type ErrorCode =
     | "DEPTH_LIMIT"
     | "UNEXPECTED_CLOSE"
     | "INLINE_NOT_CLOSED"
+    | "SHORTHAND_NOT_CLOSED"
     | "BLOCK_NOT_CLOSED"
     | "BLOCK_CLOSE_MALFORMED"
     | "RAW_NOT_CLOSED"
@@ -106,6 +107,7 @@ type ErrorCode =
 | `DEPTH_LIMIT`           | 嵌套太深，超过 depthLimit | 51 层 `$$a($$b(...`          |
 | `UNEXPECTED_CLOSE`      | 游离的关闭标签，找不到匹配的开标签  | 单独出现的 `)$$`                 |
 | `INLINE_NOT_CLOSED`     | inline 标签开了但没关     | `$$bold(unclosed`           |
+| `SHORTHAND_NOT_CLOSED`  | 隐式 inline 简写开了但没关（1.3 起） | 启用 `implicitInlineShorthand` 时的 `bold(unclosed` |
 | `BLOCK_NOT_CLOSED`      | block 标签缺少关闭标记     | `$$info()*` 有内容但没有 `*end$$` |
 | `BLOCK_CLOSE_MALFORMED` | block 关闭标记在但格式不对   | `*end$$` 没有独占一行             |
 | `RAW_NOT_CLOSED`        | raw 标签缺少关闭标记       | `$$code()%` 有内容但没有 `%end$$` |

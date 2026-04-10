@@ -99,7 +99,7 @@ flowchart TD
 
 4. **structural 主循环（`while (stack.length > 0)`）分支完整表**
    - A `frame.i >= frame.textEnd`：
-     - inline 子帧未闭合：报 `INLINE_NOT_CLOSED` 并把头部降级回父帧文本；
+     - inline 子帧未闭合：报 `INLINE_NOT_CLOSED`（或简写帧报 `SHORTHAND_NOT_CLOSED`）并把头部降级回父帧文本；
      - 普通结束：`flushBuffer`，`pop`，`completeChild` 或 root 直接返回。
    - B `readEscapedSequence(...)` 命中：
      - `flushBuffer` 后 push `escape` 节点并推进 `i`。

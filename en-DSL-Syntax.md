@@ -15,6 +15,10 @@ yume-dsl-rich-text has three tag forms. Memorize this diagram and you're good:
 │  → Opens and closes within text flow      │
 │  → Content parsed recursively (nesting!)  │
 │  → Most common: bold, italic, links       │
+│                                           │
+│  Shorthand (1.3): bold(Hello italic(world))│
+│  → Requires implicitInlineShorthand       │
+│  → Closed by `)` alone, no `$$` wrapper   │
 └───────────────────────────────────────────┘
 
 ┌─ Raw ─────────────────────────────────────┐
@@ -43,6 +47,7 @@ yume-dsl-rich-text has three tag forms. Memorize this diagram and you're good:
 | Form | Syntax | Content parsed? | Close marker | Typical use |
 |------|--------|----------------|-------------|------------|
 | Inline | `$$tag(content)$$` | Yes | `)$$` in text flow | Bold, links, inline annotations |
+| Inline shorthand | `tag(content)` | Yes | `)` in text flow | Same (requires `implicitInlineShorthand`, since 1.3) |
 | Raw | `$$tag(arg)% ... %end$$` | No | `%end$$` on its own line | Code, math |
 | Block | `$$tag(arg)* ... *end$$` | Yes | `*end$$` on its own line | Callouts, collapsibles |
 
@@ -74,6 +79,31 @@ $$bold(Hello $$italic(beautiful)$$ world)$$
 ```
 
 → bold wrapping an italic — totally valid. Nest as deep as you want (default limit: 50 levels).
+
+### Implicit inline shorthand
+
+> _Since 1.3_ — requires `implicitInlineShorthand` option enabled.
+
+Inside an inline argument context, registered tag names can use a shorter `name(...)` form — no `$$` prefix needed:
+
+```
+$$bold(Hello italic(world))$$
+```
+
+is equivalent to:
+
+```
+$$bold(Hello $$italic(world)$$)$$
+```
+
+**Rules:**
+
+- Only works inside inline args, never at top level.
+- Full DSL syntax (`$$tag(...)$$`) always takes priority over shorthand.
+- Literal parentheses in shorthand args must be escaped: `\(` and `\)`.
+- Only tags registered in `handlers` (and supporting inline form) are recognized as shorthand.
+
+See [ParseOptions — `implicitInlineShorthand`](en-ParseOptions#implicitinlineshorthand) for configuration.
 
 ---
 

@@ -204,8 +204,8 @@ interface TextToken {
 
 - **空字符串**：立即返回 `[]`（无分配、无副作用）。
 - **无 handlers**：所有类标签语法降级为纯文本。
-- **未闭合标签**：降级为纯文本，并通过 `onError` 回调报告（如果提供了的话）（错误码：`INLINE_NOT_CLOSED`、`BLOCK_NOT_CLOSED`、
-  `RAW_NOT_CLOSED`）。周围内容不会被破坏。
+- **未闭合标签**：降级为纯文本，并通过 `onError` 回调报告（如果提供了的话）（错误码：`INLINE_NOT_CLOSED`、
+  `SHORTHAND_NOT_CLOSED`、`BLOCK_NOT_CLOSED`、`RAW_NOT_CLOSED`）。周围内容不会被破坏。
 - **格式错误的闭合标记**：通过 `BLOCK_CLOSE_MALFORMED` 或 `RAW_CLOSE_MALFORMED` 报告，并优雅降级。
 - **意外的闭合标记**：没有匹配打开标记的闭合标记通过 `UNEXPECTED_CLOSE` 报告，并被视为纯文本。
 - **超出深度限制**：问题标签降级为纯文本，错误码为 `DEPTH_LIMIT`。
@@ -328,14 +328,14 @@ interface ParserBaseOptions {
 
 ### `StructuralNode` 变体
 
-| 类型          | 字段                                                                    | 描述                       |
-|-------------|-----------------------------------------------------------------------|--------------------------|
-| `text`      | `value: string`                                                       | 纯文本                      |
-| `escape`    | `raw: string`                                                         | 转义序列（如 `\)`）             |
-| `separator` | --                                                                    | 管道 `                     |` 分隔符（仅在参数中）     |
-| `inline`    | `tag: string`, `children: StructuralNode[]`                           | `$$tag(...)$$`           |
-| `raw`       | `tag: string`, `args: StructuralNode[]`, `content: string`            | `$$tag(...)% ... %end$$` |
-| `block`     | `tag: string`, `args: StructuralNode[]`, `children: StructuralNode[]` | `$$tag(...)* ... *end$$` |
+| 类型          | 字段                                                                               | 描述                             |
+|-------------|----------------------------------------------------------------------------------|--------------------------------|
+| `text`      | `value: string`                                                                  | 纯文本                            |
+| `escape`    | `raw: string`                                                                    | 转义序列（如 `\)`）                   |
+| `separator` | --                                                                               | 管道 `                           |` 分隔符（仅在参数中）     |
+| `inline`    | `tag: string`, `children: StructuralNode[]`, `implicitInlineShorthand?: boolean` | `$$tag(...)$$` 或 `tag(...)` 简写 |
+| `raw`       | `tag: string`, `args: StructuralNode[]`, `content: string`                       | `$$tag(...)% ... %end$$`       |
+| `block`     | `tag: string`, `args: StructuralNode[]`, `children: StructuralNode[]`            | `$$tag(...)* ... *end$$`       |
 
 当启用 `trackPositions` 时，所有变体都携带可选的 `position?: SourceSpan`。
 
@@ -396,7 +396,8 @@ const tree = parseStructural("$$bold(hello)$$ and $$code(ts)%\nconst x = 1;\n%en
 function printStructural(nodes: StructuralNode[], options?: PrintOptions): string;
 ```
 
-`parseStructural` 的逆操作——将 `StructuralNode[]` 树序列化回 DSL 源文本。这是一个**无损序列化器**：它打印完整的标签语法，不进行门控或验证。
+`parseStructural` 的逆操作——将 `StructuralNode[]` 树序列化回 DSL 源文本。这是一个**无损序列化器**，不进行门控或验证。标记了
+`implicitInlineShorthand: true` 的 inline 节点在位于 inline 参数上下文中时会序列化为简写形式（`tag(...)`）；其他节点始终使用完整语法。
 
 ### 参数
 
@@ -480,6 +481,25 @@ const blockTree: StructuralNode[] = [
 
 printStructural(blockTree);  // "$$info(title|subtitle)*Block content here*end$$"
 ```
+
+### 简写感知序列化（1.3 起）
+
+当 `parseStructural` 启用了 `implicitInlineShorthand` 时，简写语法产生的 inline 节点会携带
+`implicitInlineShorthand: true`。`printStructural` 在该节点位于其他 inline 标签的参数内时会尊重此标记，
+输出 `tag(...)` 而不是 `$$tag(...)$$`：
+
+```ts
+import {parseStructural, printStructural, createSimpleInlineHandlers} from "yume-dsl-rich-text";
+
+const source = "$$bold(bold(x))$$";
+const tree = parseStructural(source, {
+    handlers: createSimpleInlineHandlers(["bold"]),
+    implicitInlineShorthand: true,
+});
+printStructural(tree);  // "$$bold(bold(x))$$"  — 内层 `bold(x)` 保持简写形式
+```
+
+在顶层（不在任何 inline 参数内），即使节点标记了 shorthand，仍会序列化为完整语法，以确保输出在任何消费者配置下都是合法 DSL。
 
 ### `createParser` 集成
 
@@ -600,8 +620,8 @@ for (const zone of zones) {
 
 ```ts
 function parseIncremental(
-  source: string,
-  options?: IncrementalParseOptions,
+    source: string,
+    options?: IncrementalParseOptions,
 ): IncrementalDocument;
 ```
 
@@ -611,9 +631,9 @@ function parseIncremental(
 
 ```ts
 function createIncrementalSession(
-  source: string,
-  options?: IncrementalParseOptions,
-  sessionOptions?: IncrementalSessionOptions,
+    source: string,
+    options?: IncrementalParseOptions,
+    sessionOptions?: IncrementalSessionOptions,
 ): IncrementalSession;
 ```
 
@@ -634,7 +654,8 @@ function createIncrementalSession(
 | **mapTokens** 恒等               | **0.86 ms** | 返回相同的树，除包装外无额外分配           |
 | **mapTokens** 变换               | **1.2 ms**  | 将整棵树中的 `bold` 改名为 `strong` |
 
-五个操作在 200 KB 文档上均低于 4ms。在编辑器管线中 `parseStructural`（`1.1.6` ~24.6 ms）是瓶颈，`printStructural` / `buildZones` /
+五个操作在 200 KB 文档上均低于 4ms。在编辑器管线中 `parseStructural`（`1.1.6` ~24.6 ms）是瓶颈，`printStructural` /
+`buildZones` /
 `walkTokens` 相当于免费。
 
 parser 本体的性能基准集中放在[性能](zh-CN-性能)：

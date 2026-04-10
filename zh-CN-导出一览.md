@@ -122,6 +122,7 @@
 |-----------------------|------------------------------------------------------|--------------------------|
 | TagHandler            | 带有可选 `inline`、`block`、`raw` 方法的 handler 对象           | [编写标签处理器](zh-CN-编写标签处理器) |
 | TagForm               | `"inline" \| "block" \| "raw"`                       | [DSL 语法](zh-CN-DSL-语法)   |
+| InlineShorthandOption | `boolean \| readonly string[]` —— `implicitInlineShorthand` 的简写控制类型 | [ParseOptions 选项](zh-CN-ParseOptions-选项) |
 | PipeArgs              | 带文本/token 访问器的已解析管道分隔参数                              | [处理器工具函数](zh-CN-处理器工具函数) |
 | PipeHandlerDefinition | `createPipeHandlers` 的每标签定义                          | [处理器辅助函数](zh-CN-处理器辅助函数) |
 | BlockTagInput         | `declareMultilineTags` 的输入形状                         | [处理器辅助函数](zh-CN-处理器辅助函数) |

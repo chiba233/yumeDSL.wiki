@@ -271,6 +271,7 @@ interface ParseError {
 | 错误码 | 含义 | 触发示例 |
 |--------|------|----------|
 | `INLINE_NOT_CLOSED` | inline 标签已打开但从未关闭 | `$$bold(unclosed` |
+| `SHORTHAND_NOT_CLOSED` | 隐式 inline 简写开了但没关（1.3 起） | 启用 `implicitInlineShorthand` 时的 `bold(unclosed` |
 | `UNEXPECTED_CLOSE` | 无匹配打开标签的关闭标记 | 文本中间的独立 `)$$` |
 | `DEPTH_LIMIT` | 嵌套超过 `depthLimit` | 超过限制的 `$$a($$b($$c($$d(...` |
 

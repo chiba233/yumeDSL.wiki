@@ -312,7 +312,7 @@ one of:
 
 **Definition.** A frame f is called a **successful frame** if it completes via the A2 path
 (`flushBuffer` + `stack.pop()` + `completeChild`, structural.ts lines 507–511) rather than
-via the A1 error-recovery path (`INLINE_NOT_CLOSED`, lines 489–505). The root frame
+via the A1 error-recovery path (`INLINE_NOT_CLOSED` / `SHORTHAND_NOT_CLOSED`, lines 489–505). The root frame
 (`returnKind === null`) always completes via A2.
 
 **Definition.** The **consumed range** of a frame f is the interval `[startPos, endPos)` that f
@@ -434,7 +434,7 @@ analyzed separately in [Auxiliary scan covering lemma](#auxiliary-scan-covering-
 
 #### Error recovery overhead
 
-A1 error recovery (`INLINE_NOT_CLOSED`) rewinds `parent.i` to `frame.argStartI`, making the
+A1 error recovery (`INLINE_NOT_CLOSED` / `SHORTHAND_NOT_CLOSED`) rewinds `parent.i` to `frame.argStartI`, making the
 parent re-scan the content the failed child had consumed. This does not violate I₁ (the failed
 frame is not a successful frame), but introduces extra main-loop iterations.
 

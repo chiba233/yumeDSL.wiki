@@ -23,6 +23,7 @@
 handlers  syntax  ...  createId  blockTags  ...
 depthLimit tagName     onError   mode(弃用)
 allowForms             trackPositions
+implicitInlineShorthand
 baseOffset
 tracker
 ```
@@ -37,10 +38,11 @@ tracker
 
 ### 安全/限制相关
 
-| 选项           | 一句话                            | 默认值  |
-|--------------|--------------------------------|------|
-| `allowForms` | 全局限制哪些标签形式（inline/raw/block）可用 | 全部启用 |
-| `depthLimit` | 嵌套深度上限，防栈溢出                    | 50   |
+| 选项                        | 一句话                                   | 默认值     |
+|---------------------------|---------------------------------------|---------|
+| `allowForms`              | 全局限制哪些标签形式（inline/raw/block）可用        | 全部启用    |
+| `implicitInlineShorthand` | 控制 inline 参数中的 `name(...)` 简写。_1.3 起_ | `false` |
+| `depthLimit`              | 嵌套深度上限，防栈溢出                           | 50      |
 
 ### 自定义语法
 
@@ -89,6 +91,37 @@ allowForms ? : readonly("inline" | "raw" | "block")[]
 // UGC 场景：只允许 inline，block/raw 太危险
 parseRichText(input, {handlers, allowForms: ["inline"]});
 ```
+
+### `implicitInlineShorthand`
+
+> _1.3 起_
+
+```ts
+implicitInlineShorthand ? : boolean | readonly
+string[]
+```
+
+控制 inline 参数区内的隐式简写（`name(...)`）。启用后，解析器在已有 inline 参数区内识别 `tagName(` 作为 inline
+标签开头——无需 `$$` 前缀。
+
+- `false`（默认）：关闭——仅识别完整 `$$tag(...)$$` 语法。
+- `true`：对所有已注册且支持 inline form 的标签启用。
+- `string[]`：仅对白名单中的标签启用。
+
+```ts
+// 对所有支持 inline 的标签启用
+parseRichText("$$bold(Hello italic(world))$$", {
+    handlers, implicitInlineShorthand: true,
+});
+
+// 仅对特定标签启用
+parseRichText("$$bold(Hello italic(world))$$", {
+    handlers, implicitInlineShorthand: ["italic"],
+});
+```
+
+**解析优先级：** 完整 DSL 结构（`$$tag(...)$$`、raw、block）始终优先匹配。仅当无完整结构匹配时才尝试简写。
+简写参数中的字面括号需要用 `\)` / `\(` 转义。
 
 ### `depthLimit`
 
@@ -162,7 +195,9 @@ BlockTagInput[]
 - **`raw` / `block`**：剥掉多行标签内容开头和结尾各一个边界换行
 - **`inline`**：剥掉 inline close `$$` 后紧跟的 `\n`——适用于用 inline 语法但渲染为块级元素的标签
 
-**一般省略**——解析器从 handlers 自动推导 raw/block 规范化。传 `blockTags` 时，覆盖是**按标签的**：你列出的标签完全替换该标签的自动推导，没列出的标签保留自动推导。**inline 规范化不会自动推导**，必须显式声明。传字符串表示三种形式全部规范化（raw + block + inline），传 `{ tag, forms }` 可精细控制。
+**一般省略**——解析器从 handlers 自动推导 raw/block 规范化。传 `blockTags` 时，覆盖是**按标签的**
+：你列出的标签完全替换该标签的自动推导，没列出的标签保留自动推导。**inline 规范化不会自动推导**
+，必须显式声明。传字符串表示三种形式全部规范化（raw + block + inline），传 `{ tag, forms }` 可精细控制。
 
 详见 [处理器辅助函数](zh-CN-处理器辅助函数) 中 `declareMultilineTags` 的完整说明。
 

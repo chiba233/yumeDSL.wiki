@@ -272,6 +272,7 @@ With `allowForms: ["inline"]`, you will primarily encounter these codes:
 | Code | Meaning | Example trigger |
 |------|---------|-----------------|
 | `INLINE_NOT_CLOSED` | Inline tag opened but never closed | `$$bold(unclosed` |
+| `SHORTHAND_NOT_CLOSED` | Implicit inline shorthand opened but never closed (since 1.3) | `bold(unclosed` with `implicitInlineShorthand` enabled |
 | `UNEXPECTED_CLOSE` | Stray close marker with no matching open | lone `)$$` in the middle of text |
 | `DEPTH_LIMIT` | Nesting exceeded `depthLimit` | `$$a($$b($$c($$d(...` beyond the limit |
 

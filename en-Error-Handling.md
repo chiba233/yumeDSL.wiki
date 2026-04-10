@@ -97,6 +97,7 @@ type ErrorCode =
     | "DEPTH_LIMIT"
     | "UNEXPECTED_CLOSE"
     | "INLINE_NOT_CLOSED"
+    | "SHORTHAND_NOT_CLOSED"
     | "BLOCK_NOT_CLOSED"
     | "BLOCK_CLOSE_MALFORMED"
     | "RAW_NOT_CLOSED"
@@ -108,6 +109,7 @@ type ErrorCode =
 | `DEPTH_LIMIT` | Nesting too deep, exceeded depthLimit | 51 levels of `$$a($$b(...` |
 | `UNEXPECTED_CLOSE` | Stray close tag with no matching open | lone `)$$` |
 | `INLINE_NOT_CLOSED` | Inline tag opened but never closed | `$$bold(unclosed` |
+| `SHORTHAND_NOT_CLOSED` | Implicit inline shorthand opened but never closed (since 1.3) | `bold(unclosed` with `implicitInlineShorthand` enabled |
 | `BLOCK_NOT_CLOSED` | Block close marker missing | `$$info()*` content but no `*end$$` |
 | `BLOCK_CLOSE_MALFORMED` | Block close exists but wrong format | `*end$$` not on its own line |
 | `RAW_NOT_CLOSED` | Raw close marker missing | `$$code()%` content but no `%end$$` |

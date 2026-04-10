@@ -210,7 +210,7 @@ Use `createParser` for application code where you reuse the same handler set. Us
 - **Empty string**: returns `[]` immediately (no allocation, no side effects).
 - **No handlers**: all tag-like syntax degrades to plain text.
 - **Unclosed tags**: degrade to plain text with an `onError` callback if provided (error codes: `INLINE_NOT_CLOSED`,
-  `BLOCK_NOT_CLOSED`, `RAW_NOT_CLOSED`). Surrounding content is never corrupted.
+  `SHORTHAND_NOT_CLOSED`, `BLOCK_NOT_CLOSED`, `RAW_NOT_CLOSED`). Surrounding content is never corrupted.
 - **Malformed close markers**: reported via `BLOCK_CLOSE_MALFORMED` or `RAW_CLOSE_MALFORMED` and degrade gracefully.
 - **Unexpected close**: a close marker without a matching open is reported via `UNEXPECTED_CLOSE` and treated as plain
   text.
@@ -341,7 +341,7 @@ Note: `StructuralParseOptions` does **not** include `createId`, `blockTags`, `mo
 | `text`      | `value: string`                                                       | Plain text                  |
 | `escape`    | `raw: string`                                                         | Escape sequence (e.g. `\)`) |
 | `separator` | --                                                                    | Pipe `                      |` divider (args only)      |
-| `inline`    | `tag: string`, `children: StructuralNode[]`                           | `$$tag(...)$$`              |
+| `inline`    | `tag: string`, `children: StructuralNode[]`, `implicitInlineShorthand?: boolean` | `$$tag(...)$$` or `tag(...)` shorthand |
 | `raw`       | `tag: string`, `args: StructuralNode[]`, `content: string`            | `$$tag(...)% ... %end$$`    |
 | `block`     | `tag: string`, `args: StructuralNode[]`, `children: StructuralNode[]` | `$$tag(...)* ... *end$$`    |
 
@@ -409,7 +409,8 @@ function printStructural(nodes: StructuralNode[], options?: PrintOptions): strin
 ```
 
 The inverse of `parseStructural` -- serializes a `StructuralNode[]` tree back to DSL source text. This is a **lossless
-serializer**: it prints full tag syntax with no gating or validation.
+serializer** with no gating or validation. Inline nodes marked with `implicitInlineShorthand: true` are serialized as
+shorthand (`tag(...)`) only when they appear in an inline-argument context; all other nodes use full syntax.
 
 ### Parameters
 
@@ -495,6 +496,26 @@ const blockTree: StructuralNode[] = [
 
 printStructural(blockTree);  // "$$info(title|subtitle)*Block content here*end$$"
 ```
+
+### Shorthand-aware serialization (since 1.3)
+
+When `parseStructural` is called with `implicitInlineShorthand` enabled, inline nodes produced by the shorthand syntax
+carry `implicitInlineShorthand: true`. `printStructural` respects this flag when the node appears inside another inline
+tag's arguments, producing `tag(...)` instead of `$$tag(...)$$`:
+
+```ts
+import {parseStructural, printStructural, createSimpleInlineHandlers} from "yume-dsl-rich-text";
+
+const source = "$$bold(bold(x))$$";
+const tree = parseStructural(source, {
+    handlers: createSimpleInlineHandlers(["bold"]),
+    implicitInlineShorthand: true,
+});
+printStructural(tree);  // "$$bold(bold(x))$$"  — inner `bold(x)` stays shorthand
+```
+
+At top level (outside any inline args), a shorthand-flagged node still serializes as full syntax to ensure the output is
+always valid DSL regardless of the consumer's shorthand configuration.
 
 ### `createParser` integration
 
