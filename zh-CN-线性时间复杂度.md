@@ -947,8 +947,8 @@ flowchart LR
    对于前一文档（`doc`），fingerprint 必然已缓存，所以上一侧为 O(1)。
    当 `options` 参数为 `undefined`（session 常见路径），直接复用旧值，O(1)。
 
-3. **Dirty range finding**（`findDirtyRange`，`incremental.ts:707–738`）：
-   一次线性扫描所有 zone 找 overlap。循环上界 = Z，每步 O(1) 比较。
+3. **Dirty range finding**（`findDirtyRange`，`incremental.ts:707–739`）：
+   单遍线性扫描所有 zone，同时追踪 overlap 区间和插入点索引。循环上界 = Z，每步 O(1) 比较。
    `T_dirtyFind(Z) = O(Z)`。
 
 4. **Dirty window reparse**（`reparseDirtyWindowUntilStable`，`incremental.ts:745–803`）：
@@ -1041,8 +1041,9 @@ T_probe ≤ O(W_probe) + O(4096)
 
 ### 快照克隆成本
 
-`cloneParseOptions`（`incremental.ts:173–199`）在每次 `updateIncrementalInternal`
-调用时最多执行一次。
+`cloneParseOptions`（`incremental.ts:173–199`）在 `updateIncrementalInternal`
+中仅当确定走增量拼接路径后才执行（1.2.5+）。若任一 early guard 触发 full rebuild，
+不发生克隆——`parseIncrementalInternal` 内部会自行 clone。
 
 - 顶层展开 `{ ...options }` = O(|fields|) = O(1)（字段数固定）。
 - `cloneHandlersSnapshot`（`incremental.ts:154–166`）：遍历 handlers keys，
@@ -1050,9 +1051,7 @@ T_probe ≤ O(W_probe) + O(4096)
 - `syntax`、`tagName`、`allowForms` 各做浅拷贝 / 数组展开 → O(H)。
 
 **Session 路径优化：** 在 `createIncrementalSession` 中，`applyEdit` 的 `nextOptions`
-参数通常为 `undefined`（用户不改配置），此时
-`const nextParseOptionsSnapshot = options ? cloneParseOptions(options) : doc.parseOptions`
-（`incremental.ts:916`）直接复用旧快照，**不发生克隆**。
+参数通常为 `undefined`（用户不改配置），此时直接复用旧快照，**不发生克隆**。
 
 ```text
 T_clone = O(H)    （H 独立于 n，且常见路径为 O(1)）
@@ -1189,7 +1188,7 @@ Z ≈ N_breaker + ⌈N_nonbreaker / softNodeCap⌉
 > 头部编辑是最坏方向（Z_right ≈ Z），尾部编辑更快。
 
 **甜区：几百到几千 zone。** 在此范围内，脏窗足够窄而骨架开销尚可忽略，
-能拿到 ~10× 加速。超过万级后，骨架开销（主要是 `findDirtyRange` 的线性扫描和
+能拿到 ~10× 加速。超过万级后，骨架开销（主要是 `findDirtyRange` 的单遍线性扫描和
 `deferShiftZone` 的逐 zone 创建）吃掉了大部分收益。
 
 这就是为什么 `SOFT_ZONE_NODE_CAP` 默认值为 64 而非更小——它在典型文档上

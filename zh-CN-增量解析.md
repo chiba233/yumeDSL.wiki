@@ -201,6 +201,7 @@ const doc = parseIncremental(source, options);
 | `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                          | 内部正确性更稳但可能更保守                         |
 | `1.2.3` | 移除 low-level updater 公开导出，精简 session-only 类型，options 指纹改为内部状态 | 公共接入改为 session-first，调用方靠返回值推导类型 |
 | `1.2.4` | 右侧 zone 复用改为惰性 delta 平移（O(1) per zone）；快照克隆引入 frozen 快路径；签名哈希改为有界采样（头尾各 32 字符）；纯 inline 文档 zone 切分（`softZoneNodeCap`）；低 zone 守卫；内部重构压缩 | 头部编辑性能大幅改善；纯 inline 文档增量可用；新增可选会话选项 `softZoneNodeCap` |
+| `1.2.5` | `cloneParseOptions` 延后到增量路径确认后执行；全量重建 fallback 复用已构建的 position tracker；`findDirtyRange` 改为单遍扫描（overlap 检测与插入点搜索合并） | full rebuild 路径常数开销减少（省一次 clone + 一次 tracker 构建） |
 
 如果你手上有旧文档或历史示例，先确认本地装的版本再套用代码，免得对不上。
 
@@ -453,6 +454,7 @@ flowchart TD
 增量更新不是"随便选个窗口重算一下"——它是按 `Zone[]` 做边界稳定的。理解下面这些规则能帮你弄清楚增量更新到底在干什么，以及为什么某些情况下它会选择回退全量。
 
 1. **初始脏区（zone 级）：**
+    - `findDirtyRange` 用单遍线性扫描同时完成 overlap 检测和插入点定位（1.2.5 起合并为一次遍历，不再分两遍）。
     - 如果 edit 和已有 zone 有交集：初始脏区范围是"相交区间 + 左边 1 个 zone + 右边 1 个 zone"。多扩一个 zone 是为了确保编辑边界处的上下文不丢失——结构语法可能跨 zone 产生影响。
     - 如果 edit 是纯插入且没有和任何 zone 相交：初始范围取插入点两侧的相邻 zone。道理一样，要保证插入点附近的结构上下文完整。
 2. **右边界稳定扩展：**
@@ -470,6 +472,9 @@ flowchart TD
     - 连续多次编辑的 delta 会自动叠加，不会触发中间物化——所以连续敲字时右侧几乎零开销。
 6. **快照异常回退：**
     - 如果输入快照本身就有问题（比如 `zones` 为空、尾部 coverage 异常），直接回退全量重建。不试了，起点就不对。
+7. **全量回退路径的常数优化（1.2.5+）：**
+    - `cloneParseOptions` 延后到增量路径确认后才执行。指纹不匹配、低 zone 守卫、尾部 gap 等早期守卫触发的全量重建不再多做一次无用的 options 克隆。
+    - 增量路径已经构建的 `positionTracker` 在 fallback 全量重建时直接复用，不再重新构建。
 
 日常使用就记住一点：公共接入默认用 `createIncrementalSession(...)` 就对了。
 

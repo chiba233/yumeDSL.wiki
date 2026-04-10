@@ -188,6 +188,7 @@ The typical workflow looks like this:
 | `1.2.2` | Added right-reuse seam probe, option fingerprint checks, and internal rebuild accounting path | Behavior became safer but more conservative internally |
 | `1.2.3` | Removed low-level updater exports, trimmed session-only types, moved options fingerprint to internal state | Public integration is session-first; rely on return-value inference |
 | `1.2.4` | Right-side zone reuse switched to lazy delta shifting (O(1) per zone); snapshot clone uses frozen fast-path; signature hashing switched to bounded sampling (first/last 32 chars); zone splitting for pure-inline documents (`softZoneNodeCap`); low-zone guard; internal refactoring | Head-of-file edit performance greatly improved; pure-inline documents now benefit from incremental; new optional session option `softZoneNodeCap` |
+| `1.2.5` | `cloneParseOptions` deferred until incremental path is confirmed; full-rebuild fallback reuses the already-built position tracker; `findDirtyRange` fused into a single pass (overlap detection and insertion-index search combined) | Reduced constant overhead on full-rebuild paths (saves one clone + one tracker build) |
 
 If you're on older docs or examples, always match your usage to the version you actually have installed.
 
@@ -368,6 +369,7 @@ These are the things that tend to bite people:
 If you're curious about how the incremental updater decides what to reparse, here are the rules. The update is zone-bounded, not an arbitrary window reparse — this keeps things predictable.
 
 1. **Initial dirty range (zone-level):**
+   - `findDirtyRange` locates the dirty window in a single linear pass that simultaneously detects overlap and records the insertion index (fused into one traversal since 1.2.5, previously two separate scans).
    - If the edit overlaps existing zones, we start with "overlap range + one zone on the left + one zone on the right". The extra padding accounts for edits that change how adjacent zones parse (e.g., opening a new block form that swallows the next zone).
    - If the edit is a pure insertion with no overlap, we start from the insertion neighbors with a one-zone left lookbehind. The lookbehind matters because an insertion at a zone boundary can retroactively change how the preceding zone terminates.
 2. **Right-boundary stabilization:**

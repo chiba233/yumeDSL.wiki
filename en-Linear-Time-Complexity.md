@@ -994,11 +994,11 @@ cached via `getCachedOptionsFingerprint` (WeakMap lookup → O(1)).
 In the session path, options rarely change between edits, so the common case is
 **O(1)**.
 
-#### 3. Dirty range finding — `findDirtyRange` (incremental.ts:707–738)
+#### 3. Dirty range finding — `findDirtyRange` (incremental.ts:707–739)
 
-Linear scan of `prevZones` to find the first zone whose range overlaps
-`[edit.startOffset, edit.oldEndOffset)`.  The scan touches each zone at most
-once → **O(Z)**.
+Single-pass linear scan of `prevZones` that simultaneously tracks the overlap
+range and the insertion index (for pure-insertion edits with no overlap).
+The scan touches each zone at most once → **O(Z)**.
 
 After overlap detection the range is expanded by `LEFT_LOOKBEHIND_ZONES = 1`
 (incremental.ts:327) on the left.  The right boundary is the last overlapping
@@ -1188,8 +1188,9 @@ T_probe(n)  = O(W_probe) + O(1)
 
 ### Snapshot clone cost
 
-`cloneParseOptions` (incremental.ts:173–199) deep-copies the parse options once
-per `updateIncrementalInternal` invocation.
+`cloneParseOptions` (incremental.ts:173–199) deep-copies the parse options only
+after all early full-rebuild guards have passed (1.2.5+). If any guard triggers
+a full rebuild, no clone occurs — `parseIncrementalInternal` clones internally.
 
 - Top-level spread: O(|fields|) = O(1) (fixed set of known keys).
 - `cloneHandlersSnapshot` (incremental.ts:154–166): iterates handler keys and
@@ -1200,8 +1201,8 @@ per `updateIncrementalInternal` invocation.
   been cloned and frozen, the function returns immediately → **O(1)**.
 
 In the session path, if `options` is `undefined` (the common case — options
-don't change between edits), `nextParseOptionsSnapshot` reuses `doc.parseOptions`
-directly (line 916) — **no clone at all**.
+don't change between edits), the old snapshot is reused directly — **no clone
+at all**.
 
 ```text
 T_clone(H) = O(H)     per edit, where H is independent of n
@@ -1370,7 +1371,7 @@ head-of-document single-character replacement):**
 
 **Sweet spot: a few hundred to a few thousand zones.**  In this range the dirty
 window is narrow enough while scaffold overhead remains negligible, yielding
-~10× speedup.  Above ~10 000 zones, the scaffold cost (primarily the linear
+~10× speedup.  Above ~10 000 zones, the scaffold cost (primarily the single-pass
 scan in `findDirtyRange` and per-zone object creation in `deferShiftZone`)
 consumes most of the savings.
 
