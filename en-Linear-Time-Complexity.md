@@ -635,8 +635,8 @@ Incremental parsing targets a fundamentally different cost model: after a
 document has been parsed once, subsequent _edits_ should cost proportional to
 the **changed region**, not the full document.
 
-The entry point is `updateIncrementalInternal` (incremental.ts:893) for a
-single-shot edit, or `createIncrementalSession` (incremental.ts:1058) for a
+The entry point is `updateIncrementalInternal` (incremental.ts:898) for a
+single-shot edit, or `createIncrementalSession` (incremental.ts:1063) for a
 stateful editing session that wraps it with adaptive strategy gating.
 
 **Variable definitions used throughout this section:**
@@ -668,16 +668,17 @@ flowchart LR
         S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8
     end
 
-    S3 -. "empty zones / tail gap" .-> FB["fullRebuild Θ(n)"]
+    S3 -. "empty zones / low zone / tail gap" .-> FB["fullRebuild Θ(n)"]
+    S2 -. "fingerprint mismatch" .-> FB
     S5 -. "budget exceeded" .-> FB
     S6 -. "signature mismatch" .-> FB
 ```
 
-`updateIncrementalInternal` (incremental.ts:893–1001) executes a fixed sequence
+`updateIncrementalInternal` (incremental.ts:898–1006) executes a fixed sequence
 of pipeline stages.  Each stage is analysed independently; no stage feeds back
 into an earlier one.
 
-#### 1. Edit validation — `assertValidEdit` (incremental.ts:804–828)
+#### 1. Edit validation — `assertValidEdit` (incremental.ts:809–833)
 
 Three checks:
 - Range bounds: O(1) comparisons.
@@ -704,21 +705,21 @@ cached via `getCachedOptionsFingerprint` (WeakMap lookup → O(1)).
 In the session path, options rarely change between edits, so the common case is
 **O(1)**.
 
-#### 3. Dirty range finding — `findDirtyRange` (incremental.ts:702–738)
+#### 3. Dirty range finding — `findDirtyRange` (incremental.ts:707–738)
 
 Linear scan of `prevZones` to find the first zone whose range overlaps
 `[edit.startOffset, edit.oldEndOffset)`.  The scan touches each zone at most
 once → **O(Z)**.
 
 After overlap detection the range is expanded by `LEFT_LOOKBEHIND_ZONES = 1`
-(incremental.ts:322) on the left.  The right boundary is the last overlapping
+(incremental.ts:327) on the left.  The right boundary is the last overlapping
 zone.
 
 ```text
 T_dirtyFind(Z) = O(Z)
 ```
 
-#### 4. Dirty window reparse — `reparseDirtyWindowUntilStable` (incremental.ts:740–800)
+#### 4. Dirty window reparse — `reparseDirtyWindowUntilStable` (incremental.ts:745–803)
 
 This is the critical path.  The function parses the slice
 `newSource[dirtyStartNew..dirtyEndNew]` and checks whether the right boundary
@@ -736,13 +737,13 @@ W_1, W_2, …, W_k.  Each W_i ≥ W_{i−1} because the window only grows.  The
 cumulative reparsed byte count is therefore Σ_{i=1}^{k} W_i — a potential
 O(k · W_k) quadratic term.
 
-**But**: the cumulative budget guard (incremental.ts:769) enforces:
+**But**: the cumulative budget guard (incremental.ts:774) enforces:
 
 ```text
-cumulativeBudget = Math.max(newSource.length * 2, 1024)          // line 942
+cumulativeBudget = Math.max(newSource.length * 2, 1024)          // line 947
 ```
 
-At line 769 the loop checks `nextCumulativeReparsedBytes > cumulativeBudget`.
+At line 774 the loop checks `nextCumulativeReparsedBytes > cumulativeBudget`.
 Once exceeded, the function returns `budgetExceeded = true` immediately, and
 `updateIncrementalInternal` falls back to `fullRebuild()` — which is a fresh
 `parseIncremental(newSource)`, itself O(n) (proven in §1.2).
@@ -755,12 +756,12 @@ O(n).  In either path:
 T_reparse(n) ≤ O(n)
 ```
 
-#### 5. Seam probe — `isSafeRightReuse` (incremental.ts:475–522)
+#### 5. Seam probe — `isSafeRightReuse` (incremental.ts:480–528)
 
 Validates that the zones to the right of the dirty window can be reused without
 re-parsing.  Detailed analysis follows in the next section.
 
-#### 6. Lazy delta shifting — `deferShiftZone` per right zone (incremental.ts:988)
+#### 6. Lazy delta shifting — `deferShiftZone` per right zone (incremental.ts:993)
 
 Each surviving right zone is wrapped with a deferred offset delta.  Per-zone
 cost is O(1) (see §Lazy delta shifting cost model below).
@@ -769,7 +770,7 @@ cost is O(1) (see §Lazy delta shifting cost model below).
 T_shift(Z_right) = O(Z − z_dirty)
 ```
 
-#### 7. Document assembly (incremental.ts:990–1000)
+#### 7. Document assembly (incremental.ts:993–1005)
 
 ```js
 const nextRawZones = [...leftZones, ...dirtyZones, ...rightZones];
@@ -794,18 +795,18 @@ n = `newSource.length`.
 **Proof.**
 
 1. The cumulative byte counter `cumulativeReparsedBytes` is initialised to 0
-   at line 888 of `updateIncrementalInternal` (via the local variable).
+   at line 907 of `updateIncrementalInternal` (via the local variable).
 
 2. Each iteration of `reparseDirtyWindowUntilStable` adds the current window
-   width `reparsedWindowSize` to the counter (line 768).
+   width `reparsedWindowSize` to the counter (line 773).
 
-3. Before parsing, the guard at line 769 checks:
+3. Before parsing, the guard at line 774 checks:
    ```
    if (nextCumulativeReparsedBytes > cumulativeBudget) return { budgetExceeded: true, … }
    ```
-   where `cumulativeBudget = Math.max(newSource.length * 2, 1024)` (line 942).
+   where `cumulativeBudget = Math.max(newSource.length * 2, 1024)` (line 947).
 
-4. If the guard fires, the caller (`updateIncrementalInternal`, line 960)
+4. If the guard fires, the caller (`updateIncrementalInternal`, line 970)
    invokes `fullRebuild()`, which is a single full-document parse — O(n) by
    the analysis of §1.2.
 
@@ -820,14 +821,14 @@ T_reparse(n) ≤ O(n)
 ```
 
 **Worst-case trigger.**  The budget fires when every zone boundary in the dirty
-window is "just unstable" — the right-boundary check at lines 784–790 fails
+window is "just unstable" — the right-boundary check at lines 791–793 fails
 each time, forcing one more zone into the window.  Even in this pathological
 case, the budget caps total work at 2n before falling back to a fresh O(n)
 parse.  The combined cost is O(n) + O(n) = O(n). ∎
 
 ### Seam probe bounded cost
 
-`isSafeRightReuse` (incremental.ts:475–522) re-parses a small window around
+`isSafeRightReuse` (incremental.ts:480–528) re-parses a small window around
 the seam (the boundary between dirty zones and reused right zones) and compares
 the result against the old zones via structural signatures.
 
@@ -835,11 +836,11 @@ the result against the old zones via structural signatures.
 
 ```text
 probeZoneCount      = min(RIGHT_REUSE_PROBE_ZONES, oldRightZones.length)
-                    = min(2, oldRightZones.length)                     // line 485
+                    = min(2, oldRightZones.length)                     // line 491
 
 probeWindowZones    = min(probeZoneCount + RIGHT_REUSE_PROBE_EXTRA_ZONES,
                           oldRightZones.length)
-                    = min(probeZoneCount + 1, oldRightZones.length)    // line 487–489
+                    = min(probeZoneCount + 1, oldRightZones.length)    // line 493–495
 ```
 
 So the probe covers at most **3 old zones** mapped to new-source offsets.
@@ -853,16 +854,16 @@ After parsing, the probe compares at most `probeZoneCount` (≤ 2) zones by
 structural signature.  The signature budget is:
 
 ```text
-RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096        // line 327
+RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096        // line 332
 ```
 
-Initialised at line 504:
+Initialised at line 510:
 ```js
 const signatureBudget: SignatureBudget = { remaining: 4096 };
 ```
 
-`nodeSignature` (incremental.ts:404–446) consumes 1 budget unit per node
-(line 405).  If the budget reaches 0, signature computation returns `undefined`
+`nodeSignature` (incremental.ts:409–451) consumes 1 budget unit per node
+(line 410).  If the budget reaches 0, signature computation returns `undefined`
 and the probe bails — forcing a full rebuild.
 
 Per node, `nodeSignature` calls `fnvFeedStringBounded` (hash.ts:36–49) which
@@ -876,8 +877,8 @@ T_signature_total   ≤ O(4096) = O(1)  (constant budget)
 ```
 
 Old-zone signatures are typically **cached** (WeakMap `zoneSignatureCache`,
-incremental.ts:339) from the initial `parseIncremental` call (line 840), so
-`zoneSignature(expected)` at line 515 is O(1).
+incremental.ts:344) from the initial `parseIncremental` call (line 850), so
+`zoneSignature(expected)` at line 521 is O(1).
 
 **Probe reparse cost.**
 
@@ -887,7 +888,7 @@ very large zones, W_probe can approach n.
 
 This is acceptable because the probe's reparsed bytes are **not** added to the
 `cumulativeBudget` counter of `reparseDirtyWindowUntilStable` (it is tracked
-separately as `probeSliceBytes`), but the full-rebuild fallback at line 985
+separately as `probeSliceBytes`), but the full-rebuild fallback at line 989
 exceeds O(n) for the reparse plus O(n) for the fallback rebuild:
 
 ```text
@@ -911,7 +912,7 @@ per `updateIncrementalInternal` invocation.
 
 In the session path, if `options` is `undefined` (the common case — options
 don't change between edits), `nextParseOptionsSnapshot` reuses `doc.parseOptions`
-directly (line 911) — **no clone at all**.
+directly (line 916) — **no clone at all**.
 
 ```text
 T_clone(H) = O(H)     per edit, where H is independent of n
@@ -924,7 +925,7 @@ When right zones survive reuse, their source offsets must be shifted by
 in every right zone would cost O(total_nodes_in_right_zones) — potentially
 O(n).  The implementation defers this work.
 
-**`deferShiftZone`** (incremental.ts:630–646):
+**`deferShiftZone`** (incremental.ts:635–649):
 
 1. `pendingShiftDeltas.get(zone)` — WeakMap lookup → O(1).
 2. Creates a new `Zone` object with shifted `startOffset`/`endOffset` but the
@@ -937,9 +938,9 @@ T_deferShift_per_zone = O(1)
 T_deferShift_total    = O(Z_right) = O(Z − z_dirty)
 ```
 
-**`materializeZone`** (incremental.ts:648–676):
+**`materializeZone`** (incremental.ts:653–664):
 
-Triggered lazily when a consumer first accesses `doc.zones` (line 677).
+Triggered lazily when a consumer first accesses `doc.zones` (line 682).
 Calls `shiftNode` on every node in the zone.  `shiftNode` uses an iterative
 explicit stack, visiting every node in the subtree once:
 
@@ -954,7 +955,7 @@ materialization cost is **0**.
 
 If the consumer reads after _k_ successive edits, the accumulated deltas are
 composed: each `deferShiftZone` adds its delta to the existing pending delta
-(line 630–636).  Materialization still traverses each node exactly once,
+(line 635–649).  Materialization still traverses each node exactly once,
 applying the composed delta in a single pass:
 
 ```text
@@ -1043,7 +1044,7 @@ squarely in the sweet spot.
 
 ### Low-zone guard (1.2.4+)
 
-When `prevZones.length ≤ 1` (incremental.ts:937), the incremental path has no
+When `prevZones.length ≤ 1` (incremental.ts:942), the incremental path has no
 reusable zone boundaries — the dirty window is the entire document.  In this
 case the `findDirtyRange` + `seam probe` + `assemble` overhead is pure waste.
 
@@ -1055,31 +1056,31 @@ parse.
 
 ### Session adaptive strategy complexity
 
-`createIncrementalSession` (incremental.ts:1058–1242) wraps
+`createIncrementalSession` (incremental.ts:1063–1247) wraps
 `tryUpdateIncrementalInternal` with an adaptive strategy layer.
 
-**`applyEdit`** (incremental.ts:1175–1238):
+**`applyEdit`** (incremental.ts:1180–1240):
 
 | Step | Cost | Code location |
 |------|------|---------------|
-| Strategy check (`strategy === "full-only"`) | O(1) | line 1183 |
-| Edit ratio computation | O(1) | lines 1187–1189 |
-| Ratio gate (`editRatio > maxEditRatioForIncremental`) | O(1) | line 1189 |
-| Cooldown gate (`preferFullMode && cooldownRemaining > 0`) | O(1) | lines 1195–1199 |
-| `tryUpdateIncrementalInternal` call | T_edit | line 1206 |
-| Timing: `now()` before + after | O(1) | lines 1205, 1211 |
-| `recordBounded(incrementalDurations, …)` | O(1) | line 1211 |
-| `recordBounded(fallbackMarks, …)` | O(1) | line 1215 |
-| `maybeAdaptPolicy()` | see below | line 1217 |
+| Strategy check (`strategy === "full-only"`) | O(1) | line 1185 |
+| Edit ratio computation | O(1) | lines 1190–1192 |
+| Ratio gate (`editRatio > maxEditRatioForIncremental`) | O(1) | line 1194 |
+| Cooldown gate (`preferFullMode && cooldownRemaining > 0`) | O(1) | lines 1200–1204 |
+| `tryUpdateIncrementalInternal` call | T_edit | line 1212 |
+| Timing: `now()` before + after | O(1) | lines 1210, 1215 |
+| `recordBounded(incrementalDurations, …)` | O(1) | line 1216 |
+| `recordBounded(fallbackMarks, …)` | O(1) | line 1221 |
+| `maybeAdaptPolicy()` | see below | line 1222 |
 
-**`maybeAdaptPolicy`** (incremental.ts:1143–1170):
+**`maybeAdaptPolicy`** (incremental.ts:1148–1175):
 
 - Early exit if `strategy !== "auto"` → O(1).
 - `average(fallbackMarks)` iterates at most `sampleWindowSize` elements →
   O(sampleWindowSize).
 - `average(incrementalDurations)` and `average(fullDurations)` → same bound.
 - `sampleWindowSize` is bounded by session options (default **24**,
-  incremental.ts:1079); the `recordBounded` helper at line 1107 enforces
+  incremental.ts:1084); the `recordBounded` helper at line 1112 enforces
   `bucket.length ≤ sampleWindowSize` by shifting excess entries.
 
 ```text
@@ -1121,11 +1122,11 @@ path.
 
 **Construction.**  A document where every zone's last node is a partial tag that
 can absorb content from the next zone.  Each expansion step adds one zone, and
-the right-boundary stability check (incremental.ts:788) fails every time.
+the right-boundary stability check (incremental.ts:793) fails every time.
 
 **Analysis.**  Expansion proceeds until either:
 - The boundary stabilises (loop terminates), or
-- `cumulativeReparsedBytes > cumulativeBudget = max(2n, 1024)` (line 769).
+- `cumulativeReparsedBytes > cumulativeBudget = max(2n, 1024)` (line 774).
 
 Window widths form an increasing sequence W_1 < W_2 < … < W_k.  Even without
 overlap, Σ W_i ≤ 2n before the budget fires.  The subsequent `fullRebuild()` is
@@ -1144,14 +1145,14 @@ prevents the sum from exceeding 2n.
 An edit touches zone 1; zones 2–3 are right candidates.  The probe window spans
 min(3, 2) = 2 zones of width ≈ 2n/3.
 
-> **1.2.4 note:** The low-zone guard (incremental.ts:937) diverts
+> **1.2.4 note:** The low-zone guard (incremental.ts:942) diverts
 > `prevZones.length ≤ 1` to full rebuild before the probe is reached.
 > Therefore the degenerate case of a _single_ giant zone never hits the seam
 > probe in practice.  However, Z = 2–3 still reaches the probe with large
 > windows.
 
 **Analysis.**  Probe reparse: O(2n/3) = O(n).  Signature comparison: bounded by
-`RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096` nodes (line 327), each costing
+`RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096` nodes (line 332), each costing
 O(1) via `fnvFeedStringBounded` (hash.ts:36–49, bounded to 64 characters).
 Signature cost = O(4096) = O(1).
 
@@ -1166,7 +1167,7 @@ full-rebuild fallback caps the total at O(n).
 #### 3. Maximum fingerprint mismatch: every edit brings new options
 
 **Construction.**  The caller passes a different `parseOptions` object on every
-`applyEdit` call, causing the fingerprint check (incremental.ts:905–930) to
+`applyEdit` call, causing the fingerprint check (incremental.ts:910–935) to
 detect a mismatch every time.
 
 **Analysis.**  Mismatch triggers `fullRebuild()` immediately — before any dirty

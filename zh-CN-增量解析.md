@@ -269,7 +269,9 @@ flowchart TD
     RP --> BG{"扩展字节<br/>超预算?"}
     BG -->|是| BG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
-    BG -->|否| SP{"右接缝<br/>seam probe<br/>通过?"}
+    BG -->|否| RZ{"有右侧<br/>zone 待复用?"}
+    RZ -->|否| AS
+    RZ -->|是| SP{"右接缝<br/>seam probe<br/>通过?"}
     SP -->|否| SP1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
     SP -->|是| AS["拼接：左侧原样 +<br/>重解析结果 +<br/>右侧惰性 delta 平移"]
@@ -429,14 +431,14 @@ zone 不是越多越好——每个 zone 都有签名计算、assembly 拼接、
 ```mermaid
 flowchart TD
     N["顶层节点序列"] --> IS{"节点是<br/>raw / block?"}
-    IS -->|是| HB["硬边界：独占 zone"]
-    IS -->|否| ACC["累积到软 zone"]
-    ACC --> CAP{"节点数<br/>≥ softNodeCap?"}
-    CAP -->|是| FLUSH["切分：flush 当前软 zone"]
-    FLUSH --> ACC
-    CAP -->|否| NEXT["继续累积"]
-    NEXT --> IS
+    IS -->|是| FH["flush 已累积软 zone"]
+    FH --> HB["硬边界：独占 zone"]
     HB --> IS
+    IS -->|否| ACC["累积到当前软 zone"]
+    ACC --> CAP{"累积节点数<br/>≥ softNodeCap?"}
+    CAP -->|是| FS["flush 当前软 zone"]
+    FS --> IS
+    CAP -->|否| IS
 ```
 
 ## 常见坑（踩一次就会记住）

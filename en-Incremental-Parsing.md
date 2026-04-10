@@ -256,7 +256,9 @@ flowchart TD
     RP --> BG{"expansion bytes<br/>over budget?"}
     BG -->|yes| BG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
-    BG -->|no| SP{"right-seam<br/>probe passes?"}
+    BG -->|no| RZ{"right-side zones<br/>to reuse?"}
+    RZ -->|no| AS
+    RZ -->|yes| SP{"right-seam<br/>probe passes?"}
     SP -->|no| SP1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
 
     SP -->|yes| AS["assemble: left as-is +<br/>reparsed result +<br/>right lazy delta shift"]
