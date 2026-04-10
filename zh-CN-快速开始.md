@@ -76,7 +76,7 @@ const plain = dsl.strip("Hello $$bold(world)$$!");
 
 ### 4. 使用简写语法（1.3 起）
 
-如果你的场景不需要 `$$...$$` 包裹，可以启用隐式 inline 简写：
+在 inline 标签参数内部，可以省略 `$$...$$` 包裹，使用 `tag(...)` 简写：
 
 ```ts
 const dsl = createParser({
@@ -86,10 +86,12 @@ const dsl = createParser({
     implicitInlineShorthand: true,   // 或 ["bold", "italic"] 白名单
 });
 
-const tokens = dsl.parse("Hello bold(world)!");
-// 等价于 "Hello $$bold(world)$$!"
+const tokens = dsl.parse("$$bold(Hello italic(world))$$");
+// 等价于 "$$bold(Hello $$italic(world)$$)$$"
+// 简写只在 inline 参数内部生效，根级仍需完整语法
 ```
 
+- 简写仅在 inline 参数上下文内生效，根级文本不会触发简写
 - 完整 DSL 语法（`$$tag(...)$$`）始终优先于简写
 - 字面括号用 `\(` / `\)` 转义
 - 仅 `handlers` 中注册的 inline 标签会被识别

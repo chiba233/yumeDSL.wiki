@@ -75,7 +75,7 @@ Useful for search indexing, plain-text previews, or accessibility fallbacks.
 
 ### 4. Use shorthand syntax (since 1.3)
 
-If your scenario doesn't need the `$$...$$` wrapper, enable implicit inline shorthand:
+Inside inline tag arguments, you can omit the `$$...$$` wrapper and use `tag(...)` shorthand:
 
 ```ts
 const dsl = createParser({
@@ -85,10 +85,12 @@ const dsl = createParser({
     implicitInlineShorthand: true,   // or ["bold", "italic"] for allowlist
 });
 
-const tokens = dsl.parse("Hello bold(world)!");
-// equivalent to "Hello $$bold(world)$$!"
+const tokens = dsl.parse("$$bold(Hello italic(world))$$");
+// equivalent to "$$bold(Hello $$italic(world)$$)$$"
+// shorthand only works inside inline args, root level still needs full syntax
 ```
 
+- Shorthand only activates inside inline argument context, not at root level
 - Full DSL syntax (`$$tag(...)$$`) always takes priority over shorthand
 - Literal parentheses use `\(` / `\)` escape
 - Only inline tags registered in `handlers` are recognized
