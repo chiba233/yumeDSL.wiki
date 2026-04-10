@@ -13,9 +13,9 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 
 感谢 Claude 和 Codex 在设计与实现过程中不厌其烦地陪我反复打磨方案。
 
-### Test Coverage (v1.1.8)
+### Test Coverage (v1.2.6)
 
-Overall: 96.02% statements, 92.52% branches, 100% functions across runtime source files. 323 test cases across 13 suites covering parsing, position tracking, traversal, serialization, stable IDs, zones, deprecations, deep nesting, dist smoke checks, and type checking. Run pnpm run test:coverage to regenerate; HTML report at coverage/index.html.
+Overall: 98.35% statements, 92.38% branches, 96.66% functions across runtime source files (lines: 98.35%). Coverage includes parsing, position tracking, traversal, serialization, stable IDs, zones, deprecations, deep nesting, dist smoke checks, incremental parsing, and type checking. Run `pnpm run test:coverage` to regenerate; HTML report at `coverage/index.html`.
 
 ## English
 
