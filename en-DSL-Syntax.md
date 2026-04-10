@@ -196,3 +196,183 @@ Backslash `\` is the default escape character:
 | `\*end$$` | `*end$$` | Prevent block close marker |
 
 The escape character itself can be changed via `SyntaxConfig.escapeChar`. See [Custom Syntax](en-Custom-Syntax).
+
+---
+
+## Graceful degradation rules
+
+The parser never crashes or throws on malformed input. All unexpected patterns **degrade to literal plain text**, with errors reported when possible.
+
+### Overview
+
+| Situation | Behavior | Error code |
+|-----------|----------|------------|
+| Handler doesn't implement the form user wrote | Entire markup degrades to plain text | None (silent) |
+| Tag not registered (not in handlers) | Parsed as inline form | None |
+| Nesting exceeds `depthLimit` | Tag head degrades to plain text | `DEPTH_LIMIT` |
+| Unbalanced brackets (missing close bracket) | Forced inline child frame, character-by-character scan | Depends on inner state |
+| Close marker missing (EOF without close) | Content falls back to plain text | `INLINE_NOT_CLOSED` / `RAW_NOT_CLOSED` / `BLOCK_NOT_CLOSED` |
+| `%end$$` / `*end$$` malformed | Content falls back to plain text | `RAW_CLOSE_MALFORMED` / `BLOCK_CLOSE_MALFORMED` |
+| Stray `)$$` with no matching open | Output as plain text | `UNEXPECTED_CLOSE` |
+
+---
+
+### Form mismatch degradation
+
+When a handler only declares some forms, writing an undeclared form → entire markup degrades to literal text, no error.
+
+```
+// handler only declares raw
+code: { raw: (arg, content) => ... }
+
+// user writes inline form → degrades to plain text
+$$code(hello world)$$
+→ plain text output: "$$code(hello world)$$"
+```
+
+Decision rules (`supportsInlineForm` table, first match wins top-to-bottom):
+
+| Condition | Result |
+|-----------|--------|
+| Global `allowInline = false` | Reject inline |
+| Handler missing + tag **not registered** | Allow inline (passthrough) |
+| Handler missing + tag **is registered** | Reject (filtered out by `allowForms`) |
+| Handler declares `inline` | Allow |
+| Handler only declares `raw` and/or `block` | Reject |
+| Handler is empty `{}` | Allow (passthrough) |
+
+---
+
+### ⚠️ Nesting raw / block tags inside inline arguments
+
+**This is the most common gotcha.** To nest a raw or block tag inside an inline argument, the handler **must also declare `inline`**.
+
+#### Why
+
+The inline argument scanner advances character-by-character and checks every nested tag against `supportsInlineForm` before pushing a child frame. Only tags that pass this check enter the child frame; only inside the child frame can the parser see `)%` or `)*` to switch to the raw / block branch.
+
+```
+                    ┌── must pass supportsInlineForm ──┐
+                    │                                   │
+$$bold( ... $$code(arg)%...%end$$ ... )$$
+              │
+              └── code only has raw, no inline
+                  → can't enter child frame → entire $$code(...)%...%end$$ becomes plain text
+```
+
+#### Wrong
+
+```ts
+// ❌ code only has raw → degrades to plain text when nested inside inline args
+const handlers = {
+    bold: { inline: (tokens) => ({ type: "bold", value: tokens }) },
+    code: { raw: (arg, content) => ({ type: "code", value: content }) },
+};
+
+// $$bold(before $$code(ts)%const x = 1;%end$$ after)$$
+// → code section inside bold becomes plain text
+```
+
+#### Correct
+
+```ts
+// ✅ code also declares inline → parser enters child frame, then sees )% and switches to raw
+const handlers = {
+    bold: { inline: (tokens) => ({ type: "bold", value: tokens }) },
+    code: {
+        inline: (tokens) => ({ type: "code", value: tokens }),  // ← add this
+        raw: (arg, content) => ({ type: "code", value: content }),
+    },
+};
+```
+
+> **Note:** The `inline` handler doesn't need complex logic — it's just a "ticket" to let the parser push a child frame for that tag. If your tag doesn't semantically need an inline form, the inline handler can return a fallback output (e.g., echo the text as-is).
+
+Same applies to block tags nested inside inline arguments — they also need `inline` declared:
+
+```ts
+// ✅ warn declares inline + block → can nest block form inside inline args
+warn: {
+    inline: (tokens) => ({ type: "warn", value: tokens }),
+    block: (arg, content) => ({ type: "warn", value: content }),
+}
+```
+
+---
+
+### Nesting depth limit
+
+When depth exceeds `depthLimit` (default 50), the tag head degrades to plain text with a `DEPTH_LIMIT` error. Outer tags are unaffected.
+
+```
+// with depthLimit: 3
+$$a($$b($$c($$d(too deep)$$)$$)$$)$$
+                 ^^^^^^^^^^^^^^^^
+                 degrades to plain text "$$d(too deep)$$"
+```
+
+Shorthand form also respects `depthLimit` (fixed in 1.3.1).
+
+---
+
+### Unbalanced brackets (fixed in 1.3.2)
+
+When brackets inside the argument region don't balance (e.g., raw parentheses in content, or a missing close bracket), the fast argument-close scanner fails. In this case:
+
+- The tag does **not** degrade entirely to plain text
+- A forced inline child frame scans character-by-character for the real close token (`)$$`)
+- Only the innermost unbalanced tag is affected; outer tags are preserved
+
+```
+$$bold(Hello $$italic(world)$$)$$
+→ normal parse ✅
+
+$$bold(Hello $$italic(world)$$ )$$
+                               ^ extra space but brackets balance → normal ✅
+
+$$bold(some text with ( inside)$$
+                       ^ raw bracket → forced inline fallback → bold still closes correctly ✅
+```
+
+---
+
+### Unclosed tags
+
+Tag opened but no close marker found before EOF:
+
+- **inline**: content falls back to plain text, reports `INLINE_NOT_CLOSED`
+- **raw**: content falls back to plain text, reports `RAW_NOT_CLOSED`
+- **block**: content falls back to plain text, reports `BLOCK_NOT_CLOSED`
+- **shorthand**: content falls back to plain text, reports `SHORTHAND_NOT_CLOSED`
+
+```
+$$bold(never closed
+→ plain text: "$$bold(never closed"
+→ error: INLINE_NOT_CLOSED
+```
+
+---
+
+### Malformed close markers
+
+`%end$$` / `*end$$` not on its own line:
+
+```
+$$code(ts)%
+const x = 1;  %end$$     ← not at line start
+%end$$                     ← correct position
+```
+
+Reports `RAW_CLOSE_MALFORMED` / `BLOCK_CLOSE_MALFORMED`, content falls back to plain text.
+
+---
+
+### Stray close markers
+
+`)$$` appearing without a matching open:
+
+```
+Hello )$$ world
+→ plain text: "Hello )$$ world"
+→ error: UNEXPECTED_CLOSE
+```

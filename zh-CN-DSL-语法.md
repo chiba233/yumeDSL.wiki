@@ -44,12 +44,12 @@ yume-dsl-rich-text 的标签语法一共三种形式。记住下面这张图就�
 
 ### 一句话对比
 
-| 形式     | 语法                       | 内容递归解析？ | 关闭方式          | 典型用途       |
-|--------|--------------------------|---------|---------------|------------|
-| Inline | `$$tag(content)$$`       | 是       | `)$$` 在文本流中   | 粗体、链接、行内标注 |
-| Inline 简写 | `tag(content)` | 是       | `)` 在文本流中     | 同上（需启用 `implicitInlineShorthand`，1.3 起） |
-| Raw    | `$$tag(arg)% ... %end$$` | 否       | `%end$$` 独占一行 | 代码、数学公式    |
-| Block  | `$$tag(arg)* ... *end$$` | 是       | `*end$$` 独占一行 | 提示框、折叠区块   |
+| 形式        | 语法                       | 内容递归解析？ | 关闭方式          | 典型用途                                    |
+|-----------|--------------------------|---------|---------------|-----------------------------------------|
+| Inline    | `$$tag(content)$$`       | 是       | `)$$` 在文本流中   | 粗体、链接、行内标注                              |
+| Inline 简写 | `tag(content)`           | 是       | `)` 在文本流中     | 同上（需启用 `implicitInlineShorthand`，1.3 起） |
+| Raw       | `$$tag(arg)% ... %end$$` | 否       | `%end$$` 独占一行 | 代码、数学公式                                 |
+| Block     | `$$tag(arg)* ... *end$$` | 是       | `*end$$` 独占一行 | 提示框、折叠区块                                |
 
 ---
 
@@ -196,3 +196,187 @@ $$tag(a\|b | c)$$
 | `\*end$$` | `*end$$` | 防止被当成 block 关闭标记 |
 
 转义字符本身可以通过 `SyntaxConfig.escapeChar` 换成别的。详见 [自定义语法](zh-CN-自定义语法)。
+
+---
+
+## 优雅降级规则
+
+解析器在任何异常情况下都不会崩溃或抛出异常。所有不符合预期的输入都会被**降级为字面纯文本**，并在可能时报告错误。
+
+### 总览
+
+| 情况                       | 行为                  | 错误码                                                         |
+|--------------------------|---------------------|-------------------------------------------------------------|
+| handler 未实现用户写的形式        | 整段标记降级为纯文本          | 无（静默降级）                                                     |
+| 标签未注册（不在 handlers 中）     | 按 inline 形式尝试解析     | 无                                                           |
+| 嵌套超过 `depthLimit`        | 标签头降级为纯文本           | `DEPTH_LIMIT`                                               |
+| 括号不配平（漏写闭合括号）            | 强制进入 inline 子帧逐字符扫描 | 视内层情况而定                                                     |
+| 关闭标记缺失（到 EOF 未闭合）        | 内容回退为纯文本            | `INLINE_NOT_CLOSED` / `RAW_NOT_CLOSED` / `BLOCK_NOT_CLOSED` |
+| `%end$$` / `*end$$` 格式错误 | 内容回退为纯文本            | `RAW_CLOSE_MALFORMED` / `BLOCK_CLOSE_MALFORMED`             |
+| 出现孤立的 `)$$`              | 当纯文本输出              | `UNEXPECTED_CLOSE`                                          |
+
+---
+
+### 形式不匹配降级
+
+handler 只声明了部分形式时，用户写了未声明的形式 → 整段标记降级为字面文本，不报错。
+
+```
+// handler 只声明了 raw
+code: { raw: (arg, content) => ... }
+
+// 用户写了 inline 形式 → 降级为纯文本
+$$code(hello world)$$
+→ 输出纯文本: "$$code(hello world)$$"
+```
+
+判定规则（`supportsInlineForm` 决策表，从上往下第一条命中即停止）：
+
+| 条件                             | 结果                      |
+|--------------------------------|-------------------------|
+| 全局 `allowInline = false`       | 拒绝 inline               |
+| handler 不存在 + 标签**未注册**        | 允许 inline（透传）           |
+| handler 不存在 + 标签**已注册**        | 拒绝（被 `allowForms` 过滤掉了） |
+| handler 声明了 `inline`           | 允许                      |
+| handler 只声明了 `raw` 和/或 `block` | 拒绝                      |
+| handler 是空对象 `{}`              | 允许（透传）                  |
+
+---
+
+### ⚠️ 在 inline 参数区内嵌套 raw / block 标签
+
+**这是最常见的"坑"。** raw / block 标签要嵌套在 inline 参数区内，handler **必须同时声明 `inline`**。
+
+#### 原因
+
+inline 参数区的子扫描逐字符前进，遇到嵌套标签时先检查该标签是否支持 inline 形式（`supportsInlineForm`
+）。只有通过检查的标签才能进入子帧；进入子帧后，解析器才有机会看到 `)%` 或 `)*` 从而切换到 raw / block 分支。
+
+```
+                    ┌── 必须先通过 supportsInlineForm ──┐
+                    │                                    │
+$$bold( ... $$code(arg)%...%end$$ ... )$$
+              │                                    
+              └── code 只有 raw，没有 inline            
+                  → 进不了子帧 → 整段 $$code(...)%...%end$$ 变纯文本
+```
+
+#### 错误示范
+
+```ts
+// ❌ code 只有 raw → 嵌套在 inline 参数区内时全部降级为纯文本
+const handlers = {
+    bold: {inline: (tokens) => ({type: "bold", value: tokens})},
+    code: {raw: (arg, content) => ({type: "code", value: content})},
+};
+
+// $$bold(前面 $$code(ts)%const x = 1;%end$$ 后面)$$
+// → bold 的 children 里 code 那段变成了纯文本
+```
+
+#### 正确做法
+
+```ts
+// ✅ code 加上 inline 声明 → 解析器能进入子帧，然后识别 )% 切换到 raw
+const handlers = {
+    bold: {inline: (tokens) => ({type: "bold", value: tokens})},
+    code: {
+        inline: (tokens) => ({type: "code", value: tokens}),  // ← 加这个
+        raw: (arg, content) => ({type: "code", value: content}),
+    },
+};
+```
+
+> **注意：** `inline` handler 不需要做什么复杂逻辑——它只是一个"门票"，让解析器允许该标签进入 inline 子帧。如果你的标签在语义上不该有
+> inline 形式，可以让 inline handler 返回一个降级输出（比如原样输出文本）。
+
+同理，block 标签要嵌套在 inline 参数区内，也需要声明 `inline`：
+
+```ts
+// ✅ warn 同时声明了 inline 和 block → 可以嵌套在 inline 参数区内使用 block 形式
+warn: {
+    inline: (tokens) => ({type: "warn", value: tokens}),
+        block
+:
+    (arg, content) => ({type: "warn", value: content}),
+}
+```
+
+---
+
+### 嵌套深度限制
+
+超过 `depthLimit`（默认 50）时，标签头降级为纯文本，报告 `DEPTH_LIMIT` 错误。外层标签不受影响。
+
+```
+// depthLimit: 3 时
+$$a($$b($$c($$d(too deep)$$)$$)$$)$$
+                 ^^^^^^^^^^^^^^^^
+                 这段降级为纯文本 "$$d(too deep)$$"
+```
+
+shorthand 形式同样受 `depthLimit` 约束（1.3.1 修复）。
+
+---
+
+### 括号不配平（1.3.2 修复）
+
+当参数区域内的括号不配平时（如内容中包含裸括号、或漏写闭合括号），解析器无法通过快速扫描找到参数区结束位置。此时：
+
+- **不会**把整个标签退化为纯文本
+- 强制进入 inline 子帧，逐字符扫描寻找真正的关闭标记（`)$$`）
+- 只有最内层不配平的标签受影响，外层标签完整保留
+
+```
+$$bold(Hello $$italic(world)$$)$$
+→ 正常解析 ✅
+
+$$bold(Hello $$italic(world)$$ )$$
+                               ^ 多了空格但括号配平 → 正常 ✅
+
+$$bold(some text with ( inside)$$
+                       ^ 裸括号 → 强制 inline fallback → bold 仍然正确关闭 ✅
+```
+
+---
+
+### 未闭合标签
+
+标签打开后到 EOF 都没有找到关闭标记：
+
+- **inline**：内容回退为纯文本，报告 `INLINE_NOT_CLOSED`
+- **raw**：内容回退为纯文本，报告 `RAW_NOT_CLOSED`
+- **block**：内容回退为纯文本，报告 `BLOCK_NOT_CLOSED`
+- **shorthand**：内容回退为纯文本，报告 `SHORTHAND_NOT_CLOSED`
+
+```
+$$bold(never closed
+→ 纯文本: "$$bold(never closed"
+→ 错误: INLINE_NOT_CLOSED
+```
+
+---
+
+### 关闭标记格式错误
+
+`%end$$` / `*end$$` 如果不在独占一行的位置：
+
+```
+$$code(ts)%
+const x = 1;  %end$$     ← 不在行首
+%end$$                     ← 这才对
+```
+
+报告 `RAW_CLOSE_MALFORMED` / `BLOCK_CLOSE_MALFORMED`，内容回退为纯文本。
+
+---
+
+### 孤立关闭标记
+
+出现在没有对应开头的 `)$$`：
+
+```
+Hello )$$ world
+→ 纯文本: "Hello )$$ world"
+→ 错误: UNEXPECTED_CLOSE
+```
