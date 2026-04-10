@@ -47,7 +47,7 @@ flowchart TD
     H4 --> H4D[D unexpected endTag branch]
     H4 --> H4E[E args separator branch]
     H4 --> H4F[F tag-head branch]
-    H4 --> H4G[G inline parenDepth branch]
+    H4 --> H4G[G inline shorthand branch]
     H4 --> H4H[H text fallback branch]
     H4F --> H5[getTagCloserType]
     H5 --> H6[findTagArgClose scanner.ts]
@@ -93,11 +93,11 @@ The chart maps to concrete execution stages as follows:
 4. **Structural main-loop branches (`A` to `H`)**
    - `A` frame done: flush/pop/complete child or return root.
    - `B` escape sequence: emit `escape` node and advance.
-   - `C` inline argClose: local `)` handling with `parenDepth` + suffix checks (`)$$` / `)%` / `)*`).
+   - `C` inline argClose: when `inlineCloseToken !== null`, detects the frame's close token. For shorthand frames (`inlineCloseToken === tagClose`), a bare `)` closes the frame. For full DSL frames, `)` triggers suffix-based dispatch: `)$$` → inline close, `)%` → raw form, `)*` → block form.
    - `D` unexpected `endTag` in non-inline frame.
    - `E` args separator (`tagDivider`) handling.
    - `F` tag-head detection + form decision via `getTagCloserType` (`findTagArgClose` entry).
-   - `G` bare `(` tracking inside inline frames (`parenDepth++`).
+   - `G` inline shorthand recognition: when inside an inline frame and no tag-head matches, `readInlineShorthandStart` tries to match `name(` patterns for implicit inline shorthand.
    - `H` fallback text append.
 
 5. **Scanner helper stage (`scanner.ts`)**
@@ -120,11 +120,12 @@ Three places in this diagram are worth a second look — they are exactly the sp
 that turned the pre-1.1.2 O(n²) into Θ(n):
 
 - **Branch C (inline argClose) is fully resolved inside the main loop.** When it
-  sees `)`, it uses `parenDepth` together with the suffix (`$$` / `%` / `*`) to
-  decide on the spot whether this is an inline close, a raw form, or a block form.
-  There is no "scan ahead again to find the closer" step. Before 1.1.2 this used
-  to call `findInlineClose` / `findTagArgClose`, re-sweeping the tail at every
-  inline level — that was O(n·d) at depth _d_.
+  sees `)`, it checks the frame's `inlineCloseToken` to decide on the spot whether
+  this is a shorthand close (token = `)`), or for full DSL frames checks the suffix
+  (`$$` / `%` / `*`) to decide whether this is an inline close, a raw form, or a
+  block form. There is no "scan ahead again to find the closer" step. Before 1.1.2
+  this used to call `findInlineClose` / `findTagArgClose`, re-sweeping the tail at
+  every inline level — that was O(n·d) at depth _d_.
 - **`findTagArgClose` in Branch F still exists**, but it only runs once at the
   moment a new tag header appears, to decide its form. Total calls ≤ number of
   tag headers ≤ O(n), and each call is itself a single forward sweep, so the
@@ -156,7 +157,7 @@ first matches `tagClose` and then matches `endTag` starting at the same `i`
 (structural.ts:539, :549).
 
 Initial state: `stack = [root]`, where root is built by
-`makeFrame(text, 0, false, 0)` with `textEnd = 23` and `closingEndTag = null`.
+`makeFrame(text, 0, false, 0)` with `textEnd = 23` and `inlineCloseToken = null`.
 
 Legend for the table:
 
@@ -170,19 +171,19 @@ Legend for the table:
 
 | #  | frame | stack       | i₀ → i₁ | branch taken (line)                                                                                                                                                                                                                                                                                                                                                                                                                                                              | accumulated state of this frame                                                                  |
 |----|-------|-------------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
-| 1  | R     | [R]         | 0 → 1   | frame not done (488) → escape miss (518) → closingEndTag === null, skip inline argClose block (535) → unexpected endTag miss (non-inline branch) → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                              | R.buf = "h"                                                                                      |
+| 1  | R     | [R]         | 0 → 1   | frame not done (488) → escape miss (518) → inlineCloseToken === null, skip inline argClose block (535) → unexpected endTag miss (non-inline branch) → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                              | R.buf = "h"                                                                                      |
 | 2  | R     | [R]         | 1 → 2   | same path as #1, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                       | R.buf = "hi"                                                                                     |
 | 3  | R     | [R]         | 2 → 3   | same as above, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                         | R.buf = "hi "                                                                                    |
-| 4  | R     | [R]         | 3 → 7   | escape miss → closingEndTag null → unexpected endTag miss → `readTagStartInfo` matches `$$b(`: tagPrefix `$$` at 3, name `b` at 5, tagOpen `(` at 6. Then `getTagCloserType` → `findTagArgClose` decides this is the inline form → `tryPushInlineChild` (453): flushBuffer pushes [0,3) as text node "hi " into R.nodes, builds child frame `b` and pushes it; child has `b.i = info.argStart = 7`, `b.closingEndTag = ")$$"`, `b.tagStartI = 3`, `b.argStartI = 7`. Stack top is now `b`; next iteration starts on `b`. | R.nodes = [text "hi "]; R.buf cleared                                                            |
-| 5  | b     | [R, b]      | 7 → 8   | escape miss → closingEndTag !== null enters inline argClose block (535): startsWith(")", 7) → false → readTagStartInfo at 7 → 'w' is not tagPrefix → falls through to inline frame's `tagOpen` counter branch (`startsWith("(", 7)` → false) → appendBuf                                                                                                                                                                                                                          | b.buf = "w"                                                                                      |
+| 4  | R     | [R]         | 3 → 7   | escape miss → inlineCloseToken null → unexpected endTag miss → `readTagStartInfo` matches `$$b(`: tagPrefix `$$` at 3, name `b` at 5, tagOpen `(` at 6. Then `getTagCloserType` → `findTagArgClose` decides this is the inline form → `tryPushInlineChild` (453): flushBuffer pushes [0,3) as text node "hi " into R.nodes, builds child frame `b` and pushes it; child has `b.i = info.argStart = 7`, `b.inlineCloseToken = endTag` (i.e. `)$$`), `b.tagStartI = 3`, `b.argStartI = 7`. Stack top is now `b`; next iteration starts on `b`. | R.nodes = [text "hi "]; R.buf cleared                                                            |
+| 5  | b     | [R, b]      | 7 → 8   | escape miss → inlineCloseToken !== null enters inline argClose block (535): inlineCloseToken !== tagClose (full DSL frame), so enters suffix path; startsWith(")", 7) → false → falls through to tag-head check; readTagStartInfo at 7 → 'w' is not tagPrefix → inline shorthand miss → appendBuf                                                                                                                                                                                                                          | b.buf = "w"                                                                                      |
 | 6  | b     | [R, b]      | 8 → 9   | same path as #5, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                       | b.buf = "wo"                                                                                     |
-| 7  | b     | [R, b]      | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo matches `$$i(`: tagPrefix at 9, name `i` at 11, tagOpen at 12. `getTagCloserType` → `findTagArgClose` decides inline → `tryPushInlineChild`: flushBuffer pushes "wo" as text node into b.nodes; pushes child frame `i` with `i.i = 13`, `i.closingEndTag = ")$$"`, `i.tagStartI = 9`, `i.argStartI = 13`                                                                                                                          | b.nodes = [text "wo"]; b.buf cleared                                                              |
-| 8  | i     | [R, b, i]   | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' is not tagPrefix → tagOpen "(" miss → appendBuf                                                                                                                                                                                                                                                                                                                                                              | i.buf = "r"                                                                                      |
+| 7  | b     | [R, b]      | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo matches `$$i(`: tagPrefix at 9, name `i` at 11, tagOpen at 12. Since `b` is an inline frame (inlineCloseToken !== null), takes H1 path (no `getTagCloserType`) → `tryPushInlineChild`: flushBuffer pushes "wo" as text node into b.nodes; pushes child frame `i` with `i.i = 13`, `i.inlineCloseToken = endTag` (`)`$$`), `i.tagStartI = 9`, `i.argStartI = 13`                                                                                                                          | b.nodes = [text "wo"]; b.buf cleared                                                              |
+| 8  | i     | [R, b, i]   | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' is not tagPrefix → inline shorthand miss → appendBuf                                                                                                                                                                                                                                                                                                                                                              | i.buf = "r"                                                                                      |
 | 9  | i     | [R, b, i]   | 14 → 15 | same as #8, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                            | i.buf = "rl"                                                                                     |
 | 10 | i     | [R, b, i]   | 15 → 16 | same as #8, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                            | i.buf = "rld"                                                                                    |
-| 11 | i     | [R, b, i]   | 16 → 19 | escape miss → tagClose ")" at 16 hits (539), i.parenDepth === 0 → enters endTag check (549): startsWith(")$$", 16) → chars 16,17,18 = `)$$` → true → inline close path: flushBuffer pushes "rld" as text node into i.nodes → `stack.pop()` → `completeChild(i)`: closeStart = 16, nextI = closeStart + endTag.length = 19, pushes `factory.inline("i", i.nodes, meta)` into `b.nodes` and sets `b.i = 19`. Stack top returns to `b`. | frame `i` is gone; b.nodes = [text "wo", inline "i"(...)]                                        |
-| 12 | b     | [R, b]      | 19 → 22 | escape miss → tagClose ")" at 19 hits, b.parenDepth === 0 → endTag check: chars 19,20,21 = `)$$` → true → inline close: flushBuffer (b.buf empty, no-op) → pop → completeChild(b): closeStart = 19, nextI = 22, pushes `factory.inline("b", b.nodes, meta)` into R.nodes and sets R.i = 22                                                                                                                                                                                          | frame `b` is gone; R.nodes = [text "hi ", inline "b"(...)]                                        |
-| 13 | R     | [R]         | 22 → 23 | escape miss → closingEndTag null, skip inline argClose block → unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                                                                                          | R.buf = "!"                                                                                      |
+| 11 | i     | [R, b, i]   | 16 → 19 | escape miss → inlineCloseToken !== tagClose (full DSL frame); tagClose ")" at 16 hits, enters suffix check: startsWith(")$$", 16) → chars 16,17,18 = `)$$` → true → inline close path: `i.inlineCloseWidth = endTag.length = 3`, flushBuffer pushes "rld" as text node into i.nodes → `stack.pop()` → `completeChild(i)`: closeStart = 16, nextI = closeStart + 3 = 19, pushes `factory.inline("i", i.nodes, meta, false)` into `b.nodes` and sets `b.i = 19`. Stack top returns to `b`. | frame `i` is gone; b.nodes = [text "wo", inline "i"(...)]                                        |
+| 12 | b     | [R, b]      | 19 → 22 | escape miss → tagClose ")" at 19 hits; endTag check: chars 19,20,21 = `)$$` → true → inline close: `b.inlineCloseWidth = endTag.length = 3`, flushBuffer (b.buf empty, no-op) → pop → completeChild(b): closeStart = 19, nextI = 22, pushes `factory.inline("b", b.nodes, meta, false)` into R.nodes and sets R.i = 22                                                                                                                                                                                          | frame `b` is gone; R.nodes = [text "hi ", inline "b"(...)]                                        |
+| 13 | R     | [R]         | 22 → 23 | escape miss → inlineCloseToken null, skip inline argClose block → unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                                                                                          | R.buf = "!"                                                                                      |
 | 14 | R     | [R]         | 23      | `frame.i >= frame.textEnd` (488) hits → flushBuffer pushes "!" as text node into R.nodes → pop → returnKind === null → `return frame.nodes`                                                                                                                                                                                                                                                                                                                                       | R.nodes = [text "hi ", inline "b"(...), text "!"]                                                |
 
 The main loop runs **14 iterations total** to consume 23 source positions plus
@@ -269,8 +270,10 @@ Two independent O(n²) bottlenecks were eliminated:
    (scanner.ts) to pre-scan forward for the matching close. With _d_ nesting levels each scanning
    ~n characters, the worst case was O(n·d) = O(n²).
 
-   Now: inline child frames track a `parenDepth` counter (structural.ts, main loop) and check for
-   `)$$` / `)%` / `)*` at the current scan position — the comment at the push site says
+   Now: inline child frames use an `inlineCloseToken` field (structural.ts, main loop) that records
+   the exact token needed to close the frame — `endTag` (i.e. `)$$`) for full DSL inline, or
+   `tagClose` (i.e. `)`) for shorthand inline. The frame checks for its close token at the
+   current scan position — the comment at the push site says
    _"不需要预扫 findTagArgClose … 纯 inline 深嵌套保持 O(n)"_. The old `findInlineClose` /
    `findTagArgClose` functions still exist in scanner.ts but are **only** called from
    `getTagCloserType` (root/block-level form detection) and `findBlockClose` (block-close boundary
@@ -346,7 +349,9 @@ branch the top-of-stack frame enters at iteration T. We analyze all 8 branches (
 
 - **A2 (normal completion, lines 507–511):** The frame is a successful frame. `completeChild`
   sets `parent.i` to the right endpoint of the child frame's consumed range:
-  - inline: `parent.i = closeStart + endTag.length` (line 345).
+  - inline: `parent.i = closeStart + child.inlineCloseWidth` (line 361). For full DSL inline,
+    `inlineCloseWidth = endTag.length`; for shorthand, `inlineCloseWidth = tagClose.length`;
+    for shorthand interrupted by full DSL, `inlineCloseWidth = 0`.
   - rawArgs / blockArgs / blockContent: `parent.i` is already set to `nextI` by the respective
     push path (lines 609, 670), or the child frame's `[contentStart, closeStart)` naturally
     does not extend beyond the parent's textEnd.
@@ -357,16 +362,21 @@ branch the top-of-stack frame enters at iteration T. We analyze all 8 branches (
 (`readEscapedSequence` advances by ≥ 1). Single-frame advancement, no frame operations.
 
 **(C) Inline frame argClose detection (lines 535–695).** Fires only when
-`closingEndTag !== null`. Sub-branches:
+`inlineCloseToken !== null`. The frame model uses two fields — `inlineCloseToken` (the
+token that closes this frame) and `inlineCloseWidth` (how many source chars to consume on
+close). Sub-branches:
 
-- **C1 (parenDepth > 0, lines 540–545):** `frame.i += tagClose.length`. Decrements parenDepth,
-  consumes `)` as text. Single-frame advancement.
+- **C1 (shorthand frame, `inlineCloseToken === tagClose`, lines 618–625):**
+  If `startsWith(tagClose, i)`, the shorthand frame closes immediately:
+  `inlineCloseWidth = tagClose.length`, `flushBuffer` + `stack.pop()` + `completeChild`.
+  This is successful frame completion (same as A2). Single close-token match, no suffix check.
 
-- **C2 (endTag match → inline close, lines 549–554):** `flushBuffer` + `stack.pop()` +
-  `completeChild`. This is successful frame completion (same as A2). `completeChild` sets
-  `parent.i = closeStart + endTag.length`.
+- **C2 (full DSL frame, endTag match → inline close, lines 629–636):**
+  `startsWith(endTag, i)` → `inlineCloseWidth = endTag.length`, `flushBuffer` +
+  `stack.pop()` + `completeChild`. `completeChild` sets
+  `parent.i = closeStart + inlineCloseWidth`.
 
-- **C3 (rawOpen `)%` match, lines 557–616):** After finding raw close,
+- **C3 (rawOpen `)%` match, lines 638–697):** After finding raw close,
   `parent.i = nextI` (line 609), where nextI = `closeStart + rawClose.length`. The child frame
   consumes `[argStart, argClose)`. The raw content range `[contentStart, closeStart)` is not
   character-consumed by any frame (passed directly as a literal to `factory.raw`). The parent
@@ -374,11 +384,11 @@ branch the top-of-stack frame enters at iteration T. We analyze all 8 branches (
   **If `findRawClose` returns -1** (line 565), the degraded path treats the tag head + rawOpen
   as text, `parent.i = contentStart`.
 
-- **C4 (blockOpen `)*` match, lines 618–688):** Similar to C3.
+- **C4 (blockOpen `)*` match, lines 699–770):** Similar to C3.
   `parent.i = nextI = closeStart + blockClose.length` (line 670). A blockContent child frame
   is pushed with textEnd = closeStart, non-overlapping with the parent.
 
-- **C5 (ordinary `)` with no recognized suffix, lines 691–694):**
+- **C5 (ordinary `)` with no recognized suffix, lines 772–775):**
   `frame.i += tagClose.length`. Single-frame advancement.
 
 **(D) Unexpected endTag in non-inline frame (lines 698–704).**
@@ -387,21 +397,33 @@ branch the top-of-stack frame enters at iteration T. We analyze all 8 branches (
 **(E) Pipe separator (lines 707–716).**
 `frame.i += tagDivider.length`. Fires only in insideArgs frames. Single-frame advancement.
 
-**(F) No tag match / ordinary character (lines 719–728).**
-`frame.i++`. (If the frame is inline and the character is `(`, parenDepth is also incremented.)
+**(F) No tag match / ordinary character (lines 801–810).**
+When `readTagStartInfo` returns null:
+- If the frame is inline (`inlineCloseToken !== null`), `readInlineShorthandStart` is tried.
+  If a shorthand match is found and gating allows it, `tryPushInlineShorthandChild` pushes a
+  child frame with `inlineCloseToken = tagClose`, `implicitInlineShorthand = true` — same
+  push semantics as H1 but for the shorthand form. If no shorthand match, falls through.
+- Otherwise: `appendBuf(frame, i, i + 1)`, `frame.i++`.
 The simplest branch — consumes 1 character.
 
 **(G) Depth limit degradation (lines 731–737).**
 `frame.i = degradedEnd`, where `degradedEnd = skipTagBoundary(…)` returns the position after
 the tag boundary. Single-frame skip over the entire tag head. No child frame pushed.
 
-**(H) Tag head recognized, form determination and dispatch (lines 739–904).**
+**(H) Tag head recognized, form determination and dispatch (lines 799–904).**
 
-- **H1 (nested tag inside inline frame, lines 747–753):**
-  `tryPushInlineChild` succeeds → pushes a child frame (child.i = argStart,
-  child.textEnd = frame.textEnd). **Does NOT call `getTagCloserType`.** The parent's frame.i
-  does not advance — the child takes over. Upon child completion, `completeChild` sets parent.i.
-  If `tryPushInlineChild` is rejected by gating → `frame.i++`, treated as text.
+- **H1 (nested tag inside inline frame, lines 830–849):**
+  When a full DSL tag head is detected inside an inline frame (`inlineCloseToken !== null`):
+  - If the current frame is a shorthand frame (`implicitInlineShorthand = true`), the shorthand
+    frame is immediately closed with `inlineCloseWidth = 0` (no source chars consumed for the
+    close), and `completeChild` returns control to the parent. The full DSL tag head is then
+    processed by the parent frame. This ensures full DSL structure always takes priority over
+    shorthand.
+  - Otherwise, `tryPushInlineChild` succeeds → pushes a child frame (child.i = argStart,
+    child.textEnd = frame.textEnd). **Does NOT call `getTagCloserType`.** The parent's frame.i
+    does not advance — the child takes over. Upon child completion, `completeChild` sets parent.i.
+    If `tryPushInlineChild` is rejected by gating → the tag head is skipped via
+    `skipTagBoundary` and treated as text.
 
 - **H2 (non-inline frame, `getTagCloserType` returns null, lines 757–775):**
   `findTagArgClose` found no matching `)`. The entire tag head degrades to text:
@@ -741,21 +763,23 @@ exact sequence, counted from source (structural.ts line 484+):
 | 1    | Frame end: `frame.i >= frame.textEnd`                                        | 1 cmp | Always                                   |
 | 2    | Escape: `readEscapedSequence` → `startsWith(escapeChar)`                     | 1     | Always                                   |
 | 2b   | Escapable scan (only if escape char matches)                                 | ≤ E   | E = `escapableTokens.length` (default 9) |
-| 3    | Inline argClose: `startsWith(tagClose)`                                      | 1     | Inline frame only                        |
-| 3b   | Suffix: `startsWith(endTag)`, `startsWith(rawOpen)`, `startsWith(blockOpen)` | ≤ 3   | tagClose hit + parenDepth = 0            |
+| 3    | Inline argClose: `inlineCloseToken` check + `startsWith(tagClose)`           | 1–2   | Inline frame only                        |
+| 3b   | Suffix: `startsWith(endTag)`, `startsWith(rawOpen)`, `startsWith(blockOpen)` | ≤ 3   | tagClose hit in full DSL frame           |
 | 4    | Unexpected endTag: `startsWith(endTag)`                                      | 1     | Non-inline frame only                    |
 | 5    | Separator: `startsWith(tagDivider)`                                          | 1     | `insideArgs` only                        |
 | 6    | Tag head: `readTagStartInfo` → `startsWith(tagPrefix)` + char class checks   | 1+    | Always (if no earlier match)             |
-| 7    | Paren tracking: `startsWith(tagOpen)`                                        | 1     | Inline frame, no tag match               |
+| 6b   | Inline shorthand: `readInlineShorthandStart` → tag name + `(` check          | 1     | Inline frame, no tag-head match          |
+| 7    | _(removed in 1.3: bare `(` parenDepth tracking no longer needed)_            | —     | —                                        |
 
 **Totals by input class** (default syntax, E = 9):
 
-| Input class                  | Typical _k_ | Path taken                                             |
-|------------------------------|-------------|--------------------------------------------------------|
-| Plain text (no syntax chars) | **3–4**     | escape miss → endTag miss → tagPrefix miss → appendBuf |
-| Normal rich text             | **4–6**     | occasional tag hits add gating + form checks           |
-| Dense inline                 | **5–8**     | frequent tagClose / tagPrefix checks per char          |
-| Escape-prefix heavy          | **12–15**   | escape char hit → all E tokens scanned → fall through  |
+| Input class                  | Typical _k_ | Path taken                                                           |
+|------------------------------|-------------|----------------------------------------------------------------------|
+| Plain text (no syntax chars) | **3–4**     | escape miss → endTag miss → tagPrefix miss → appendBuf               |
+| Normal rich text             | **4–6**     | occasional tag hits add gating + form checks                         |
+| Dense inline                 | **5–8**     | frequent tagClose / tagPrefix checks per char                        |
+| Dense inline + shorthand     | **6–9**     | tagClose miss → tagPrefix miss → shorthand check → appendBuf or push |
+| Escape-prefix heavy          | **12–15**   | escape char hit → all E tokens scanned → fall through                |
 
 So `T(n) = O(k · n)` with **k ≈ 3–15** depending on input shape. For the dominant real-world
 case (normal rich text), k ≈ 4–6.
