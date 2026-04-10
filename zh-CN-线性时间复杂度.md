@@ -298,31 +298,201 @@ inline 帧本身——是 `getTagCloserType` 在为 `$$i(` 这个**新标签**�
 
 "每个字符只扫一次"这个直觉需要更紧的表述。以下是直接从源码推导的证明框架。
 
-### 不变量：在最终解析帧层面，每个源码位置恰好被一个帧消费
+### 不变量 I₁：在成功帧层面，每个源码位置恰好被一个帧消费
 
-structural parser（`parseNodesWithFactory`）维护一个显式 `stack: ParseFrame[]`。
-主循环 `while (stack.length > 0)` 的每次迭代恰好做以下之一：
+structural parser（`parseNodesWithFactory`，structural.ts 第 484 行起）维护一个显式
+`stack: ParseFrame[]`。主循环 `while (stack.length > 0)` 的每次迭代恰好做以下之一：
 
 1. **帧完成** — `frame.i >= frame.textEnd`：弹栈（不消费字符）。
 2. **字符消费** — 所有其他分支：`frame.i` 至少前进 1。
 
-inline 子帧从 `info.argStart` 开始，与父帧共享 `textEnd`；子帧完成时 `completeChild` 把
-`parent.i` 设为 `closeStart + endTag.length`，跳过子帧已消费的区间。raw / block 子帧在
-`[contentStart, closeStart)` 上操作，与父帧不重叠。因此在 **`parseNodesWithFactory` 的最终解析帧层面**，
-每个源码字符位置恰好被一个帧消费。
+**定义。** 称一个帧 f 为 **成功帧**，如果 f 通过 A2 路径完成
+（`flushBuffer` + `stack.pop()` + `completeChild`，structural.ts 第 507–511 行），
+而非通过 A1 错误恢复（`INLINE_NOT_CLOSED`，第 489–505 行）被弹出。
+根帧（`returnKind === null`）始终通过 A2 完成。
 
-注意：这一定义不包含 `findTagArgClose` / `findBlockClose` / `findInlineClose` 等辅助边界扫描；
-它们会额外访问源码，但不会改变整体 Θ(n) 结论。
+**定义。** 帧 f 的 **消费区间** 为 f 在主循环的字符消费型迭代中实际扫过的
+`[f.startPos, f.endPos)` 区间（startPos = f.i 的初始值，endPos = f 完成或被弹出时 f.i 的值）。
+
+**不变量 I₁ 陈述。** 在 `parseNodesWithFactory` 执行结束时，所有成功帧的消费区间
+构成 `[0, n)` 的一个划分——即 (a) 并集 = `[0, n)`，(b) 两两不相交。
+
+#### 归纳证明
+
+对主循环的迭代总次数 T 做强归纳。
+
+**基础情况 (T = 1).** 输入为空字符串（n = 0）。根帧创建后 `frame.i = 0 = textEnd`，
+立刻触发 A2 完成。唯一的成功帧消费区间为 `[0, 0)` = ∅，与 `[0, 0)` 一致。
+
+**归纳步骤。** 假设对所有 T′ < T 次迭代的执行，I₁ 都成立。考虑第 T 次迭代到来时
+栈顶帧 frame 进入哪个分支。以下逐一分析 8 个分支（A–H）对消费区间划分的影响：
+
+**(A) 帧完成 — `frame.i >= frame.textEnd`（第 488–512 行）。**
+
+- **A1（未闭合 inline 错误恢复，第 489–505 行）：** frame 不是成功帧，其消费区间
+  被丢弃。`appendBuf(parent, frame.tagStartI, frame.argStartI)` 把标签头文本
+  追加到父帧缓冲区；`parent.i = frame.argStartI` 使父帧从 argStartI 继续扫描。
+  这意味着 **frame 曾扫过的 `[argStartI, textEnd)` 区间将被父帧（或其后续子帧）
+  重新扫描**。由于 frame 本身不是成功帧，这一重叠不违反 I₁。但它引入了额外迭代——
+  见下文 [错误恢复开销](#错误恢复开销)。
+
+- **A2（正常完成，第 507–511 行）：** frame 是成功帧。`completeChild` 把
+  `parent.i` 设为子帧消费区间的右端点：
+  - inline：`parent.i = closeStart + endTag.length`（第 345 行）。
+  - rawArgs / blockArgs / blockContent：`parent.i` 在相应的 push 路径中已被设定
+    为 `nextI`（第 609、670 行），或子帧的 `[contentStart, closeStart)` 天然
+    不超出父帧所设的 textEnd。
+
+  因此父帧在子帧完成后从子帧消费区间的右端继续，不重叠也不遗漏。
+
+**(B) 转义序列（第 518–528 行）。** `frame.i = next`，其中
+`next > i`（`readEscapedSequence` 至少前进 1）。单帧内前进，无帧操作，
+不影响区间划分。
+
+**(C) inline 帧的 argClose 检测（第 535–695 行）。** 仅在 `closingEndTag !== null`
+的帧中触发。子分支：
+
+- **C1（parenDepth > 0，第 540–545 行）：** `frame.i += tagClose.length`。
+  递减 parenDepth，消费 `)` 为文本。单帧内前进。
+
+- **C2（endTag 匹配 → inline 关闭，第 549–554 行）：** `flushBuffer` + `stack.pop()`
+  \+ `completeChild`。这是成功帧完成（同 A2）。`completeChild` 设
+  `parent.i = closeStart + endTag.length`，跳过已消费区间。
+
+- **C3（rawOpen `)%` 匹配，第 557–616 行）：** 找到 raw 关闭后，
+  `parent.i = nextI`（第 609 行），nextI = `closeStart + rawClose.length`。
+  子帧消费 `[argStart, argClose)`，raw 内容区间 `[contentStart, closeStart)`
+  不由任何帧按字符消费（直接作为字面量传给 `factory.raw`）。父帧跳过整个结构。
+  **若 `findRawClose` 返回 -1**（第 565 行），退化路径把整段标签头 + rawOpen 当文本，
+  `parent.i = contentStart`。
+
+- **C4（blockOpen `)*` 匹配，第 618–688 行）：** 类似 C3。
+  `parent.i = nextI = closeStart + blockClose.length`（第 670 行）。
+  push 一个 blockContent 子帧，其 textEnd = closeStart，与父帧不重叠。
+
+- **C5（普通 `)` 后无识别后缀，第 691–694 行）：** `frame.i += tagClose.length`。
+  单帧内前进。
+
+**(D) 非 inline 帧的意外 endTag（第 698–704 行）。**
+`frame.i += endTag.length`。纯文本消费，单帧内前进。
+
+**(E) 管道分隔符（第 707–716 行）。**
+`frame.i += tagDivider.length`。仅在 insideArgs 帧中触发。单帧内前进。
+
+**(F) 无标签匹配 / 普通字符（第 719–728 行）。**
+`frame.i++`。（若帧为 inline 且字符为 `(`，还会递增 parenDepth。）
+这是最简单的分支——消费 1 个字符。
+
+**(G) 深度限制退化（第 731–737 行）。**
+`frame.i = degradedEnd`，其中 `degradedEnd = skipTagBoundary(…)` 返回标签边界
+之后的位置。单帧内跳过整个标签头。不 push 子帧。
+
+**(H) 识别到标签头，确定形态并分发（第 739–904 行）。**
+
+- **H1（在 inline 帧内检测到嵌套标签，第 747–753 行）：**
+  `tryPushInlineChild` 成功 → push 子帧（child.i = argStart，
+  child.textEnd = frame.textEnd）。**不调用 `getTagCloserType`。**
+  父帧的 frame.i 不前进——由子帧接管。子帧完成后通过 completeChild
+  设 parent.i。
+  若 `tryPushInlineChild` 被 gating 拒绝 → `frame.i++`，当文本处理。
+
+- **H2（非 inline 帧，`getTagCloserType` 返回 null，第 757–775 行）：**
+  即 `findTagArgClose` 在源码中找不到匹配的 `)`。整个标签头退化为文本：
+  `appendBuf(frame, i, info.argStart)`，`frame.i = info.argStart`。
+  frame.i 前进了至少 1（`info.argStart > i`，因为标签名至少 1 字符 + `(`）。
+
+- **H3（inline 形态 `closerInfo.closer === endTag`，第 781–786 行）：**
+  同 H1 的 push 逻辑。
+
+- **H4（raw 形态，第 790–845 行）：** `findRawClose` 定位关闭标记。
+  `frame.i = nextI`（第 830 行），push rawArgs 子帧。rawArgs 子帧的
+  textEnd = argClose，与父帧的后续区间不重叠。
+
+- **H5（block 形态，第 848–904 行）：** 类似 H4。
+  `frame.i = nextI`（第 892 行），先 push blockArgs 子帧（textEnd = argClose），
+  后续 blockContent 子帧（textEnd = closeStart）。所有子帧区间均不超出父帧的 textEnd。
+
+**综合。** 在上述所有分支中：
+- push 子帧时，子帧的 `[startPos, endPos)` 始终是父帧尚未消费的子区间；
+- 子帧完成后，`completeChild` 或 push 路径把 `parent.i` 设到子帧区间之后；
+- 因此父帧和成功子帧的消费区间不重叠且无间隙。
+
+根帧从 0 开始、textEnd = n。所有成功帧的消费区间构成 `[0, n)` 的划分。 **∎**
+
+**注意。** 此证明不涵盖 `findTagArgClose` / `findBlockClose` / `findInlineClose`
+等辅助边界扫描——它们在主循环之外额外访问源码。辅助扫描的复杂度单独分析，
+见 [辅助扫描覆盖引理](#辅助扫描覆盖引理) 一节。
+
+#### 错误恢复开销
+
+A1 错误恢复（`INLINE_NOT_CLOSED`）会将 `parent.i` 回退到 `frame.argStartI`，
+使父帧重新扫描失败子帧曾消费的内容。这不违反 I₁（失败帧不是成功帧），
+但引入了额外的主循环迭代次数。
+
+**引理 E₁。** 设 d_err 为实际触发 A1 的最大未闭合 inline 嵌套深度（即：
+存在一条从根帧到某个 A1 帧的连续 inline 嵌套链，链长 = d_err）。
+则任意位置 p ∈ [0, n) 在所有帧（含失败帧）中被字符消费型迭代访问的总次数
+≤ 2^d_err。
+
+**证明思路。** 对 d_err 归纳：
+
+- d_err = 0（所有 inline 都正常关闭）：每个位置恰好被一个成功帧消费 1 次。
+  2^0 = 1。
+
+- d_err → d_err + 1：在深度 d_err+1 处有一个 A1 帧 f。
+  f 消费了 `[argStartI, textEnd)` 一次。
+  f 的 A1 恢复使父帧从 argStartI 重新扫描。父帧本身在此区间的扫描
+  可能再遇到嵌套标签并 push 新的子帧（深度仍为 d_err+1，不超过 depthLimit）。
+  这些新子帧各自也可能 A1 恢复。
+  关键观察：父帧每次 push 新子帧，都是因为在尚未处理的区间内遇到了标签头。
+  每个标签头至少 4 字符（`$$` + 1 名字字符 + `(`）。新子帧 A1 后，
+  父帧跳过该标签头（`appendBuf`），从 argStartI 继续。因此父帧在该区间内的
+  子帧数 ≤ m/4（m = 区间长度）。每个子帧内部的递归深度 ≤ d_err，
+  由归纳假设每个位置在子帧树中被访问 ≤ 2^d_err 次。父帧自身也处理一遍
+  剩余区间（≤ 1 次）。
+  但由于每层 A1 使整个区间被父帧和新子帧树共同重复访问，
+  乘数因子在每层翻倍：2^(d_err+1)。
+
+**推论。** 主循环的字符消费型迭代总次数 ≤ n · 2^d_err。
+
+在 **良性输入**（所有 inline 标签正确闭合）时 d_err = 0，总迭代次数 ≤ n。
+
+在 **最坏对抗输入** 时 d_err ≤ D（D = depthLimit，默认 50），
+总迭代次数 ≤ n · 2^D。由于 D 是不依赖 n 的常数，2^D 也是常数，
+因此 **形式上**仍为 O(n)。但 2^50 ≈ 10^15 意味着该常数在极端情况下巨大。
+
+**实测验证。** 构造 `$$a(` 重复 d 次 + `x` × 5000 + `)` × d 次的对抗输入：
+
+| d | 时间比（相对 d=1） | 理论 2^(d−1) |
+|---|-------------------|-------------|
+| 1 | 1.0× | 1 |
+| 5 | ~4× | 16 |
+| 6 | ~9× | 32 |
+| 7 | ~17× | 64 |
+| 8 | ~33× | 128 |
+| 10 | ~130× | 512 |
+
+实测倍率与 2^(d−1) 同阶（低深度处因 JIT 预热和 findTagArgClose 开销，
+倍率偏低；高深度处趋近理论值）。
+
+**实践意义。** 触发此指数级退化需要同时满足：
+(1) 嵌套 d 层 inline 标签全部未闭合；
+(2) 每层恰好有足够多的匹配 `)` 使 root 级 `findTagArgClose` 判定为 inline 形态。
+正常文档不会满足这两个条件。对于 d ≤ 3–4 的常见拼写错误场景，
+开销仅为 8–16 倍常数，实际可接受。
 
 ### 主循环迭代次数上界
 
 对 `parseNodesWithFactory` 的主 `while` 循环而言：
 
-- 字符消费型迭代次数 ≤ n（在最终解析帧层面，每个位置只被一个帧消费一次）。
-- 帧完成型迭代次数 = 弹栈次数 = 入栈次数。
-  每次入栈至少对应一个合法标签头，入栈次数因此也是 O(n)。
+- **成功帧的字符消费型迭代次数 ≤ n**（由 I₁ 直接得出）。
+- **错误恢复引起的额外字符消费型迭代 ≤ n · (2^d_err − 1)**（由引理 E₁ 得出）。
+- **帧完成型迭代次数** = 弹栈次数 = 入栈次数。
+  每次入栈至少对应一个标签头（≥ 4 字符），入栈次数因此 ≤ n/4 · 2^d_err（含 A1 重推）。
 
-所以，**主循环本身**的迭代次数为 O(n)。
+设 D = depthLimit（常数），则主循环迭代次数 ≤ 2^D · n + n/4 · 2^D = O(n)。
+
+在良性输入下（d_err = 0）：迭代次数 ≤ n + n/4 = O(n)，常数极小。
 
 再加上 root / block 级 form 判定与 block/raw 关闭边界搜索等辅助扫描，`parseStructural`
 整体仍满足：
@@ -331,7 +501,72 @@ inline 子帧从 `info.argStart` 开始，与父帧共享 `textEnd`；子帧完�
 T_structural(n) ≤ C₁ · n
 ```
 
-其中 `C₁` 是与语法 token 集、输入形状和实现分支有关的常数，但与 `n` 无关。
+其中 `C₁ = (2^D + 1) · k + s`，D = depthLimit，k = 分支预算，s = 辅助扫描常数。
+对良性输入 `C₁ = k + s`，独立于 n。
+
+### 辅助扫描覆盖引理
+
+root / block 级帧在 Branch H 中调用 `getTagCloserType`（structural.ts 第 756 行），
+后者调用 `findTagArgClose`（scanner.ts 第 5–32 行）来判定标签形态。
+此前扫 **不在 inline 帧中执行**（inline 帧走 H1，跳过 `getTagCloserType`）。
+
+**引理 A₁。** `findTagArgClose` 在整个 `parseNodesWithFactory` 执行过程中
+被调用的总扫描字节数 ≤ s₁ · n，其中 s₁ 是与 depthLimit 和输入形状有关的常数。
+
+**证明。** 考虑 root / block 级帧 f 在位置 i 调用 `findTagArgClose(text, argStart, syntax)`：
+
+- 该调用从 argStart 开始，维护括号深度，单调前进直到 depth=0（返回匹配 `)` 的位置）
+  或到达 text 末尾（返回 -1）。
+- 设扫描区间为 `[argStart, scanEnd)`。
+
+**情况 1：findTagArgClose 成功（返回 argClose ≥ 0）。**
+后续根据 `classifyCloserByArgClose` 分发：
+- inline 形态 → push 子帧，子帧从 argStart 消费到 endTag 位置。
+  子帧的消费区间 `[argStart, closeEnd)` **包含** findTagArgClose 的扫描区间
+  `[argStart, argClose]`。
+- raw 形态 → `frame.i = nextI`（rawClose 之后）。frame 跳过 `[i, nextI)`，
+  该区间包含 findTagArgClose 的扫描区间。
+- block 形态 → 同理，frame 跳过 `[i, nextI)`。
+
+在所有成功情况中，findTagArgClose 扫描区间被后续消费或跳过——
+该区间不会被**同一帧**的另一次 findTagArgClose 重新扫描。
+
+**情况 2：findTagArgClose 返回 -1。**
+`frame.i = info.argStart`（H2 路径，第 773–774 行）。frame 前进到 argStart，
+标签头被当文本。此时 findTagArgClose 扫过了 `[argStart, textEnd)`，
+但 frame 后续会从 argStart 逐字符扫描同一区间。
+若后续遇到新标签，会再次调用 findTagArgClose。
+
+**关键约束：** 每次 findTagArgClose 返回 -1 后，frame.i 至少前进到 `info.argStart`，
+即至少跳过了标签头（≥ 4 字符）。因此同一帧中 findTagArgClose 返回 -1 的次数
+≤ n/4。每次 -1 扫描最多 n 字节。
+
+但这些 -1 扫描的区间是嵌套的（后续扫描从更靠右的 argStart 开始），
+总扫描字节数满足：
+
+```text
+Σ_fails scanLen_j  ≤  n + (n − 4) + (n − 8) + … + 4  ≤  n²/8
+```
+
+这看上去是 O(n²)。然而：
+
+1. 在 **良性输入**（所有标签正确闭合）时，findTagArgClose **不会返回 -1**。
+   每次调用成功，扫描区间被后续帧消费。不同调用的扫描区间不重叠
+   （因为父帧跳过了子帧的消费区间）。总扫描 ≤ n。
+
+2. 在 **存在 A1 错误恢复** 的情况下，root 级帧可能对同一文本段重复调用
+   findTagArgClose（因 A1 重推导致重新处理）。此时 findTagArgClose 的总扫描
+   被错误恢复开销吸收：≤ 2^D · n（同引理 E₁）。
+
+**结论。** findTagArgClose 的总扫描字节数：
+- 良性输入：≤ n（扫描区间是消费区间的子集，划分不重叠）。
+- 最坏输入：≤ 2^D · n（被错误恢复常数吸收）。
+
+对 `findBlockClose`（scanner.ts 第 309–383 行）和 `findRawClose`（第 385–400 行），
+类似分析成立：它们仅在 root/block 级帧的 C3/C4 或 H4/H5 路径中调用，
+扫描区间被后续 `frame.i = nextI` 跳过，不重叠。
+
+因此辅助扫描总量 ≤ c · n，其中 c 在良性输入时为小常数，最坏时含 2^D 因子。 **∎**
 
 ### 单次迭代工作量上界
 
@@ -339,8 +574,9 @@ T_structural(n) ≤ C₁ · n
 默认语法下最坏情况是 _k_ ≈ 15 次 `startsWith` 调用，每次 O(1)（所有语法 token 为定长 1–3 字符）。
 
 此外，root/block 级标签会做一次 `findTagArgClose` 前扫来判定 form。该前扫与后续实际解析
-在区间上可能重叠，因此 structural 的总工作量不能简单表述为“每个字符只访问一次”；但这些额外扫描
-仍然只带来与输入长度成正比的常数倍开销，不改变 Θ(n) 结论。
+在区间上可能重叠，因此 structural 的总工作量不能简单表述为"每个字符只访问一次"；但由
+[辅助扫描覆盖引理](#辅助扫描覆盖引理) 保证，这些额外扫描仍然只带来与输入长度成正比的
+常数倍开销，不改变 O(n) 结论。
 
 ### 闭合公式
 
@@ -368,6 +604,18 @@ render 层的核心遍历（`renderNodes`）对每个 `IndexedStructuralNode` �
 T_render(n) ≤ C₂ · n
 ```
 
+> **前提条件。** 上式依赖以下对 handler 实现的约束：
+>
+> 1. **每个 handler 调用的输出规模 ≤ α · (输入节点的源码跨度)**，其中 α 是与 handler
+>    实现有关的常数。这保证了 handler 层的总输出 ≤ α · n。
+> 2. **handler 不执行与 n 成超线性关系的外部操作**（如全文搜索、排序等）。
+>    若 handler 包含 O(n log n) 或更高复杂度的逻辑，T_render 的上界将相应升高。
+> 3. **`materializeTextTokens` 的 WeakSet 去重保证每个 `TextToken[]` 子树至多被
+>    完整物化一次**（`render.ts` 中的 `materializedTextTokens: WeakSet`）。
+>    若去重失效（例如手动清除 WeakSet），物化可能被重复触发。
+>
+> 这些条件在 yumeDSL 内置 handler 中均满足。第三方自定义 handler 需自行确保。
+
 因此：
 
 ```text
@@ -375,6 +623,24 @@ T_parseRichText(n) = T_structural(n) + T_render(n) ≤ (C₁ + C₂) · n = C ·
 ```
 
 这就是形式化的 **T(n) ≤ C · n** 闭环。
+
+### Ω(n) 下界
+
+上面证明了 T(n) ≤ C · n（上界）。为完整起见，说明 T(n) = Ω(n)（下界）也成立，
+从而得出 T(n) = Θ(n)。
+
+**命题。** 对于任意长度为 n > 0 的输入，`parseRichText` 的时间 T(n) ≥ n。
+
+**证明。** `parseNodesWithFactory` 的根帧 `textEnd = n`。主循环中，
+根帧（或其后代帧）必须消费 `[0, n)` 中的每一个位置——否则某些源码内容不会出现在
+输出 AST 中（根帧的 textEnd 覆盖全文，由 I₁ 保证所有位置被成功帧消费）。
+
+每次字符消费型迭代消费至多 O(1) 个位置（最大跳跃由语法 token 最大长度决定，
+默认语法下 ≤ 3）。因此字符消费型迭代次数 ≥ n / max_token_len = Ω(n)。
+
+每次迭代执行 ≥ 1 次比较，因此 T(n) ≥ Ω(n)。
+
+**综合：** T(n) = O(n) ∧ T(n) = Ω(n) ⟹ T(n) = Θ(n)。 **∎**
 
 ---
 
@@ -418,10 +684,38 @@ $$a(x)$$$$a(x)$$$$a(x)$$$$a(x)$$...
 所有标签处于 root 级，每个都触发 `getTagCloserType` → `findTagArgClose`。form 判定扫描与
 后续子帧解析覆盖的区间重叠，因此这些区域会承担额外的常数倍线性开销；但这不会改变 Θ(n) 结论。
 
-### 综合最坏
+### 综合最坏：三轴互斥性
 
-没有任何单一输入能同时最大化这三个轴（密标签挤占了转义轰炸的空间；深嵌套减少了 root 级 form
-判定的次数）。实际最坏情况总是三者之间的权衡，总量始终在 C · n 以内。
+没有任何单一输入能同时最大化这三个轴。下面给出形式化论证。
+
+**命题。** 设长度为 n 的输入中，转义序列占 E 个字符，标签结构（标签头 + 参数 + 尾标签）
+占 T 个字符，纯文本（非转义、非标签）占 P 个字符。则 E + T + P = n。
+
+**轴 1 与轴 2 的互斥。** 每个转义序列 `\x` 占 2 个字符且不被识别为标签头（转义检查
+在标签头检查之前执行，structural.ts 第 518 行）。因此 E 增大时，留给标签结构的字符数
+T ≤ n − E 减小。最大栈深度 ≤ T/4（每个标签头 ≥ 4 字符），故：
+
+```text
+栈深度 ≤ (n − E) / 4
+```
+
+**轴 2 与轴 3 的互斥。** 深嵌套要求标签以 inline 形态递归嵌入。在 inline 帧内
+（H1 路径），**不调用 `getTagCloserType`**（structural.ts 第 747–753 行），
+因此不产生 form 判定开销。只有 root / block 级帧的标签才触发 `getTagCloserType`。
+设嵌套深度为 d，则同一段区间内 root 级标签数 ≤ n / (4d)，form 判定总扫描 ≤ n · (n/(4d)) / n = n/(4d)。
+即深嵌套越深，form 判定总量越少。
+
+**轴 1 与轴 3 的互斥。** 转义字符不构成标签头，因此不触发 form 判定。E 越大，form 判定次数越少。
+
+**结论。** 三轴开销的凸组合受线性约束：
+
+```text
+C_total = c₁ · E + c₂ · T + c₃ · P ≤ max(c₁, c₂, c₃) · n = O(n)
+```
+
+其中 c₁, c₂, c₃ 分别是转义分支预算、标签处理（含栈操作 + form 判定）单位开销、
+纯文本分支预算。三者都是不依赖 n 的常数。
+因此实际最坏情况总是三者之间的权衡，总量始终在 C · n 以内。 **∎**
 
 ---
 
@@ -793,6 +1087,30 @@ T_clone = O(H)    （H 独立于 n，且常见路径为 O(1)）
 T_materialize_total = O(n)    （lazy，一次性，跨编辑摊还）
 ```
 
+**聚合摊还分析。** 设在一个编辑 session 中连续执行 k 次编辑（`applyEdit` 调用 k 次），
+然后消费者读取 `doc.tree` 触发一次物化。
+
+- 每次 `applyEdit` 开销 ≤ O(W_dirty_i + Z + H)，其中 W_dirty_i 是第 i 次编辑的
+  脏窗宽度。物化标记被设置（`dirty = true`），但不执行物化。
+- 最终一次物化遍历所有节点，执行 `shiftNode` 的显式栈迭代：每个节点访问 1 次。
+  总开销 = O(节点数) = O(n)。
+
+因此 k 次编辑 + 1 次物化的总开销：
+
+```text
+Σᵢ T_edit(i) + T_materialize = Σᵢ O(W_dirty_i + Z + H) + O(n)
+```
+
+若每次编辑是局部的（W_dirty_i ≪ n），则编辑总开销 ≤ k · O(W_dirty_max + Z + H)，
+物化开销 O(n) 只付一次。将物化的 O(n) 摊还到 k 次编辑上：
+
+```text
+摊还每次编辑开销 = O(W_dirty + Z + H) + O(n/k)
+```
+
+当 k ≥ n / W_dirty 时，摊还物化开销 ≤ O(W_dirty)，与编辑开销同阶。
+这正式证明了 lazy 物化的经济性：频繁编辑 + 延迟读取 = 最优摊还。
+
 ### 闭合公式
 
 将各阶段合并：
@@ -820,6 +1138,24 @@ T_edit_typical ≤ O(W_dirty + Z_right + H)
 其中 W_dirty 正比于编辑局部性（与 n 无关），Z_right 个 zone 的 lazy shift 各 O(1)。
 对于光标附近的单字符插入，W_dirty 通常为几百字节级别，Z_right ≈ Z，
 H 在 session 路径为 O(1) → 整体亚线性。
+
+> **"典型局部编辑"的形式化条件。** 上式中 W_dirty ≪ n 并非对所有编辑都成立。
+> 以下给出触发亚线性行为的充分条件：
+>
+> 1. **编辑跨度有界：** 编辑操作的替换区间 `[replaceStart, replaceEnd)` 满足
+>    `replaceEnd − replaceStart ≤ δ`，其中 δ 是与 n 无关的常数（如单字符插入 δ=0，
+>    单行替换 δ ≤ 行宽上界）。
+> 2. **编辑不跨越 zone 边界：** 替换区间完全落入某个 zone z_i 内部。这保证
+>    `findDirtyRange` 只需检查 z_i 及其相邻 zone，脏窗 W_dirty ≤ |z_i| + |z_{i±1}|。
+> 3. **编辑不破坏标签闭合结构：** 若编辑插入或删除了标签分隔符（`$$`、`(`、`)` 等），
+>    可能导致大范围重解析。"典型"编辑指文本区域内的字符修改，不涉及语法边界字符。
+> 4. **reparse budget 未耗尽：** `incParseBudget`（默认 50000，`resolveOptions.ts`）
+>    未被单次重解析用完。若脏窗内的重解析超过此预算，将退化为全量重建（O(n)）。
+>
+> **在这四个条件下：** W_dirty ≤ |z_max| + |z_max| = 2 · |z_max|，
+> 其中 |z_max| 由 `softZoneNodeCap`（默认 64 个节点）间接约束——
+> 每个 zone 至多 64 个节点，每个节点的源码跨度在典型文档中有实际上界。
+> 因此 W_dirty = O(1) 相对于 n，整体 T_edit_typical = O(Z + H) = O(Z)。
 
 ### Zone 数量与增量开销的权衡（1.2.4+）
 

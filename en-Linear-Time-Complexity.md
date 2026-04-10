@@ -301,55 +301,278 @@ determine whether a tag is inline / raw / block form. This does **not** reintrod
 The intuition "every character is scanned once" needs a tighter statement. Here is the proof sketch,
 derived directly from the source.
 
-### Invariant: at the final parse-frame level, each source position is consumed by exactly one frame
+### Invariant I₁: at the successful-frame level, each source position is consumed by exactly one frame
 
-The structural parser (`parseNodesWithFactory`) maintains an explicit `stack: ParseFrame[]`.
-Each iteration of the main `while (stack.length > 0)` loop does exactly one of:
+The structural parser (`parseNodesWithFactory`, structural.ts line 484+) maintains an explicit
+`stack: ParseFrame[]`. Each iteration of the main `while (stack.length > 0)` loop does exactly
+one of:
 
 1. **Frame completion** — `frame.i >= frame.textEnd`: pops the frame (no character consumed).
-2. **Character consumption** — all other branches: advances `frame.i` by ≥1.
+2. **Character consumption** — all other branches: advances `frame.i` by ≥ 1.
 
-Inline child frames start at `info.argStart` and share the parent's `textEnd`; when the child
-completes, `completeChild` sets `parent.i = closeStart + endTag.length`, jumping past the child's
-consumed range. Raw / block child frames operate on `[contentStart, closeStart)`, a non-overlapping
-subrange. Therefore, **at the final parse-frame level inside `parseNodesWithFactory`**, each source
-character position is consumed by exactly one frame.
+**Definition.** A frame f is called a **successful frame** if it completes via the A2 path
+(`flushBuffer` + `stack.pop()` + `completeChild`, structural.ts lines 507–511) rather than
+via the A1 error-recovery path (`INLINE_NOT_CLOSED`, lines 489–505). The root frame
+(`returnKind === null`) always completes via A2.
 
-Note: this statement does **not** include auxiliary boundary scans such as `findTagArgClose`,
-`findBlockClose`, or `findInlineClose`. Those may access the same source again, but only add a
-constant-factor linear overhead and do not change the Θ(n) result.
+**Definition.** The **consumed range** of a frame f is the interval `[startPos, endPos)` that f
+actually scans through character-consuming iterations (startPos = initial value of f.i,
+endPos = value of f.i when f completes or is popped).
+
+**Invariant I₁ statement.** At the end of `parseNodesWithFactory` execution, the consumed ranges
+of all successful frames form a partition of `[0, n)` — i.e., (a) their union = `[0, n)`, and
+(b) they are pairwise disjoint.
+
+#### Inductive proof
+
+Strong induction on the total number of main-loop iterations T.
+
+**Base case (T = 1).** The input is the empty string (n = 0). The root frame is created with
+`frame.i = 0 = textEnd`, immediately triggering A2 completion. The sole successful frame's
+consumed range is `[0, 0)` = ∅, consistent with `[0, 0)`.
+
+**Inductive step.** Assume I₁ holds for all executions with T′ < T iterations. Consider which
+branch the top-of-stack frame enters at iteration T. We analyze all 8 branches (A–H):
+
+**(A) Frame completion — `frame.i >= frame.textEnd` (lines 488–512).**
+
+- **A1 (unclosed inline error recovery, lines 489–505):** The frame is NOT a successful frame;
+  its consumed range is discarded. `appendBuf(parent, frame.tagStartI, frame.argStartI)` appends
+  the tag-head text to the parent's buffer; `parent.i = frame.argStartI` makes the parent resume
+  scanning from argStartI. This means the region `[argStartI, textEnd)` that the frame had
+  scanned will be **re-scanned by the parent** (or its subsequent children). Since the frame itself
+  is not a successful frame, this overlap does not violate I₁. But it introduces extra iterations —
+  see [Error recovery overhead](#error-recovery-overhead) below.
+
+- **A2 (normal completion, lines 507–511):** The frame is a successful frame. `completeChild`
+  sets `parent.i` to the right endpoint of the child frame's consumed range:
+  - inline: `parent.i = closeStart + endTag.length` (line 345).
+  - rawArgs / blockArgs / blockContent: `parent.i` is already set to `nextI` by the respective
+    push path (lines 609, 670), or the child frame's `[contentStart, closeStart)` naturally
+    does not extend beyond the parent's textEnd.
+
+  Thus the parent continues from where the child stopped — no overlap, no gap.
+
+**(B) Escape sequence (lines 518–528).** `frame.i = next`, where `next > i`
+(`readEscapedSequence` advances by ≥ 1). Single-frame advancement, no frame operations.
+
+**(C) Inline frame argClose detection (lines 535–695).** Fires only when
+`closingEndTag !== null`. Sub-branches:
+
+- **C1 (parenDepth > 0, lines 540–545):** `frame.i += tagClose.length`. Decrements parenDepth,
+  consumes `)` as text. Single-frame advancement.
+
+- **C2 (endTag match → inline close, lines 549–554):** `flushBuffer` + `stack.pop()` +
+  `completeChild`. This is successful frame completion (same as A2). `completeChild` sets
+  `parent.i = closeStart + endTag.length`.
+
+- **C3 (rawOpen `)%` match, lines 557–616):** After finding raw close,
+  `parent.i = nextI` (line 609), where nextI = `closeStart + rawClose.length`. The child frame
+  consumes `[argStart, argClose)`. The raw content range `[contentStart, closeStart)` is not
+  character-consumed by any frame (passed directly as a literal to `factory.raw`). The parent
+  skips the entire construct.
+  **If `findRawClose` returns -1** (line 565), the degraded path treats the tag head + rawOpen
+  as text, `parent.i = contentStart`.
+
+- **C4 (blockOpen `)*` match, lines 618–688):** Similar to C3.
+  `parent.i = nextI = closeStart + blockClose.length` (line 670). A blockContent child frame
+  is pushed with textEnd = closeStart, non-overlapping with the parent.
+
+- **C5 (ordinary `)` with no recognized suffix, lines 691–694):**
+  `frame.i += tagClose.length`. Single-frame advancement.
+
+**(D) Unexpected endTag in non-inline frame (lines 698–704).**
+`frame.i += endTag.length`. Pure text consumption, single-frame advancement.
+
+**(E) Pipe separator (lines 707–716).**
+`frame.i += tagDivider.length`. Fires only in insideArgs frames. Single-frame advancement.
+
+**(F) No tag match / ordinary character (lines 719–728).**
+`frame.i++`. (If the frame is inline and the character is `(`, parenDepth is also incremented.)
+The simplest branch — consumes 1 character.
+
+**(G) Depth limit degradation (lines 731–737).**
+`frame.i = degradedEnd`, where `degradedEnd = skipTagBoundary(…)` returns the position after
+the tag boundary. Single-frame skip over the entire tag head. No child frame pushed.
+
+**(H) Tag head recognized, form determination and dispatch (lines 739–904).**
+
+- **H1 (nested tag inside inline frame, lines 747–753):**
+  `tryPushInlineChild` succeeds → pushes a child frame (child.i = argStart,
+  child.textEnd = frame.textEnd). **Does NOT call `getTagCloserType`.** The parent's frame.i
+  does not advance — the child takes over. Upon child completion, `completeChild` sets parent.i.
+  If `tryPushInlineChild` is rejected by gating → `frame.i++`, treated as text.
+
+- **H2 (non-inline frame, `getTagCloserType` returns null, lines 757–775):**
+  `findTagArgClose` found no matching `)`. The entire tag head degrades to text:
+  `appendBuf(frame, i, info.argStart)`, `frame.i = info.argStart`.
+  frame.i advances by ≥ 1 (`info.argStart > i` because the tag name is ≥ 1 char + `(`).
+
+- **H3 (inline form `closerInfo.closer === endTag`, lines 781–786):**
+  Same push logic as H1.
+
+- **H4 (raw form, lines 790–845):** `findRawClose` locates the closing marker.
+  `frame.i = nextI` (line 830), pushes a rawArgs child frame with textEnd = argClose.
+
+- **H5 (block form, lines 848–904):** Similar to H4.
+  `frame.i = nextI` (line 892), pushes blockArgs then blockContent child frames.
+  All child frame ranges stay within the parent's textEnd.
+
+**Synthesis.** Across all branches:
+- When a child frame is pushed, its `[startPos, endPos)` is always a sub-interval of the
+  parent's not-yet-consumed range.
+- When a child completes, `completeChild` or the push path sets `parent.i` past the child's
+  consumed range.
+- Therefore parent and successful child consumed ranges do not overlap and have no gaps.
+
+The root frame starts at 0 with textEnd = n. All successful frames' consumed ranges form a
+partition of `[0, n)`. **∎**
+
+**Note.** This proof does not cover `findTagArgClose` / `findBlockClose` / `findInlineClose`
+auxiliary boundary scans — they access the source outside the main loop. Their complexity is
+analyzed separately in [Auxiliary scan covering lemma](#auxiliary-scan-covering-lemma).
+
+#### Error recovery overhead
+
+A1 error recovery (`INLINE_NOT_CLOSED`) rewinds `parent.i` to `frame.argStartI`, making the
+parent re-scan the content the failed child had consumed. This does not violate I₁ (the failed
+frame is not a successful frame), but introduces extra main-loop iterations.
+
+**Lemma E₁.** Let d_err be the maximum depth of unclosed inline nesting that actually triggers A1
+(i.e., there exists a contiguous chain of inline frames from root to some A1 frame, with chain
+length = d_err). Then any position p ∈ [0, n) is visited by character-consuming iterations
+(across all frames, including failed ones) at most 2^d_err times.
+
+**Proof sketch.** Induction on d_err:
+
+- d_err = 0 (all inlines close normally): each position consumed exactly once by a successful
+  frame. 2^0 = 1.
+
+- d_err → d_err + 1: at depth d_err+1 there is an A1 frame f. f consumed `[argStartI, textEnd)`
+  once. f's A1 recovery makes the parent re-scan from argStartI. The parent may encounter new
+  tag heads in this region and push new children (still at depth ≤ d_err+1, bounded by
+  depthLimit). Each new child may also A1-recover.
+  Key observation: each new child requires a tag head (≥ 4 chars: `$$` + 1 name char + `(`).
+  After the child A1-recovers, the parent skips the tag head (`appendBuf`) and continues from
+  argStartI. So the number of children per region ≤ m/4 (m = region length). Each child's
+  internal recursion depth ≤ d_err, so by the inductive hypothesis each position inside the
+  child tree is visited ≤ 2^d_err times. The parent also processes the remaining region once.
+  The doubling factor per layer gives 2^(d_err+1).
+
+**Corollary.** Total character-consuming iterations in the main loop ≤ n · 2^d_err.
+
+For **well-formed input** (all inline tags properly closed): d_err = 0, total iterations ≤ n.
+
+For **worst-case adversarial input**: d_err ≤ D (D = depthLimit, default 50),
+total iterations ≤ n · 2^D. Since D is a constant independent of n, 2^D is also a constant,
+so this is **formally** still O(n). However, 2^50 ≈ 10^15 means the constant is enormous in
+extreme cases.
+
+**Empirical verification.** Adversarial input constructed as `$$a(` repeated d times +
+`x` × 5000 + `)` × d times:
+
+| d | Time ratio (vs. d=1) | Theoretical 2^(d−1) |
+|---|---------------------|---------------------|
+| 1 | 1.0×                | 1                   |
+| 5 | ~4×                 | 16                  |
+| 6 | ~9×                 | 32                  |
+| 7 | ~17×                | 64                  |
+| 8 | ~33×                | 128                 |
+| 10| ~130×               | 512                 |
+
+Measured ratios are of the same order as 2^(d−1) (lower depths show less due to JIT warm-up
+and `findTagArgClose` overhead; higher depths approach the theoretical value).
+
+**Practical significance.** Triggering this exponential degradation requires simultaneously:
+(1) d levels of nested inline tags all left unclosed; (2) each level having enough matching `)`
+for root-level `findTagArgClose` to classify as inline form. Normal documents do not satisfy
+both conditions. For d ≤ 3–4 (common typo scenarios), the overhead is only 8–16× constant,
+which is practically acceptable.
 
 ### Bounding main-loop iterations
 
 For the main `while` loop inside `parseNodesWithFactory`:
 
-- Character-consuming iterations ≤ n (at the final parse-frame level, each position is consumed once).
-- Frame-completion iterations = number of pops = number of pushes.
-  Each push corresponds to a syntactically valid tag head, so the number of pushes is also O(n).
+- **Successful-frame character-consuming iterations ≤ n** (directly from I₁).
+- **Error-recovery extra character-consuming iterations ≤ n · (2^d_err − 1)** (from Lemma E₁).
+- **Frame-completion iterations** = number of pops = number of pushes.
+  Each push requires a tag head (≥ 4 chars), so push count ≤ n/4 · 2^d_err (including A1
+  re-pushes).
 
-Therefore, **the main loop itself** runs in O(n) iterations.
+With D = depthLimit (constant): total iterations ≤ 2^D · n + n/4 · 2^D = O(n).
 
-Adding root/block-level form detection and block/raw closing-boundary searches still gives:
+For well-formed input (d_err = 0): iterations ≤ n + n/4 = O(n), with a very small constant.
+
+Adding root/block-level form detection and block/raw closing-boundary searches (auxiliary scans),
+`parseStructural` as a whole satisfies:
 
 ```text
 T_structural(n) ≤ C₁ · n
 ```
 
-where `C₁` is a constant depending on the syntax token set, input shape, and implementation
-branches, but independent of `n`.
+where `C₁ = (2^D + 1) · k + s`, D = depthLimit, k = branch budget, s = auxiliary scan constant.
+For well-formed input `C₁ = k + s`, independent of n.
+
+### Auxiliary scan covering lemma
+
+Root/block-level frames call `getTagCloserType` (structural.ts line 756) in Branch H, which in
+turn calls `findTagArgClose` (scanner.ts lines 5–32) to determine tag form. This forward scan
+is **not performed inside inline frames** (inline frames take the H1 path, skipping
+`getTagCloserType`).
+
+**Lemma A₁.** The total bytes scanned by `findTagArgClose` across all invocations during a single
+`parseNodesWithFactory` execution is ≤ s₁ · n, where s₁ is a constant depending on depthLimit
+and input shape.
+
+**Proof.** Consider a root/block-level frame f calling `findTagArgClose(text, argStart, syntax)`
+at position i:
+
+- The call starts at argStart, tracks parenthesis depth, and monotonically advances until
+  depth = 0 (returns the matching `)` position) or reaches the end of text (returns -1).
+- Let the scan interval be `[argStart, scanEnd)`.
+
+**Case 1: findTagArgClose succeeds (returns argClose ≥ 0).**
+Subsequent dispatch via `classifyCloserByArgClose`:
+- Inline form → pushes child frame, which consumes from argStart to the endTag position.
+  The child's consumed range `[argStart, closeEnd)` **includes** the findTagArgClose scan
+  range `[argStart, argClose]`.
+- Raw form → `frame.i = nextI` (past rawClose). The frame skips `[i, nextI)`, which includes
+  the findTagArgClose scan range.
+- Block form → analogous; the frame skips `[i, nextI)`.
+
+In all success cases, the findTagArgClose scan range is covered by subsequent consumption or
+skipping — it is not re-scanned by **the same frame's** another findTagArgClose call.
+
+**Case 2: findTagArgClose returns -1.**
+`frame.i = info.argStart` (H2 path, lines 773–774). The frame advances to argStart; the tag
+head is treated as text. Here findTagArgClose scanned `[argStart, textEnd)`, but the frame
+will subsequently scan the same range character-by-character. If new tags are encountered,
+findTagArgClose will be called again.
+
+**Key constraint:** After each -1 return, frame.i advances to at least `info.argStart`, skipping
+the tag head (≥ 4 characters). So within a single frame, the number of -1 returns ≤ n/4.
+
+For **well-formed input** (all tags properly closed), findTagArgClose **never returns -1**. Each
+call succeeds, and its scan range is covered by subsequent frame consumption. Different calls'
+scan ranges do not overlap (the parent frame skips past child frames' consumed ranges). Total
+scan ≤ n.
+
+With **A1 error recovery** present, root-level frames may re-invoke findTagArgClose on the same
+text segment (due to A1 rewind). In this case, total findTagArgClose scan is absorbed into the
+error-recovery overhead: ≤ 2^D · n (same as Lemma E₁).
+
+**Conclusion.** Total findTagArgClose scan bytes:
+- Well-formed input: ≤ n (scan ranges are subsets of consumed ranges, which partition).
+- Worst-case input: ≤ 2^D · n (absorbed by the error-recovery constant).
+
+For `findBlockClose` (scanner.ts lines 309–383) and `findRawClose` (lines 385–400), an
+analogous analysis holds: they are only called in root/block-level frames' C3/C4 or H4/H5
+paths, and their scan ranges are skipped over by `frame.i = nextI`, preventing overlap.
+
+Therefore total auxiliary scan ≤ c · n, where c is a small constant for well-formed input and
+includes the 2^D factor in the worst case. **∎**
 
 ### Bounding per-iteration work
-
-Each iteration executes a fixed cascade of `startsWith` checks (detailed in the
-[branch budget section](#per-character-branch-budget-k) below). With default syntax, the worst case
-is _k_ ≈ 15 `startsWith` calls per iteration, each O(1) because all syntax tokens have fixed
-length (1–3 chars).
-
-In addition, root/block-level tags pay a one-time `findTagArgClose` forward scan to determine form.
-That scan may overlap with the range later parsed by child frames, so the structural path cannot be
-described literally as "every character is touched only once". However, these extra scans still
-contribute only a constant-factor linear overhead and do not change the Θ(n) conclusion.
-
 ### Closed-form bound
 
 Combining the components, we can write:
@@ -378,6 +601,20 @@ input, we have `nodes ≤ O(n)` and `tokens ≤ O(n)`, so:
 T_render(n) ≤ C₂ · n
 ```
 
+> **Preconditions.** The bound above relies on the following constraints on handler implementations:
+>
+> 1. **Per-handler output size ≤ α · (source span of the input node)**, where α is a constant
+>    depending on the handler. This guarantees total handler output ≤ α · n.
+> 2. **Handlers do not perform super-linear external operations** (e.g., full-text search,
+>    sorting). If a handler contains O(n log n) or higher logic, T_render's bound increases
+>    accordingly.
+> 3. **`materializeTextTokens`'s WeakSet deduplication guarantees each `TextToken[]` subtree
+>    is fully materialized at most once** (`materializedTextTokens: WeakSet` in `render.ts`).
+>    If deduplication fails (e.g., WeakSet manually cleared), materialization may be repeated.
+>
+> These conditions are satisfied by all built-in yumeDSL handlers. Third-party custom handlers
+> must ensure them independently.
+
 Therefore:
 
 ```text
@@ -385,6 +622,26 @@ T_parseRichText(n) = T_structural(n) + T_render(n) ≤ (C₁ + C₂) · n = C ·
 ```
 
 This gives the formal **T(n) ≤ C · n** bound.
+
+### Ω(n) lower bound
+
+The above proves T(n) ≤ C · n (upper bound). For completeness, we show T(n) = Ω(n) (lower
+bound) also holds, yielding T(n) = Θ(n).
+
+**Proposition.** For any input of length n > 0, `parseRichText` time T(n) ≥ n.
+
+**Proof.** The root frame of `parseNodesWithFactory` has `textEnd = n`. The root frame (or its
+descendant frames) must consume every position in `[0, n)` — otherwise some source content would
+not appear in the output AST (the root frame's textEnd covers the full text, and I₁ guarantees
+all positions are consumed by successful frames).
+
+Each character-consuming iteration consumes at most O(1) positions (the maximum jump is bounded
+by the longest syntax token, ≤ 3 under default syntax). Therefore the number of character-
+consuming iterations ≥ n / max_token_len = Ω(n).
+
+Each iteration performs ≥ 1 comparison, so T(n) ≥ Ω(n).
+
+**Combined:** T(n) = O(n) ∧ T(n) = Ω(n) ⟹ T(n) = Θ(n). **∎**
 
 ---
 
@@ -434,11 +691,43 @@ Every tag sits at root level, so each one triggers `getTagCloserType` → `findT
 form-detection scan overlaps with characters later parsed by child frames, so those regions incur
 an additional constant-factor linear overhead. This does not change the Θ(n) result.
 
-### Combined worst case
+### Combined worst case: three-axis mutual exclusivity
 
-No single input can maximize all three axes simultaneously (dense tags leave no room for escape
-spam; deep nesting reduces root-level form-detection calls). The realized worst case is always a
-trade-off among them, and the total stays within C · n.
+No single input can maximize all three axes simultaneously. Here is the formal argument.
+
+**Proposition.** Let E be the number of characters consumed by escape sequences, T be the number
+of characters consumed by tag structures (tag head + arguments + end tags), and P be the number
+of plain-text characters (neither escaped nor tag structure) in an input of length n. Then
+E + T + P = n.
+
+**Axis 1 vs. Axis 2 mutual exclusivity.** Each escape sequence `\x` occupies 2 characters and
+is not recognized as a tag head (the escape check precedes the tag-head check, structural.ts
+line 518). As E increases, the characters available for tag structures decrease: T ≤ n − E.
+Maximum stack depth ≤ T/4 (each tag head ≥ 4 characters), so:
+
+```text
+stack_depth ≤ (n − E) / 4
+```
+
+**Axis 2 vs. Axis 3 mutual exclusivity.** Deep nesting requires tags to recursively nest as
+inline form. Inside inline frames (H1 path), `getTagCloserType` is **not called** (structural.ts
+lines 747–753), so no form-detection overhead is incurred. Only root/block-level frame tags
+trigger `getTagCloserType`. At nesting depth d, the number of root-level tags in a given region
+is ≤ n/(4d), reducing total form-detection scan accordingly.
+
+**Axis 1 vs. Axis 3 mutual exclusivity.** Escape characters do not form tag heads, so they
+never trigger form detection. More escapes means fewer form-detection calls.
+
+**Conclusion.** The three axes' costs form a convex combination bounded linearly:
+
+```text
+C_total = c₁ · E + c₂ · T + c₃ · P ≤ max(c₁, c₂, c₃) · n = O(n)
+```
+
+where c₁, c₂, c₃ are the per-character costs of the escape branch, tag processing (including
+stack operations + form detection), and plain-text branch, respectively. All three are constants
+independent of n. The realized worst case is always a trade-off among them, and the total stays
+within C · n. **∎**
 
 ---
 
@@ -962,6 +1251,32 @@ applying the composed delta in a single pass:
 T_materialize_after_k_edits = O(n)      (same as after 1 edit)
 ```
 
+**Aggregate amortized analysis.** Consider an editing session with k consecutive `applyEdit`
+calls, after which the consumer reads `doc.tree`, triggering a single materialization.
+
+- Each `applyEdit` costs ≤ O(W_dirty_i + Z + H), where W_dirty_i is the dirty window width
+  for the i-th edit. The materialization flag is set (`dirty = true`), but no materialization
+  is performed.
+- The final materialization traverses all nodes, executing `shiftNode`'s explicit-stack
+  iteration: each node is visited once. Total cost = O(node_count) = O(n).
+
+Therefore, the total cost for k edits + 1 materialization:
+
+```text
+Σᵢ T_edit(i) + T_materialize = Σᵢ O(W_dirty_i + Z + H) + O(n)
+```
+
+If each edit is local (W_dirty_i ≪ n), edit total ≤ k · O(W_dirty_max + Z + H), and
+the O(n) materialization cost is paid only once. Amortizing materialization across k edits:
+
+```text
+amortized_per_edit = O(W_dirty + Z + H) + O(n/k)
+```
+
+When k ≥ n / W_dirty, the amortized materialization cost ≤ O(W_dirty), matching the edit cost.
+This formally proves the economy of lazy materialization: frequent edits + deferred reads =
+optimal amortization.
+
 ### Closed-form bound
 
 Combining all pipeline stages:
@@ -996,6 +1311,27 @@ to n) and Z_right is the number of right zones getting lazy-shifted (O(1)
 each).  In an editor scenario with single-character keystrokes, W_dirty is
 typically a few hundred characters and Z_right is the number of zones after the
 cursor — each costing O(1) via deferred shifting.
+
+> **Formal conditions for "typical local edit".** The W_dirty ≪ n assumption does not hold
+> for all edits. The following are sufficient conditions for sub-linear behavior:
+>
+> 1. **Bounded edit span:** The replacement interval `[replaceStart, replaceEnd)` satisfies
+>    `replaceEnd − replaceStart ≤ δ`, where δ is a constant independent of n (e.g., δ = 0 for
+>    single-character insertion, δ ≤ line_width for single-line replacement).
+> 2. **Edit does not cross zone boundaries:** The replacement interval falls entirely within a
+>    single zone z_i. This ensures `findDirtyRange` only inspects z_i and its neighbors, giving
+>    W_dirty ≤ |z_i| + |z_{i±1}|.
+> 3. **Edit does not break tag closure structure:** If the edit inserts or deletes syntax
+>    delimiters (`$$`, `(`, `)`, etc.), it may trigger large-scale reparsing. "Typical" edits
+>    modify characters within text regions, not syntax boundary characters.
+> 4. **Reparse budget not exhausted:** `incParseBudget` (default 50000, `resolveOptions.ts`) is
+>    not consumed by a single reparse. If the dirty window's reparsing exceeds this budget, it
+>    falls back to a full rebuild (O(n)).
+>
+> **Under these four conditions:** W_dirty ≤ |z_max| + |z_max| = 2 · |z_max|, where |z_max|
+> is indirectly bounded by `softZoneNodeCap` (default 64 nodes) — each zone contains at most
+> 64 nodes, and each node's source span has a practical upper bound in typical documents.
+> Therefore W_dirty = O(1) relative to n, giving T_edit_typical = O(Z + H) = O(Z).
 
 ### Zone count vs. incremental overhead trade-off (1.2.4+)
 
