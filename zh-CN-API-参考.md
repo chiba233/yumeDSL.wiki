@@ -175,6 +175,7 @@ function parseRichText(text: string, options?: ParseOptions): TextToken[];
 | `baseOffset`     | `number`                      | `0`                        | 添加到所有源码位置的基础偏移量。在解析更大文档的子字符串时使用。                                                                                     |
 | `tracker`        | `PositionTracker`             | *（无）*                      | 从原始完整文档预构建的位置追踪器。使用 `buildPositionTracker(text)` 构建。                                                                 |
 | `mode`           | `"render"`                    | `"render"`                 | 解析模式。目前仅支持 `"render"`。                                                                                               |
+| `implicitInlineShorthand` | `boolean \| readonly string[]` | `false` | 启用 `tag(...)` inline 简写。`true` = 所有 handler，`string[]` = 白名单。1.3 起。详见 [ParseOptions](zh-CN-ParseOptions-选项#implicitinlineshorthand)。 |
 
 详见 [ParseOptions 选项](zh-CN-ParseOptions-选项)。
 
@@ -304,6 +305,7 @@ function parseStructural(text: string, options?: StructuralParseOptions): Struct
 | `options.trackPositions` | `boolean`                    | `false`            | 为每个 `StructuralNode` 附加 `position: SourceSpan`。 |
 | `options.baseOffset`     | `number`                     | `0`                | 位置追踪的基础偏移量。                                     |
 | `options.tracker`        | `PositionTracker`            | *（无）*              | 从原始文档预构建的位置追踪器。                                 |
+| `options.implicitInlineShorthand` | `boolean \| readonly string[]` | `false` | 启用 `tag(...)` inline 简写。`true` = 所有 handler，`string[]` = 白名单。1.3 起。 |
 
 ### `StructuralParseOptions`
 
@@ -315,6 +317,7 @@ interface StructuralParseOptions extends ParserBaseOptions {
 interface ParserBaseOptions {
     handlers?: Record<string, TagHandler>;
     allowForms?: readonly TagForm[];
+    implicitInlineShorthand?: InlineShorthandOption;
     depthLimit?: number;
     syntax?: Partial<SyntaxInput>;
     tagName?: Partial<TagNameConfig>;

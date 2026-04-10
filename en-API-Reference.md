@@ -180,6 +180,7 @@ to plain text -- never throws.
 | `baseOffset`     | `number`                      | `0`                        | Base offset added to all source positions. Use when parsing a substring from a larger document.                                                                                                                                           |
 | `tracker`        | `PositionTracker`             | *(none)*                   | Pre-built position tracker from the original full document. Build with `buildPositionTracker(text)`.                                                                                                                                      |
 | `mode`           | `"render"`                    | `"render"`                 | Parse mode. Currently only `"render"` is supported.                                                                                                                                                                                       |
+| `implicitInlineShorthand` | `boolean \| readonly string[]` | `false` | Enable `tag(...)` shorthand for inline tags. `true` = all handlers, `string[]` = allowlist. Since 1.3. See [ParseOptions](en-ParseOptions#implicitinlineshorthand). |
 
 See [ParseOptions](en-ParseOptions) for the full deep-dive.
 
@@ -312,6 +313,7 @@ It shares the same language configuration (`handlers`, `allowForms`, `syntax`, `
 | `options.trackPositions` | `boolean`                    | `false`            | Attach `position: SourceSpan` to every `StructuralNode`.                                                    |
 | `options.baseOffset`     | `number`                     | `0`                | Base offset for position tracking.                                                                          |
 | `options.tracker`        | `PositionTracker`            | *(none)*           | Pre-built position tracker from the original document.                                                      |
+| `options.implicitInlineShorthand` | `boolean \| readonly string[]` | `false` | Enable `tag(...)` shorthand for inline tags. `true` = all handlers, `string[]` = allowlist. Since 1.3.    |
 
 ### `StructuralParseOptions`
 
@@ -323,6 +325,7 @@ interface StructuralParseOptions extends ParserBaseOptions {
 interface ParserBaseOptions {
     handlers?: Record<string, TagHandler>;
     allowForms?: readonly TagForm[];
+    implicitInlineShorthand?: InlineShorthandOption;
     depthLimit?: number;
     syntax?: Partial<SyntaxInput>;
     tagName?: Partial<TagNameConfig>;
