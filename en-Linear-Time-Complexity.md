@@ -232,19 +232,117 @@ Helper scans cover 12 + 3 = 15 characters total, partially overlapping with the
 `T_structural(n) ≤ k·n + s·n` from the "Formal upper bound → Per-iteration work"
 subsection below.
 
+### Walkthrough 2b: per-iteration trace with shorthand mode
+
+The example above contains only full DSL structures (`$$name(...)$$`). Since 1.3
+the parser supports **shorthand form** `name(...)` inside inline argument regions —
+the prefix and suffix are omitted and a bare `)` closes the frame. The following
+input mixes full DSL with shorthand nesting, tracing every iteration to show
+shorthand push / close / preemption by full DSL.
+
+Input (n = 27):
+
+```text
+index: 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26
+char:  $  $  b  o  l  d  (  h  e  l  l  o     b  o  l  d  (  w  o  r  l  d  )  )  $  $
+```
+
+Meaning: `$$bold(hello bold(world))$$` — the outer tag is a full DSL `bold`; inside
+its argument region there is a shorthand `bold(world)`.
+
+Relevant tokens are the same as before: `tagPrefix = "$$"`, `tagOpen = "("`,
+`tagClose = ")"`, `endTag = ")$$"`. Shorthand frames have
+`inlineCloseToken = tagClose` (i.e. `)`); full DSL frames have
+`inlineCloseToken = endTag` (i.e. `)$$`).
+
+| #  | frame    | stack               | i₀ → i₁ | branch taken (line)                                                                                                                                                                                                                                                                                                                        | accumulated state of this frame                           |
+|----|----------|----------------------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------|
+| 1  | R        | [R]                  | 0 → 7   | readTagStartInfo matches `$$bold(`: tagPrefix at 0, name "bold" at 2, tagOpen at 6. `getTagCloserType` → `findTagArgClose` decides inline form → `tryPushInlineChild`: pushes child bold, `bold.i = 7`, `bold.inlineCloseToken = endTag`                                                                                                    | R.nodes = []; R.buf cleared                               |
+| 2  | bold     | [R, bold]            | 7 → 8   | escape miss → tagClose ")" at 7 miss → readTagStartInfo miss → `readInlineShorthandStart` at 7: name "hello" read successfully but `startsWith("(", 12)` → char 12 is space → false → shorthand miss → appendBuf                                                                                                                           | bold.buf = "h"                                            |
+| 3  | bold     | [R, bold]            | 8 → 9   | same as #2, appendBuf                                                                                                                                                                                                                                                                                                                      | bold.buf = "he"                                           |
+| 4  | bold     | [R, bold]            | 9 → 10  | same                                                                                                                                                                                                                                                                                                                                       | bold.buf = "hel"                                          |
+| 5  | bold     | [R, bold]            | 10 → 11 | same                                                                                                                                                                                                                                                                                                                                       | bold.buf = "hell"                                         |
+| 6  | bold     | [R, bold]            | 11 → 12 | same                                                                                                                                                                                                                                                                                                                                       | bold.buf = "hello"                                        |
+| 7  | bold     | [R, bold]            | 12 → 13 | space ' ' is not tagStartChar → shorthand miss → appendBuf                                                                                                                                                                                                                                                                                 | bold.buf = "hello "                                       |
+| 8  | bold     | [R, bold]            | 13 → 18 | readTagStartInfo miss ('b' is not tagPrefix `$$`) → `readInlineShorthandStart` at 13: name "bold", tagNameEnd=17, `startsWith("(", 17)` → true → tag "bold" in registeredTags → supportsInlineForm passes → returns info. `tryPushInlineShorthandChild`: ambiguity probe scans from argStart=18, checking escape / full DSL tag head / `tagClose` at each position; hits `)` at 23 (boundary=23), `startsWith(")$$", 23)` → chars 23,24,25 = `)`,`)`,`$` ≠ `)$$` → `reject = false` → probe passes. flushBuffer pushes "hello " into bold.nodes. Pushes shorthand child bold(sh): `bold(sh).i = 18`, `bold(sh).inlineCloseToken = ")"`, `bold(sh).implicitInlineShorthand = true` | bold.nodes = [text "hello "]                              |
+| 9  | bold(sh) | [R, bold, bold(sh)]  | 18 → 19 | inlineCloseToken = ")" === tagClose → shorthand frame → `startsWith(")", 18)` → false → readTagStartInfo miss → `readInlineShorthandStart` miss ("world" not followed by `(`) → appendBuf                                                                                                                                                   | bold(sh).buf = "w"                                        |
+| 10 | bold(sh) | [R, bold, bold(sh)]  | 19 → 20 | same as #9                                                                                                                                                                                                                                                                                                                                 | bold(sh).buf = "wo"                                       |
+| 11 | bold(sh) | [R, bold, bold(sh)]  | 20 → 21 | same                                                                                                                                                                                                                                                                                                                                       | bold(sh).buf = "wor"                                      |
+| 12 | bold(sh) | [R, bold, bold(sh)]  | 21 → 22 | same                                                                                                                                                                                                                                                                                                                                       | bold(sh).buf = "worl"                                     |
+| 13 | bold(sh) | [R, bold, bold(sh)]  | 22 → 23 | same                                                                                                                                                                                                                                                                                                                                       | bold(sh).buf = "world"                                    |
+| 14 | bold(sh) | [R, bold, bold(sh)]  | 23 → 24 | inlineCloseToken = ")" → `startsWith(")", 23)` → true → **C1 shorthand close**: `inlineCloseWidth = tagClose.length = 1`, flushBuffer pushes "world" into bold(sh).nodes → pop → `completeChild`: closeStart=23, nextI=24, `factory.inline("bold", nodes, meta, true)` pushed into bold.nodes, sets `bold.i = 24`                            | bold(sh) gone; bold.nodes = [text "hello ", inline "bold"(sh)(...)] |
+| 15 | bold     | [R, bold]            | 24 → 27 | tagClose ")" at 24 hits → `startsWith(")$$", 24)` → chars 24,25,26 = `)$$` → true → **C2 inline close**: `inlineCloseWidth = 3`, flushBuffer (buf empty) → pop → `completeChild`: closeStart=24, nextI=27, `factory.inline("bold", nodes, meta, false)` pushed into R.nodes, sets `R.i = 27`                                               | bold gone; R.nodes = [inline "bold"(...)]                 |
+| 16 | R        | [R]                  | 27      | `frame.i >= frame.textEnd` → flushBuffer (buf empty) → pop → `return frame.nodes`                                                                                                                                                                                                                                                         | R.nodes = [inline "bold"(...)]                            |
+
+The main loop runs **16 iterations** to consume 27 source positions plus 2 pops.
+
+- **Char-consuming iterations** (#2–#7, #9–#13) = 11, matching the 11 text
+  characters `h e l l o ␠ w o r l d`.
+- **Tag-header jump iterations** (#1, #8) = 2. #1 skips the full DSL header
+  `$$bold(` (7 chars); #8 skips the shorthand header `bold(` (5 chars). In both
+  cases the child frame will account for those positions in its own scanning.
+- **Frame-close iterations** (#14, #15) = 2. #14 (shorthand close) consumes just
+  1 character `)`. #15 (full DSL close) consumes 3 characters `)$$`.
+- **Frame-done iteration** (#16) = 1, no character consumed.
+
+#### Shorthand-specific helper scans
+
+In addition to `findTagArgClose` (seen in Walkthrough 2), shorthand mode
+introduces one extra helper scan — the **ambiguity probe**
+(`tryPushInlineShorthandChild`, structural.ts lines 568–608).
+
+When the parent frame is a full DSL frame (`inlineCloseToken === endTag`), the
+parser must verify that the first "boundary" inside the shorthand argument region
+does not cause the shorthand to consume the parent's endTag. The probe scans
+forward character by character, stopping at one of three conditions:
+
+1. Escape sequence — skipped, scanning continues.
+2. Full DSL tag header (`readTagStartInfo` matches `$$name(`) — boundary is set
+   to this position, `reject = false` (the shorthand frame would be preempted by
+   the full DSL structure before reaching it, so no ambiguity).
+3. `tagClose` (`)`) — boundary is set to this position; `startsWith(endTag, boundary)`
+   is checked: if the `)` is the start of endTag (`)$$`), `reject = true` and the
+   shorthand is rejected.
+
+In this example (#8), the probe scans from 18 to 23 and finds `)` (boundary=23).
+`startsWith(")$$", 23)` → false → `reject = false` → probe passes. The result is
+cached in `shorthandProbeStartI` / `shorthandProbeBoundaryI` /
+`shorthandProbeReject` so subsequent shorthand checks within the same region
+reuse the cache without rescanning.
+
+| call site                                  | start | end | scanned interval | length |
+|--------------------------------------------|-------|-----|------------------|--------|
+| `findTagArgClose` (#1)                     | 7     | 23  | [7, 23)          | 16     |
+| `tryPushInlineShorthandChild` probe (#8)   | 18    | 23  | [18, 23)         | 5      |
+
+Helper scans cover 16 + 5 = 21 characters total, partially overlapping with the
+27 positions consumed by the main loop. Total work stays inside
+`n + Σ(helper-scan lengths) = O(n)`.
+
+#### Shorthand vs full DSL priority
+
+When a shorthand frame encounters a full DSL tag header (`readTagStartInfo`
+matches `$$name(`), the shorthand frame **immediately closes with
+`inlineCloseWidth = 0`** (structural.ts lines 903–908), consuming no source
+characters. Control returns to the parent frame, which processes the full DSL
+structure. This guarantees that full DSL syntax always takes priority over
+shorthand form.
+
 ### Key observations
 
-1. **`i` is strictly monotonic.** Across all 14 iterations `frame.i` either stays
-   the same (frame-done pop in #14) or strictly increases. No branch ever rewinds
+1. **`i` is strictly monotonic.** Across both examples, `frame.i` either stays
+   the same (frame-done pop) or strictly increases. No branch ever rewinds
    `i`.
-2. **Inline close needs no lookahead.** At #11 / #12, after seeing `)`, the parser
-   does **one extra** `startsWith(")$$", i)` check and that completes the form
-   decision — `findInlineClose` is never called. This is the change that took
-   inline nesting from O(n·d) down to O(n) in 1.1.2.
-3. **Helper scans are enumerable.** This input produces only 2 `findTagArgClose`
-   calls — independent of inline nesting depth. They are triggered by the
-   root/block-level form-decision path, not by "one rescan per inline level".
-   That is the structural reason the asymptotic bound stays linear.
+2. **Inline close needs no lookahead.** Full DSL frames hit `)` and do **one extra**
+   `startsWith(")$$", i)` check to complete form decision — `findInlineClose` is
+   never called. Shorthand frames are even simpler — a bare `)` match closes
+   them immediately. This is the change that took inline nesting from O(n·d) down
+   to O(n) in 1.1.2.
+3. **Helper scans are enumerable.** Both examples produce helper scans independent
+   of inline nesting depth — `findTagArgClose` is triggered by root/block-level
+   form decisions, and the shorthand ambiguity probe is triggered by disambiguation
+   with cacheable results. That is the structural reason the asymptotic bound stays
+   linear.
 
 Stretch this table out to n = 200,000 and both the iteration count and the total
 helper-scan coverage grow linearly — which is exactly what the formal section
