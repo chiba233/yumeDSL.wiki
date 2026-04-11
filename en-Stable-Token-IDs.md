@@ -75,8 +75,9 @@ TokenDraft                     Final ID
 function createEasyStableId(options?: EasyStableIdOptions): CreateId
 
 interface EasyStableIdOptions {
-    prefix?: string;                         // default "s"
-    fingerprint?: (token: TokenDraft) => string;  // custom fingerprint
+    prefix?: string;                                // default "s"
+    fingerprint?: (token: TokenDraft) => string;    // custom fingerprint
+    disambiguationScope?: "parse" | "lifetime";     // default "parse"
 }
 ```
 
@@ -87,6 +88,27 @@ Prefix for every id. Default `"s"`. Use different prefixes when multiple documen
 ```ts
 const createIdA = createEasyStableId({ prefix: "doc-a" });  // doc-a-xxx
 const createIdB = createEasyStableId({ prefix: "doc-b" });  // doc-b-xxx
+```
+
+### `disambiguationScope`
+
+Controls when the disambiguation counter resets. Default `"parse"`.
+
+- **`"parse"` (default)** — counter and hash cache are automatically reset at the start of each `parseRichText` call. A shared generator produces identical IDs for identical inputs across parses.
+- **`"lifetime"`** — counter accumulates over the generator's entire lifetime, never resets. Use when you need globally unique IDs across multiple parses.
+
+```ts
+// Parse scope (default): same generator produces same IDs across parses
+const stableId = createEasyStableId();
+const dsl = createParser({ handlers, createId: stableId });
+dsl.parse("$$bold(hi)$$");  // bold id = s-xxx
+dsl.parse("$$bold(hi)$$");  // bold id = s-xxx (same!)
+
+// Lifetime scope: counter carries across parses
+const stableId = createEasyStableId({ disambiguationScope: "lifetime" });
+const dsl = createParser({ handlers, createId: stableId });
+dsl.parse("$$bold(hi)$$");  // bold id = s-xxx
+dsl.parse("$$bold(hi)$$");  // bold id = s-xxx-1 (different!)
 ```
 
 ### `fingerprint`
@@ -133,19 +155,20 @@ What stays stable and what doesn't — you need to know this before choosing thi
 
 ---
 
-## Scope: per-parse vs shared
+## Scope: fresh per call vs shared reuse
 
 ```
-Per-parse (recommended)              Shared
-┌──────────────────────┐           ┌──────────────────────┐
-│ Each parseRichText    │           │ One generator across  │
-│ gets a fresh createId │           │ multiple parses       │
-│ Docs are independent  │           │ Counter never resets  │
-└──────────────────────┘           │ All ids globally unique│
-                                    └──────────────────────┘
+Fresh per call                       Shared reuse (default parse scope)
+┌──────────────────────┐           ┌──────────────────────────┐
+│ Each parseRichText    │           │ One generator across      │
+│ gets a fresh createId │           │ multiple parses           │
+│ Docs are independent  │           │ Counter auto-resets each  │
+└──────────────────────┘           │ parse → same input = same │
+                                    │ id                        │
+                                    └──────────────────────────┘
 ```
 
-### Per-parse (recommended)
+### Fresh per call
 
 ```ts
 const tokensA = parseRichText(textA, { handlers, createId: createEasyStableId() });
@@ -153,13 +176,23 @@ const tokensB = parseRichText(textB, { handlers, createId: createEasyStableId() 
 // A and B may have overlapping ids — fine, they're separate documents
 ```
 
-### Shared
+### Shared reuse (recommended)
 
 ```ts
+// Same generator reused — default parse scope auto-resets each parse
 const stableId = createEasyStableId({ prefix: "doc" });
 const dsl = createParser({ handlers, createId: stableId });
-dsl.parse(text1);  // counter starts at 0
-dsl.parse(text2);  // counter continues
+dsl.parse(text1);  // bold(hi) → doc-xxx
+dsl.parse(text1);  // bold(hi) → doc-xxx (same input = same id)
+```
+
+When you need globally unique IDs across parses, use `disambiguationScope: "lifetime"`:
+
+```ts
+const stableId = createEasyStableId({ prefix: "doc", disambiguationScope: "lifetime" });
+const dsl = createParser({ handlers, createId: stableId });
+dsl.parse(text1);  // bold(hi) → doc-xxx
+dsl.parse(text1);  // bold(hi) → doc-xxx-1 (counter not reset, different id)
 ```
 
 For multi-document editors where tokens are rendered in a single tree. Caveat: re-parsing an earlier doc shifts disambiguation suffixes of later docs.
@@ -169,7 +202,7 @@ For multi-document editors where tokens are rendered in a single tree. Caveat: r
 ## Integration with createParser
 
 ```ts
-// Factory level (shared)
+// Factory level (shared — default parse scope auto-resets each parse)
 const dsl = createParser({
     handlers,
     createId: createEasyStableId({ prefix: "app" }),
@@ -205,8 +238,8 @@ const tokens = parseRichText("$$bold(hi)$$ and $$bold(hi)$$", {
 | Strategy | Best for |
 |----------|---------|
 | Default sequential `rt-N` | Static content, throwaway renders, tests |
-| `createEasyStableId()` per parse | React/Vue keys, animations, re-render after edits |
-| `createEasyStableId()` shared | Multi-document editors, merging multiple parse results |
+| `createEasyStableId()` parse scope (default) | React/Vue keys, animations, re-render after edits |
+| `createEasyStableId({ disambiguationScope: "lifetime" })` | Multi-document editors, merging multiple parse results |
 | Custom `CreateId` function | Database IDs, UUIDs, anything the built-ins don't cover |
 
 ---

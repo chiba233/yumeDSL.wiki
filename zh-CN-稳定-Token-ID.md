@@ -76,8 +76,9 @@ TokenDraft                     最终 ID
 function createEasyStableId(options?: EasyStableIdOptions): CreateId
 
 interface EasyStableIdOptions {
-    prefix?: string;                         // 默认 "s"
-    fingerprint?: (token: TokenDraft) => string;  // 自定义指纹
+    prefix?: string;                                // 默认 "s"
+    fingerprint?: (token: TokenDraft) => string;    // 自定义指纹
+    disambiguationScope?: "parse" | "lifetime";     // 默认 "parse"
 }
 ```
 
@@ -88,6 +89,27 @@ id 的前缀。默认 `"s"`。多个文档共存于同一个 DOM 时，用不同
 ```ts
 const createIdA = createEasyStableId({prefix: "doc-a"});  // doc-a-xxx
 const createIdB = createEasyStableId({prefix: "doc-b"});  // doc-b-xxx
+```
+
+### `disambiguationScope`
+
+控制消歧计数器的重置时机。默认 `"parse"`。
+
+- **`"parse"`（默认）** — 每次 `parseRichText` 调用时自动重置计数器和哈希缓存。同一个 generator 跨多次 parse 调用时，相同输入产生相同 ID。
+- **`"lifetime"`** — 计数器在 generator 的整个生命周期内累积，不会重置。用于需要跨 parse 全局唯一 ID 的场景。
+
+```ts
+// parse 作用域（默认）：同一个 generator 跨 parse 产生相同 ID
+const stableId = createEasyStableId();
+const dsl = createParser({ handlers, createId: stableId });
+dsl.parse("$$bold(hi)$$");  // bold id = s-xxx
+dsl.parse("$$bold(hi)$$");  // bold id = s-xxx（相同！）
+
+// lifetime 作用域：跨 parse 计数器不重置
+const stableId = createEasyStableId({ disambiguationScope: "lifetime" });
+const dsl = createParser({ handlers, createId: stableId });
+dsl.parse("$$bold(hi)$$");  // bold id = s-xxx
+dsl.parse("$$bold(hi)$$");  // bold id = s-xxx-1（不同！）
 ```
 
 ### `fingerprint`
@@ -135,44 +157,53 @@ key。用作 UI key 完全没问题。**别当数据库主键用。**
 
 ---
 
-## 作用域：每次解析 vs 共享
+## 作用域：每次新建 vs 共享复用
 
 ```
-每次解析（推荐）                    共享
-┌──────────────────────┐       ┌──────────────────────┐
-│ 每次 parseRichText    │       │ 一个生成器跨多次解析    │
-│ 传一个新的 createId    │       │ 消歧计数器不重置       │
-│ 文档间 id 互不影响     │       │ 所有 id 全局唯一       │
-└──────────────────────┘       └──────────────────────┘
+每次新建                          共享复用（默认 parse 作用域）
+┌──────────────────────┐       ┌──────────────────────────┐
+│ 每次 parseRichText    │       │ 一个生成器跨多次解析       │
+│ 传一个新的 createId    │       │ 每次 parse 自动重置计数器  │
+│ 文档间 id 互不影响     │       │ 相同输入 → 相同 id        │
+└──────────────────────┘       └──────────────────────────┘
 ```
 
-### 每次解析（推荐）
+### 每次新建
 
 ```ts
-// 每次解析给一个新的
+// 每次解析给一个新的——效果和共享复用（parse 作用域）相同
 const tokensA = parseRichText(textA, {handlers, createId: createEasyStableId()});
 const tokensB = parseRichText(textB, {handlers, createId: createEasyStableId()});
 // A 和 B 的 id 可能重叠，但它们属于不同文档，没关系
 ```
 
-### 共享
+### 共享复用（推荐）
 
 ```ts
-// 同一个生成器复用
+// 同一个生成器复用——默认 parse 作用域，每次 parse 自动重置
 const stableId = createEasyStableId({prefix: "doc"});
 const dsl = createParser({handlers, createId: stableId});
-dsl.parse(text1);  // 计数器从 0 开始
-dsl.parse(text2);  // 计数器接着来
+dsl.parse(text1);  // bold(hi) → doc-xxx
+dsl.parse(text1);  // bold(hi) → doc-xxx（相同输入 = 相同 id）
 ```
 
-多文档编辑器、token 混在一棵树里渲染时用。注意：重新解析早期文档会导致后续文档的消歧后缀偏移。
+需要跨 parse 全局唯一时，使用 `disambiguationScope: "lifetime"`：
+
+```ts
+const stableId = createEasyStableId({prefix: "doc", disambiguationScope: "lifetime"});
+const dsl = createParser({handlers, createId: stableId});
+dsl.parse(text1);  // bold(hi) → doc-xxx
+dsl.parse(text1);  // bold(hi) → doc-xxx-1（计数器不重置，id 不同）
+```
+
+多文档编辑器、token 混在一棵树里渲染时用 lifetime。注意：重新解析早期文档会导致后续文档的消歧后缀偏移。
 
 ---
 
 ## 与 createParser 集成
 
 ```ts
-// 工厂级别（共享）
+// 工厂级别（共享，默认 parse 作用域 → 每次 parse 自动重置）
 const dsl = createParser({
     handlers,
     createId: createEasyStableId({prefix: "app"}),
@@ -205,12 +236,12 @@ const tokens = parseRichText("$$bold(hi)$$ and $$bold(hi)$$", {
 
 ## 什么时候用哪个
 
-| 策略                          | 适合什么场景                  |
-|-----------------------------|-------------------------|
-| 默认顺序 `rt-N`                 | 静态内容、一次性渲染、测试           |
-| `createEasyStableId()` 每次解析 | React/Vue key、动画、编辑后重渲染 |
-| `createEasyStableId()` 共享   | 多文档编辑器、合并多次解析结果         |
-| 自定义 `CreateId` 函数           | 数据库 ID、UUID、以上都不够用的场景   |
+| 策略                                                 | 适合什么场景                  |
+|----------------------------------------------------|-------------------------|
+| 默认顺序 `rt-N`                                        | 静态内容、一次性渲染、测试           |
+| `createEasyStableId()` parse 作用域（默认）                | React/Vue key、动画、编辑后重渲染 |
+| `createEasyStableId({ disambiguationScope: "lifetime" })` | 多文档编辑器、合并多次解析结果         |
+| 自定义 `CreateId` 函数                                   | 数据库 ID、UUID、以上都不够用的场景   |
 
 ---
 
