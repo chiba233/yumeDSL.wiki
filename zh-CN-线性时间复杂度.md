@@ -148,7 +148,8 @@ flowchart TD
 这张图有几个地方值得特别留意，因为它们正是把 1.1.2 之前的 O(n²) 改成 Θ(n) 的位置：
 
 - **分支 C 的 inline argClose 判定**完全在主循环里完成：看到 `)` 后，检查帧的 `inlineCloseToken` 来原地决定：
-  简写帧（token = `)`）直接关闭；完整 DSL 帧则按后缀（`$$` / `%` / `*`）区分 inline close、raw form 或 block form。
+  简写帧（token = `)`）会先做 ownership 判优（full-form close 竞争时让步并回退给父帧）；完整 DSL 帧则按后缀（`$$` / `%` / `*`
+  ）区分 inline close、raw form 或 block form。
   没有任何"再前扫一次找关闭符"的步骤。1.1.2 之前这里调的是 `findInlineClose` /
   `findTagArgClose`，每层 inline 嵌套都要重扫一遍尾巴，深度 _d_ 时是 O(n·d)。
 - **分支 F 里的 `findTagArgClose`** 仍然存在，但只在"碰到一个新标签头"的瞬间跑一次
@@ -274,7 +275,7 @@ inline 帧本身——是 `getTagCloserType` 在为 `$$i(` 这个**新标签**�
 | 11 | bold(sh) | [R, bold, bold(sh)] | 20 → 21 | 同上                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | bold(sh).buf = "wor"                                              |
 | 12 | bold(sh) | [R, bold, bold(sh)] | 21 → 22 | 同上                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | bold(sh).buf = "worl"                                             |
 | 13 | bold(sh) | [R, bold, bold(sh)] | 22 → 23 | 同上                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | bold(sh).buf = "world"                                            |
-| 14 | bold(sh) | [R, bold, bold(sh)] | 23 → 24 | inlineCloseToken = ")" → `startsWith(")", 23)` → true → **C1 简写关闭**：`inlineCloseWidth = tagClose.length = 1`，flushBuffer 把 "world" 入 bold(sh).nodes → pop → `completeChild`：closeStart=23、nextI=24、`factory.inline("bold", nodes, meta, true)` 推入 bold.nodes，设 `bold.i = 24`                                                                                                                                                                                                                                                                                                                   | bold(sh) 帧消亡；bold.nodes = [text "hello ", inline "bold"(sh)(...)] |
+| 14 | bold(sh) | [R, bold, bold(sh)] | 23 → 24 | inlineCloseToken = ")"；先判 `scanEndTagAt(23)`，本例不是 full endTag，ownership 不让步；`startsWith(")", 23)` → true → **C1 简写关闭**：`inlineCloseWidth = tagClose.length = 1`，flushBuffer 把 "world" 入 bold(sh).nodes → pop → `completeChild`：closeStart=23、nextI=24、`factory.inline("bold", nodes, meta, true)` 推入 bold.nodes，设 `bold.i = 24`                                                                                                                                                                                                                                                                | bold(sh) 帧消亡；bold.nodes = [text "hello ", inline "bold"(sh)(...)] |
 | 15 | bold     | [R, bold]           | 24 → 27 | tagClose ")" at 24 命中 → `startsWith(")$$", 24)` → char 24,25,26 = `)$$` → true → **C2 inline close**：`inlineCloseWidth = 3`，flushBuffer（buf 空）→ pop → `completeChild`：closeStart=24、nextI=27、`factory.inline("bold", nodes, meta, false)` 推入 R.nodes，设 `R.i = 27`                                                                                                                                                                                                                                                                                                                              | bold 帧消亡；R.nodes = [inline "bold"(...)]                           |
 | 16 | R        | [R]                 | 27      | `frame.i >= frame.textEnd` → flushBuffer（buf 空）→ pop → `return frame.nodes`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | R.nodes = [inline "bold"(...)]                                    |
 
@@ -304,9 +305,10 @@ inline 帧本身——是 `getTagCloserType` 在为 `$$i(` 这个**新标签**�
    若该 `)` 是 endTag（`)$$`）的开头则 `reject = true`，简写被拒绝。
 
 本例中（#8），前探从 18 扫到 23 找到 `)`（boundary=23），`startsWith(")$$", 23)` →
-false → `reject = false` → 前探通过。前探结果被缓存在 `shorthandProbeStartI` /
-`shorthandProbeBoundaryI` / `shorthandProbeReject` 三个字段中，同一个位置区间内
-的后续简写检查可以直接复用缓存结果，不需要重复扫描。
+false → `reject = false` → 前探通过。若边界恰好落在 `textEnd` 末端，`scanEndTagAt`
+可能返回 `truncated-prefix`，该状态按“非 full”处理。前探结果被缓存在 `shorthandProbeTextEnd` /
+`shorthandProbeStartI` / `shorthandProbeBoundaryI` / `shorthandProbeReject` 四个字段中，
+且仅在同一 `textEnd` 扫描边界版本下复用，避免跨窗口复用脏结论。
 
 | 调用点                                     | 起点 | 终点 | 扫描区间     | 跨度 |
 |-----------------------------------------|----|----|----------|----|
@@ -316,20 +318,80 @@ false → `reject = false` → 前探通过。前探结果被缓存在 `shorthan
 辅助扫描覆盖总长 16 + 5 = 21 字符，与主循环消费的 27 个位置部分重叠；总工作量
 保持在 `n + Σ(辅助扫描长度) = O(n)` 范围内。
 
+### 简单导视 2c：毒样本的逐迭代走查（ownership 竞争）
+
+下面把 1.3.x 最容易误判的样本按主循环逐迭代展开。它和上面的 2b 一样，
+但会额外触发两次“降级 + 回到 `argStart` 重扫”。
+
+输入（n = 45，自定义语法）：
+
+```txt
+=bold<天気がbold<いlink<baidu.com|い>=>から>=散歩しましょう
+```
+
+本例语法（与 `tests/shorthandBehavior.test.ts` 一致）：
+
+- `tagPrefix = "="`
+- `tagOpen = "<"`
+- `tagClose = ">"`
+- `tagDivider = "|"`
+- `endTag = ">="`
+
+索引展开：
+
+```txt
+索引: 0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44
+字符: =  b  o  l  d  <  天 気 が b  o  l  d  <  い l  i  n  k  <  b  a  i  d  u  .  c  o  m  |  い  >  =  >  か  ら  >  =  散 歩 し  ま  し  ょ  う
+```
+
+栈记号：
+
+- `R`：root 帧
+- `Bf`：外层 full-form `=bold<...>=` 帧（`inlineCloseToken = ">="`）
+- `Bs`：中层 shorthand `bold<...>` 候选帧（`inlineCloseToken = ">"`）
+- `Ls`：内层 shorthand `link<...>` 候选帧（`inlineCloseToken = ">"`）
+
+| #  | frame | stack           | i₀ → i₁ | 命中分支（统一 ownership 判定）                                                                                             | 该帧累积状态                                                              |
+|----|-------|-----------------|---------|-------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------|
+| 1  | R     | [R]             | 0 → 6   | `readTagStartInfo` 命中 `=bold<`，`tryPushInlineChild` push `Bf`（full-form）。                                         | R.buf 清空                                                            |
+| 2  | Bf    | [R, Bf]         | 6 → 7   | 普通文本 append（`天`）。                                                                                                 | Bf.buf="天"                                                          |
+| 3  | Bf    | [R, Bf]         | 7 → 8   | 普通文本 append（`気`）。                                                                                                 | Bf.buf="天気"                                                         |
+| 4  | Bf    | [R, Bf]         | 8 → 9   | 普通文本 append（`が`）。                                                                                                 | Bf.buf="天気が"                                                        |
+| 5  | Bf    | [R, Bf]         | 9 → 14  | `readInlineShorthandStart` 命中 `bold<`，`resolveShorthandOwnership("push") = allow`，push `Bs`。                      | Bf.nodes += text("天気が")                                             |
+| 6  | Bs    | [R, Bf, Bs]     | 14 → 15 | 普通文本 append（`い`）。                                                                                                 | Bs.buf="い"                                                          |
+| 7  | Bs    | [R, Bf, Bs]     | 15 → 20 | `readInlineShorthandStart` 命中 `link<`，`resolveShorthandOwnership("push") = allow`，push `Ls`。                      | Bs.nodes += text("い")                                               |
+| 8  | Ls    | [R, Bf, Bs, Ls] | 20 → 31 | 扫描 `baidu.com` + 分隔符 + `い`：字母段走文本分支；分隔符命中 `tagDivider` 并写入 separator。                                               | Ls 产生 separator，并保留两侧文本 |
+| 9  | Ls    | [R, Bf, Bs, Ls] | 31 → 31 | 命中 `tagClose (>)`，先走 `resolveShorthandOwnership("close")`：同位点可匹配外层 `endTag (>=)`，返回 `defer-parent`。`Ls` 不关闭，触发降级。 | Ls 进入 degrade                                                       |
+| 10 | Bs    | [R, Bf, Bs]     | 20 → 31 | `Ls` 降级后，`Bs` 回到 `argStart` 重扫该段；`link<...` 这段按普通文本并入 `Bs`。                                                           | Bs 吸收该段文本 |
+| 11 | Bs    | [R, Bf, Bs]     | 31 → 31 | `Bs` 在同位点再次命中 `>`，`resolveShorthandOwnership("close")` 仍返回 `defer-parent`（完整 close 让步规则）。`Bs` 也降级。                | Bs 进入 degrade                                                       |
+| 12 | Bf    | [R, Bf]         | 14 → 36 | `Bs` 降级后，`Bf` 从 `argStart` 重扫并累计对应文本片段；到 36 前未发生 full close。                                                        | Bf.buf 更新 |
+| 13 | Bf    | [R, Bf]         | 36 → 38 | 命中 `endTag (>=)`，`Bf` 正常闭合（`completeChild`），向 `R` 提交 inline `bold`。                                               | R.nodes += inline(bold)                                             |
+| 14 | R     | [R]             | 38 → 45 | 尾部 `散歩しましょう` 作为普通文本 append，EOF 弹栈返回。                                                                              | 完成                                                                  |
+
+输出（`implicitInlineShorthand=false/true` 一致）：
+
+```txt
+天気がbold<いlink<baidu.com|い>から>=散歩しましょう
+```
+
+说明：这里的 `|` 在扫描阶段确实进入“管道分隔符处理”，不是普通文本字符分支；最终看到 `|` 被保留，是因为该路径后续发生降级重扫并以文本形态落地。
+
+这个样本的关键是：`push`、`close`、`fallback` 三个 phase 都只调用同一个 ownership 判定。
+因此不会出现“某一段被局部救活导致外层 close ownership 漂移”的分裂行为。
+
 #### 简写与完整 DSL 的优先级
 
-当简写帧内部遇到完整 DSL 标签头（`readTagStartInfo` 命中 `$$name(`）时，
-简写帧**立即以 `inlineCloseWidth = 0` 关闭**（structural.ts 第 903–908 行），
-不消费任何源码字符。控制权返回父帧，由父帧处理完整 DSL 结构。
-这保证了完整 DSL 语法始终优先于简写形式。
+当简写关闭位点与完整 DSL 的 endTag 竞争时，解析器先做 ownership 判优：
+若当前位置可完整匹配 endTag，则简写让步（降级为文本并回到 `argStart` 重扫），
+由父帧消费同一 close token。这保证了完整 DSL 语法始终优先于简写形式。
 
 ### 关键观察
 
 1. **`i` 严格单调**。两个例子的所有迭代里，`frame.i` 要么不变（帧完成弹栈）要么严格
    增加。没有任何分支把 `i` 拉回去。
-2. **inline 关闭无前扫**。完整 DSL 帧命中 `)` 后，仅多做 1 次 `startsWith(")$$", i)`
-   就完成 form 判定，不调用 `findInlineClose`。简写帧则更简单——直接匹配 `)`
-   即关闭。这是 1.1.2 把 inline 嵌套从 O(n·d) 降到 O(n) 的关键改动。
+2. **inline 关闭无前扫**。完整 DSL 帧命中 `)` 后，仅做同位点 token 判定（`endTag` / `rawOpen` / `blockOpen`），不调用
+   `findInlineClose`。简写帧在匹配 `)` 前会做同位点 ownership 判优（full-form close 优先）。这仍保持单次迭代 O(1)，是 1.1.2 起
+   inline 嵌套维持 O(n) 的关键。
 3. **辅助扫描可枚举**。两个例子的辅助扫描次数都与 inline 嵌套深度
    _无关_——`findTagArgClose` 由 root/block 级 form 判定触发，简写前探由歧义防护
    触发且结果可缓存。这是渐进上界保持线性的根本原因。
@@ -427,8 +489,9 @@ structural parser（`parseNodesWithFactory`，structural.ts 第 624 行起）维
 - **A2（正常完成，第 648–652 行）：** frame 是成功帧。`completeChild` 把
   `parent.i` 设为子帧消费区间的右端点：
     - inline：`parent.i = closeStart + child.inlineCloseWidth`（第 370 行）。完整 DSL
-      inline 时 `inlineCloseWidth = endTag.length`；简写时 `inlineCloseWidth = tagClose.length`；
-      简写被完整 DSL 打断时 `inlineCloseWidth = 0`。
+      inline 时 `inlineCloseWidth = endTag.length`；简写正常关闭时
+      `inlineCloseWidth = tagClose.length`。若与 full-form close 竞争，简写不会以
+      width=0 关闭，而是走 ownership 让步（降级并回到 `argStart` 重扫）。
     - rawArgs / blockArgs / blockContent：`parent.i` 在相应的 push 路径中已被设定
       为 `nextI`（第 751、813 行），或子帧的 `[contentStart, closeStart)` 天然
       不超出父帧所设的 textEnd。
@@ -444,9 +507,10 @@ structural parser（`parseNodesWithFactory`，structural.ts 第 624 行起）维
 `inlineCloseWidth`（关闭时消费的源码字符数）。子分支：
 
 - **C1（简写帧，`inlineCloseToken === tagClose`，第 678–684 行）：**
-  若 `startsWith(tagClose, i)`，简写帧立即关闭：
+  先做同位点 ownership 判优：若当前位置是父级 full-form endTag，则简写让步并降级；
+  否则再按 `startsWith(tagClose, i)` 关闭简写帧：
   `inlineCloseWidth = tagClose.length`，`flushBuffer` + `stack.pop()` + `completeChild`。
-  这是成功帧完成（同 A2）。单次 close-token 匹配，无后缀检查。
+  仍为单次同位点判定，不做逐层前扫。
 
 - **C2（完整 DSL 帧，endTag 匹配 → inline 关闭，第 689–695 行）：**
   `startsWith(endTag, i)` → `inlineCloseWidth = endTag.length`，`flushBuffer` +
@@ -491,11 +555,9 @@ structural parser（`parseNodesWithFactory`，structural.ts 第 624 行起）维
 
 - **H1（在 inline 帧内检测到嵌套标签，第 892–918 行）：**
   当在 inline 帧内（`inlineCloseToken !== null`）检测到完整 DSL 标签头时：
-    - 若当前帧为简写帧（`implicitInlineShorthand = true`），简写帧立即以
-      `inlineCloseWidth = 0` 关闭（不消费源码字符），`completeChild` 把控制权
-      返回父帧。完整 DSL 标签头由父帧继续处理。这保证了完整 DSL 结构
-      始终优先于简写。
-    - 否则，`tryPushInlineChild` 成功 → push 子帧（child.i = argStart，
+    - 当前实现不会在这里对简写帧做 `inlineCloseWidth = 0` 关闭。
+      竞争判优发生在 close 位点（分支 C1/C2），而不是“看到标签头就关闭简写”。
+    - `tryPushInlineChild` 成功 → push 子帧（child.i = argStart，
       child.textEnd = frame.textEnd）。**不调用 `getTagCloserType`。**
       父帧的 frame.i 不前进——由子帧接管。子帧完成后通过 completeChild
       设 parent.i。

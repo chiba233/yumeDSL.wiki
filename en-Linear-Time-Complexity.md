@@ -19,54 +19,54 @@ named here corresponds to a locatable piece of source.
 
 ```mermaid
 flowchart TD
-  A[text + ParseOptions] --> B[parseRichText parse.ts]
-  B --> C{empty text?}
-  C -->|yes| Z[return empty array]
-  C -->|no| D[resolveParsePipelineBase parse.ts]
+    A[text + ParseOptions] --> B[parseRichText parse.ts]
+    B --> C{empty text?}
+    C -->|yes| Z[return empty array]
+    C -->|no| D[resolveParsePipelineBase parse.ts]
 
-  subgraph BASE[Base Resolve]
-    D --> D1[buildGatingContext resolveOptions.ts]
-    D --> D2[resolveBlockTags parse.ts]
-    D --> D3[resolveBaseOptions resolveOptions.ts]
-    D3 --> D4[resolve syntax/tagName/tracker]
-  end
+    subgraph BASE[Base Resolve]
+        D --> D1[buildGatingContext resolveOptions.ts]
+        D --> D2[resolveBlockTags parse.ts]
+        D --> D3[resolveBaseOptions resolveOptions.ts]
+        D3 --> D4[resolve syntax/tagName/tracker]
+    end
 
-  D --> E[createId seed or options.createId]
-  E --> F[createRenderContextFromBase parse.ts]
-  F --> G[withLegacyAmbientState compat wrapper]
-  G --> H[parseStructuralWithResolved structural.ts]
+    D --> E[createId seed or options.createId]
+    E --> F[createRenderContextFromBase parse.ts]
+    F --> G[withLegacyAmbientState compat wrapper]
+    G --> H[parseStructuralWithResolved structural.ts]
 
-  subgraph STRUCT[structural.ts main path]
-    H --> H1[parseNodesWithFactory]
-    H1 --> H2[prepare syntax closures]
-    H2 --> H3[stack = makeFrame root]
-    H3 --> H4[while stack.length > 0]
-    H4 --> H4A[A frame-finish branch]
-    H4 --> H4B[B escape branch]
-    H4 --> H4C[C inline argClose branch]
-    H4 --> H4D[D unexpected endTag branch]
-    H4 --> H4E[E args separator branch]
-    H4 --> H4F[F tag-head branch]
-    H4 --> H4G[G inline shorthand branch]
-    H4 --> H4H[H text fallback branch]
-    H4F --> H5[getTagCloserType]
-    H5 --> H6[findTagArgClose scanner.ts]
-  end
+    subgraph STRUCT[structural.ts main path]
+        H --> H1[parseNodesWithFactory]
+        H1 --> H2[prepare syntax closures]
+        H2 --> H3[stack = makeFrame root]
+        H3 --> H4[while stack.length > 0]
+        H4 --> H4A[A frame-finish branch]
+        H4 --> H4B[B escape branch]
+        H4 --> H4C[C inline argClose branch]
+        H4 --> H4D[D unexpected endTag branch]
+        H4 --> H4E[E args separator branch]
+        H4 --> H4F[F tag-head branch]
+        H4 --> H4G[G inline shorthand branch]
+        H4 --> H4H[H text fallback branch]
+        H4F --> H5[getTagCloserType]
+        H5 --> H6[findTagArgClose scanner.ts]
+    end
 
-  H1 --> I[StructuralNode array]
+    H1 --> I[StructuralNode array]
 
-  subgraph SCAN[scanner.ts helpers]
-    I --> I1[findBlockClose]
-    I --> I2[findRawClose]
-    I --> I3[findInlineClose compat-only]
-  end
+    subgraph SCAN[scanner.ts helpers]
+        I --> I1[findBlockClose]
+        I --> I2[findRawClose]
+        I --> I3[findInlineClose compat-only]
+    end
 
-  I --> J[renderNodes render.ts]
-  J --> J1[explicit stack traversal]
-  J1 --> J2[mergeTextToken / handler dispatch]
-  J2 --> J3[materializeTextTokens builders.ts]
-  J3 --> J4[WeakSet hit => skip repeated materialization]
-  J4 --> K[TextToken array]
+    I --> J[renderNodes render.ts]
+    J --> J1[explicit stack traversal]
+    J1 --> J2[mergeTextToken / handler dispatch]
+    J2 --> J3[materializeTextTokens builders.ts]
+    J3 --> J4[WeakSet hit => skip repeated materialization]
+    J4 --> K[TextToken array]
 ```
 
 ### Full node guide (no abbreviation)
@@ -74,54 +74,58 @@ flowchart TD
 The chart maps to concrete execution stages as follows:
 
 1. **Entry stage (`parse.ts`)**
-   - `parseRichText(text, options)` first runs an empty-string short-circuit.
-   - Non-empty input enters `resolveParsePipelineBase(text, options)`.
-   - `createId` is resolved (`options.createId` or default `rt-${seed++}`).
-   - `createRenderContextFromBase(...)` builds render context.
-   - `withLegacyAmbientState(...)` wraps the structural + render pipeline for legacy ambient compatibility.
+    - `parseRichText(text, options)` first runs an empty-string short-circuit.
+    - Non-empty input enters `resolveParsePipelineBase(text, options)`.
+    - `createId` is resolved (`options.createId` or default `rt-${seed++}`).
+    - `createRenderContextFromBase(...)` builds render context.
+    - `withLegacyAmbientState(...)` wraps the structural + render pipeline for legacy ambient compatibility.
 
 2. **Base resolve stage (`parse.ts` + `resolveOptions.ts`)**
-   - `buildGatingContext(handlers, allowForms)` splits handlers by form and prepares gating indices.
-   - `resolveBlockTags(gating.handlers, options.blockTags)` derives block-tag lookup and applies explicit overrides.
-   - `resolveBaseOptions(text, options)` resolves final `syntax` / `tagName` / `tracker`.
+    - `buildGatingContext(handlers, allowForms)` splits handlers by form and prepares gating indices.
+    - `resolveBlockTags(gating.handlers, options.blockTags)` derives block-tag lookup and applies explicit overrides.
+    - `resolveBaseOptions(text, options)` resolves final `syntax` / `tagName` / `tracker`.
 
 3. **Structural entry (`structural.ts`)**
-   - `parseStructuralWithResolved(...)` calls `parseNodesWithFactory(...)`.
-   - `parseNodesWithFactory` initializes closure-local syntax tokens and helper functions.
-   - The parser uses an explicit `stack = [makeFrame(root)]` and iterates with `while (stack.length > 0)`.
+    - `parseStructuralWithResolved(...)` calls `parseNodesWithFactory(...)`.
+    - `parseNodesWithFactory` initializes closure-local syntax tokens and helper functions.
+    - The parser uses an explicit `stack = [makeFrame(root)]` and iterates with `while (stack.length > 0)`.
 
 4. **Structural main-loop branches (`A` to `H`)**
-   - `A` frame done: flush/pop/complete child or return root.
-   - `B` escape sequence: emit `escape` node and advance.
-   - `C` inline argClose: when `inlineCloseToken !== null`, detects the frame's close token. For shorthand frames (`inlineCloseToken === tagClose`), a bare `)` closes the frame. For full DSL frames, `)` triggers suffix-based dispatch: `)$$` → inline close, `)%` → raw form, `)*` → block form.
-   - `D` unexpected `endTag` in non-inline frame.
-   - `E` args separator (`tagDivider`) handling.
-   - `F` tag-head detection + form decision via `getTagCloserType` (`findTagArgClose` entry).
-   - `G` inline shorthand recognition: when inside an inline frame and no tag-head matches, `readInlineShorthandStart` tries to match `name(` patterns for implicit inline shorthand.
-   - `H` fallback text append.
+    - `A` frame done: flush/pop/complete child or return root.
+    - `B` escape sequence: emit `escape` node and advance.
+    - `C` inline argClose: when `inlineCloseToken !== null`, detects the frame's close token. For shorthand frames (
+      `inlineCloseToken === tagClose`), a bare `)` closes the frame. For full DSL frames, `)` triggers suffix-based
+      dispatch: `)$$` → inline close, `)%` → raw form, `)*` → block form.
+    - `D` unexpected `endTag` in non-inline frame.
+    - `E` args separator (`tagDivider`) handling.
+    - `F` tag-head detection + form decision via `getTagCloserType` (`findTagArgClose` entry).
+    - `G` inline shorthand recognition: when inside an inline frame and no tag-head matches, `readInlineShorthandStart`
+      tries to match `name(` patterns for implicit inline shorthand.
+    - `H` fallback text append.
 
 5. **Scanner helper stage (`scanner.ts`)**
-   - `findTagArgClose` for form decision.
-   - `findBlockClose` for block close boundary.
-   - `findRawClose` for raw close boundary.
-   - `findInlineClose` remains compatibility path.
+    - `findTagArgClose` for form decision.
+    - `findBlockClose` for block close boundary.
+    - `findRawClose` for raw close boundary.
+    - `findInlineClose` remains compatibility path.
 
 6. **Render stage (`render.ts` + `builders.ts`)**
-   - `renderNodes(...)` uses explicit-stack traversal over structural nodes.
-   - Node dispatch handles `text` / `escape` / `inline` / `raw` / `block` with handler calls.
-   - `appendToken` merges adjacent text tokens.
-   - `materializeTextTokens(...)` uses `WeakSet(materializedArrays)` to skip repeated subtree materialization.
+    - `renderNodes(...)` uses explicit-stack traversal over structural nodes.
+    - Node dispatch handles `text` / `escape` / `inline` / `raw` / `block` with handler calls.
+    - `appendToken` merges adjacent text tokens.
+    - `materializeTextTokens(...)` uses `WeakSet(materializedArrays)` to skip repeated subtree materialization.
 
 7. **Output stage**
-   - `parseRichText(...)` returns `TextToken[]`.
-   - `parseStructural(...)` returns `StructuralNode[]` at structural stage exit.
+    - `parseRichText(...)` returns `TextToken[]`.
+    - `parseStructural(...)` returns `StructuralNode[]` at structural stage exit.
 
 Three places in this diagram are worth a second look — they are exactly the spots
 that turned the pre-1.1.2 O(n²) into Θ(n):
 
 - **Branch C (inline argClose) is fully resolved inside the main loop.** When it
   sees `)`, it checks the frame's `inlineCloseToken` to decide on the spot whether
-  this is a shorthand close (token = `)`), or for full DSL frames checks the suffix
+  this is a shorthand close (token = `)`, with ownership arbitration when full-form close competes), or for full DSL
+  frames checks the suffix
   (`$$` / `%` / `*`) to decide whether this is an inline close, a raw form, or a
   block form. There is no "scan ahead again to find the closer" step. Before 1.1.2
   this used to call `findInlineClose` / `findTagArgClose`, re-sweeping the tail at
@@ -169,22 +173,22 @@ Legend for the table:
   current structural.ts).
 - **buf / nodes** is the cumulative state of *that frame* after this iteration.
 
-| #  | frame | stack       | i₀ → i₁ | branch taken (line)                                                                                                                                                                                                                                                                                                                                                                                                                                                              | accumulated state of this frame                                                                  |
-|----|-------|-------------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
-| 1  | R     | [R]         | 0 → 1   | frame not done (628) → escape miss (659) → inlineCloseToken === null, skip inline argClose block (675) → unexpected endTag miss (non-inline branch) → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                              | R.buf = "h"                                                                                      |
-| 2  | R     | [R]         | 1 → 2   | same path as #1, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                       | R.buf = "hi"                                                                                     |
-| 3  | R     | [R]         | 2 → 3   | same as above, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                         | R.buf = "hi "                                                                                    |
-| 4  | R     | [R]         | 3 → 7   | escape miss → inlineCloseToken null → unexpected endTag miss → `readTagStartInfo` matches `$$b(`: tagPrefix `$$` at 3, name `b` at 5, tagOpen `(` at 6. Then `getTagCloserType` → `findTagArgClose` decides this is the inline form → `tryPushInlineChild` (497): flushBuffer pushes [0,3) as text node "hi " into R.nodes, builds child frame `b` and pushes it; child has `b.i = info.argStart = 7`, `b.inlineCloseToken = endTag` (i.e. `)$$`), `b.tagStartI = 3`, `b.argStartI = 7`. Stack top is now `b`; next iteration starts on `b`. | R.nodes = [text "hi "]; R.buf cleared                                                            |
-| 5  | b     | [R, b]      | 7 → 8   | escape miss → inlineCloseToken !== null enters inline argClose block (675): inlineCloseToken !== tagClose (full DSL frame), so enters suffix path; startsWith(")", 7) → false → falls through to tag-head check; readTagStartInfo at 7 → 'w' is not tagPrefix → inline shorthand miss → appendBuf                                                                                                                                                                                                                          | b.buf = "w"                                                                                      |
-| 6  | b     | [R, b]      | 8 → 9   | same path as #5, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                       | b.buf = "wo"                                                                                     |
-| 7  | b     | [R, b]      | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo matches `$$i(`: tagPrefix at 9, name `i` at 11, tagOpen at 12. Since `b` is an inline frame (inlineCloseToken !== null), takes H1 path (no `getTagCloserType`) → `tryPushInlineChild`: flushBuffer pushes "wo" as text node into b.nodes; pushes child frame `i` with `i.i = 13`, `i.inlineCloseToken = endTag` (`)`$$`), `i.tagStartI = 9`, `i.argStartI = 13`                                                                                                                          | b.nodes = [text "wo"]; b.buf cleared                                                              |
-| 8  | i     | [R, b, i]   | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' is not tagPrefix → inline shorthand miss → appendBuf                                                                                                                                                                                                                                                                                                                                                              | i.buf = "r"                                                                                      |
-| 9  | i     | [R, b, i]   | 14 → 15 | same as #8, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                            | i.buf = "rl"                                                                                     |
-| 10 | i     | [R, b, i]   | 15 → 16 | same as #8, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                            | i.buf = "rld"                                                                                    |
-| 11 | i     | [R, b, i]   | 16 → 19 | escape miss → inlineCloseToken !== tagClose (full DSL frame); tagClose ")" at 16 hits, enters suffix check: startsWith(")$$", 16) → chars 16,17,18 = `)$$` → true → inline close path: `i.inlineCloseWidth = endTag.length = 3`, flushBuffer pushes "rld" as text node into i.nodes → `stack.pop()` → `completeChild(i)`: closeStart = 16, nextI = closeStart + 3 = 19, pushes `factory.inline("i", i.nodes, meta, false)` into `b.nodes` and sets `b.i = 19`. Stack top returns to `b`. | frame `i` is gone; b.nodes = [text "wo", inline "i"(...)]                                        |
-| 12 | b     | [R, b]      | 19 → 22 | escape miss → tagClose ")" at 19 hits; endTag check: chars 19,20,21 = `)$$` → true → inline close: `b.inlineCloseWidth = endTag.length = 3`, flushBuffer (b.buf empty, no-op) → pop → completeChild(b): closeStart = 19, nextI = 22, pushes `factory.inline("b", b.nodes, meta, false)` into R.nodes and sets R.i = 22                                                                                                                                                                                          | frame `b` is gone; R.nodes = [text "hi ", inline "b"(...)]                                        |
-| 13 | R     | [R]         | 22 → 23 | escape miss → inlineCloseToken null, skip inline argClose block → unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                                                                                          | R.buf = "!"                                                                                      |
-| 14 | R     | [R]         | 23      | `frame.i >= frame.textEnd` (628) hits → flushBuffer pushes "!" as text node into R.nodes → pop → returnKind === null → `return frame.nodes`                                                                                                                                                                                                                                                                                                                                       | R.nodes = [text "hi ", inline "b"(...), text "!"]                                                |
+| #  | frame | stack     | i₀ → i₁ | branch taken (line)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | accumulated state of this frame                            |
+|----|-------|-----------|---------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------|
+| 1  | R     | [R]       | 0 → 1   | frame not done (628) → escape miss (659) → inlineCloseToken === null, skip inline argClose block (675) → unexpected endTag miss (non-inline branch) → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                                                                                      | R.buf = "h"                                                |
+| 2  | R     | [R]       | 1 → 2   | same path as #1, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | R.buf = "hi"                                               |
+| 3  | R     | [R]       | 2 → 3   | same as above, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | R.buf = "hi "                                              |
+| 4  | R     | [R]       | 3 → 7   | escape miss → inlineCloseToken null → unexpected endTag miss → `readTagStartInfo` matches `$$b(`: tagPrefix `$$` at 3, name `b` at 5, tagOpen `(` at 6. Then `getTagCloserType` → `findTagArgClose` decides this is the inline form → `tryPushInlineChild` (497): flushBuffer pushes [0,3) as text node "hi " into R.nodes, builds child frame `b` and pushes it; child has `b.i = info.argStart = 7`, `b.inlineCloseToken = endTag` (i.e. `)$$`), `b.tagStartI = 3`, `b.argStartI = 7`. Stack top is now `b`; next iteration starts on `b`. | R.nodes = [text "hi "]; R.buf cleared                      |
+| 5  | b     | [R, b]    | 7 → 8   | escape miss → inlineCloseToken !== null enters inline argClose block (675): inlineCloseToken !== tagClose (full DSL frame), so enters suffix path; startsWith(")", 7) → false → falls through to tag-head check; readTagStartInfo at 7 → 'w' is not tagPrefix → inline shorthand miss → appendBuf                                                                                                                                                                                                                                            | b.buf = "w"                                                |
+| 6  | b     | [R, b]    | 8 → 9   | same path as #5, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | b.buf = "wo"                                               |
+| 7  | b     | [R, b]    | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo matches `$$i(`: tagPrefix at 9, name `i` at 11, tagOpen at 12. Since `b` is an inline frame (inlineCloseToken !== null), takes H1 path (no `getTagCloserType`) → `tryPushInlineChild`: flushBuffer pushes "wo" as text node into b.nodes; pushes child frame `i` with `i.i = 13`, `i.inlineCloseToken = endTag` (`)`$$`), `i.tagStartI = 9`, `i.argStartI = 13`                                                                                                                           | b.nodes = [text "wo"]; b.buf cleared                       |
+| 8  | i     | [R, b, i] | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' is not tagPrefix → inline shorthand miss → appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                    | i.buf = "r"                                                |
+| 9  | i     | [R, b, i] | 14 → 15 | same as #8, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | i.buf = "rl"                                               |
+| 10 | i     | [R, b, i] | 15 → 16 | same as #8, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | i.buf = "rld"                                              |
+| 11 | i     | [R, b, i] | 16 → 19 | escape miss → inlineCloseToken !== tagClose (full DSL frame); tagClose ")" at 16 hits, enters suffix check: startsWith(")$$", 16) → chars 16,17,18 = `)$$` → true → inline close path: `i.inlineCloseWidth = endTag.length = 3`, flushBuffer pushes "rld" as text node into i.nodes → `stack.pop()` → `completeChild(i)`: closeStart = 16, nextI = closeStart + 3 = 19, pushes `factory.inline("i", i.nodes, meta, false)` into `b.nodes` and sets `b.i = 19`. Stack top returns to `b`.                                                     | frame `i` is gone; b.nodes = [text "wo", inline "i"(...)]  |
+| 12 | b     | [R, b]    | 19 → 22 | escape miss → tagClose ")" at 19 hits; endTag check: chars 19,20,21 = `)$$` → true → inline close: `b.inlineCloseWidth = endTag.length = 3`, flushBuffer (b.buf empty, no-op) → pop → completeChild(b): closeStart = 19, nextI = 22, pushes `factory.inline("b", b.nodes, meta, false)` into R.nodes and sets R.i = 22                                                                                                                                                                                                                       | frame `b` is gone; R.nodes = [text "hi ", inline "b"(...)] |
+| 13 | R     | [R]       | 22 → 23 | escape miss → inlineCloseToken null, skip inline argClose block → unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                 | R.buf = "!"                                                |
+| 14 | R     | [R]       | 23      | `frame.i >= frame.textEnd` (628) hits → flushBuffer pushes "!" as text node into R.nodes → pop → returnKind === null → `return frame.nodes`                                                                                                                                                                                                                                                                                                                                                                                                  | R.nodes = [text "hi ", inline "b"(...), text "!"]          |
 
 The main loop runs **14 iterations total** to consume 23 source positions plus
 2 inline pops. You can verify:
@@ -211,10 +215,10 @@ section below proves rigorously.
 Outside the main loop, this input triggers the following helper scans (all from
 scanner.ts, **only at root/block level**):
 
-| call site                  | start | end | scanned interval | length |
-|----------------------------|-------|-----|------------------|--------|
-| `findTagArgClose` (#4)     | 7     | 19  | [7, 19)          | 12     |
-| `findTagArgClose` (#7)     | 13    | 16  | [13, 16)         | 3      |
+| call site              | start | end | scanned interval | length |
+|------------------------|-------|-----|------------------|--------|
+| `findTagArgClose` (#4) | 7     | 19  | [7, 19)          | 12     |
+| `findTagArgClose` (#7) | 13    | 16  | [13, 16)         | 3      |
 
 The second `findTagArgClose` runs in a deeper context (frame `b` is already an
 inline child), but the caller is **not** the inline frame itself — it is
@@ -255,24 +259,24 @@ Relevant tokens are the same as before: `tagPrefix = "$$"`, `tagOpen = "("`,
 `inlineCloseToken = tagClose` (i.e. `)`); full DSL frames have
 `inlineCloseToken = endTag` (i.e. `)$$`).
 
-| #  | frame    | stack               | i₀ → i₁ | branch taken (line)                                                                                                                                                                                                                                                                                                                        | accumulated state of this frame                           |
-|----|----------|----------------------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------|
-| 1  | R        | [R]                  | 0 → 7   | readTagStartInfo matches `$$bold(`: tagPrefix at 0, name "bold" at 2, tagOpen at 6. `getTagCloserType` → `findTagArgClose` decides inline form → `tryPushInlineChild`: pushes child bold, `bold.i = 7`, `bold.inlineCloseToken = endTag`                                                                                                    | R.nodes = []; R.buf cleared                               |
-| 2  | bold     | [R, bold]            | 7 → 8   | escape miss → tagClose ")" at 7 miss → readTagStartInfo miss → `readInlineShorthandStart` at 7: name "hello" read successfully but `startsWith("(", 12)` → char 12 is space → false → shorthand miss → appendBuf                                                                                                                           | bold.buf = "h"                                            |
-| 3  | bold     | [R, bold]            | 8 → 9   | same as #2, appendBuf                                                                                                                                                                                                                                                                                                                      | bold.buf = "he"                                           |
-| 4  | bold     | [R, bold]            | 9 → 10  | same                                                                                                                                                                                                                                                                                                                                       | bold.buf = "hel"                                          |
-| 5  | bold     | [R, bold]            | 10 → 11 | same                                                                                                                                                                                                                                                                                                                                       | bold.buf = "hell"                                         |
-| 6  | bold     | [R, bold]            | 11 → 12 | same                                                                                                                                                                                                                                                                                                                                       | bold.buf = "hello"                                        |
-| 7  | bold     | [R, bold]            | 12 → 13 | space ' ' is not tagStartChar → shorthand miss → appendBuf                                                                                                                                                                                                                                                                                 | bold.buf = "hello "                                       |
-| 8  | bold     | [R, bold]            | 13 → 18 | readTagStartInfo miss ('b' is not tagPrefix `$$`) → `readInlineShorthandStart` at 13: name "bold", tagNameEnd=17, `startsWith("(", 17)` → true → tag "bold" in registeredTags → supportsInlineForm passes → returns info. `tryPushInlineShorthandChild`: ambiguity probe scans from argStart=18, checking escape / full DSL tag head / `tagClose` at each position; hits `)` at 23 (boundary=23), `startsWith(")$$", 23)` → chars 23,24,25 = `)`,`)`,`$` ≠ `)$$` → `reject = false` → probe passes. flushBuffer pushes "hello " into bold.nodes. Pushes shorthand child bold(sh): `bold(sh).i = 18`, `bold(sh).inlineCloseToken = ")"`, `bold(sh).implicitInlineShorthand = true` | bold.nodes = [text "hello "]                              |
-| 9  | bold(sh) | [R, bold, bold(sh)]  | 18 → 19 | inlineCloseToken = ")" === tagClose → shorthand frame → `startsWith(")", 18)` → false → readTagStartInfo miss → `readInlineShorthandStart` miss ("world" not followed by `(`) → appendBuf                                                                                                                                                   | bold(sh).buf = "w"                                        |
-| 10 | bold(sh) | [R, bold, bold(sh)]  | 19 → 20 | same as #9                                                                                                                                                                                                                                                                                                                                 | bold(sh).buf = "wo"                                       |
-| 11 | bold(sh) | [R, bold, bold(sh)]  | 20 → 21 | same                                                                                                                                                                                                                                                                                                                                       | bold(sh).buf = "wor"                                      |
-| 12 | bold(sh) | [R, bold, bold(sh)]  | 21 → 22 | same                                                                                                                                                                                                                                                                                                                                       | bold(sh).buf = "worl"                                     |
-| 13 | bold(sh) | [R, bold, bold(sh)]  | 22 → 23 | same                                                                                                                                                                                                                                                                                                                                       | bold(sh).buf = "world"                                    |
-| 14 | bold(sh) | [R, bold, bold(sh)]  | 23 → 24 | inlineCloseToken = ")" → `startsWith(")", 23)` → true → **C1 shorthand close**: `inlineCloseWidth = tagClose.length = 1`, flushBuffer pushes "world" into bold(sh).nodes → pop → `completeChild`: closeStart=23, nextI=24, `factory.inline("bold", nodes, meta, true)` pushed into bold.nodes, sets `bold.i = 24`                            | bold(sh) gone; bold.nodes = [text "hello ", inline "bold"(sh)(...)] |
-| 15 | bold     | [R, bold]            | 24 → 27 | tagClose ")" at 24 hits → `startsWith(")$$", 24)` → chars 24,25,26 = `)$$` → true → **C2 inline close**: `inlineCloseWidth = 3`, flushBuffer (buf empty) → pop → `completeChild`: closeStart=24, nextI=27, `factory.inline("bold", nodes, meta, false)` pushed into R.nodes, sets `R.i = 27`                                               | bold gone; R.nodes = [inline "bold"(...)]                 |
-| 16 | R        | [R]                  | 27      | `frame.i >= frame.textEnd` → flushBuffer (buf empty) → pop → `return frame.nodes`                                                                                                                                                                                                                                                         | R.nodes = [inline "bold"(...)]                            |
+| #  | frame    | stack               | i₀ → i₁ | branch taken (line)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | accumulated state of this frame                                     |
+|----|----------|---------------------|---------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------|
+| 1  | R        | [R]                 | 0 → 7   | readTagStartInfo matches `$$bold(`: tagPrefix at 0, name "bold" at 2, tagOpen at 6. `getTagCloserType` → `findTagArgClose` decides inline form → `tryPushInlineChild`: pushes child bold, `bold.i = 7`, `bold.inlineCloseToken = endTag`                                                                                                                                                                                                                                                                                                                                                                                                                                          | R.nodes = []; R.buf cleared                                         |
+| 2  | bold     | [R, bold]           | 7 → 8   | escape miss → tagClose ")" at 7 miss → readTagStartInfo miss → `readInlineShorthandStart` at 7: name "hello" read successfully but `startsWith("(", 12)` → char 12 is space → false → shorthand miss → appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | bold.buf = "h"                                                      |
+| 3  | bold     | [R, bold]           | 8 → 9   | same as #2, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | bold.buf = "he"                                                     |
+| 4  | bold     | [R, bold]           | 9 → 10  | same                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | bold.buf = "hel"                                                    |
+| 5  | bold     | [R, bold]           | 10 → 11 | same                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | bold.buf = "hell"                                                   |
+| 6  | bold     | [R, bold]           | 11 → 12 | same                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | bold.buf = "hello"                                                  |
+| 7  | bold     | [R, bold]           | 12 → 13 | space ' ' is not tagStartChar → shorthand miss → appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | bold.buf = "hello "                                                 |
+| 8  | bold     | [R, bold]           | 13 → 18 | readTagStartInfo miss ('b' is not tagPrefix `$$`) → `readInlineShorthandStart` at 13: name "bold", tagNameEnd=17, `startsWith("(", 17)` → true → tag "bold" in registeredTags → supportsInlineForm passes → returns info. `tryPushInlineShorthandChild`: ambiguity probe scans from argStart=18, checking escape / full DSL tag head / `tagClose` at each position; hits `)` at 23 (boundary=23), `startsWith(")$$", 23)` → chars 23,24,25 = `)`,`)`,`$` ≠ `)$$` → `reject = false` → probe passes. flushBuffer pushes "hello " into bold.nodes. Pushes shorthand child bold(sh): `bold(sh).i = 18`, `bold(sh).inlineCloseToken = ")"`, `bold(sh).implicitInlineShorthand = true` | bold.nodes = [text "hello "]                                        |
+| 9  | bold(sh) | [R, bold, bold(sh)] | 18 → 19 | inlineCloseToken = ")" === tagClose → shorthand frame → `startsWith(")", 18)` → false → readTagStartInfo miss → `readInlineShorthandStart` miss ("world" not followed by `(`) → appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | bold(sh).buf = "w"                                                  |
+| 10 | bold(sh) | [R, bold, bold(sh)] | 19 → 20 | same as #9                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | bold(sh).buf = "wo"                                                 |
+| 11 | bold(sh) | [R, bold, bold(sh)] | 20 → 21 | same                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | bold(sh).buf = "wor"                                                |
+| 12 | bold(sh) | [R, bold, bold(sh)] | 21 → 22 | same                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | bold(sh).buf = "worl"                                               |
+| 13 | bold(sh) | [R, bold, bold(sh)] | 22 → 23 | same                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | bold(sh).buf = "world"                                              |
+| 14 | bold(sh) | [R, bold, bold(sh)] | 23 → 24 | inlineCloseToken = ")"; first checks `scanEndTagAt(23)`, which is not a full endTag in this example, so ownership does not defer. Then `startsWith(")", 23)` → true → **C1 shorthand close**: `inlineCloseWidth = tagClose.length = 1`, flushBuffer pushes "world" into bold(sh).nodes → pop → `completeChild`: closeStart=23, nextI=24, `factory.inline("bold", nodes, meta, true)` pushed into bold.nodes, sets `bold.i = 24`                                                                                                                                                                                                                                                   | bold(sh) gone; bold.nodes = [text "hello ", inline "bold"(sh)(...)] |
+| 15 | bold     | [R, bold]           | 24 → 27 | tagClose ")" at 24 hits → `startsWith(")$$", 24)` → chars 24,25,26 = `)$$` → true → **C2 inline close**: `inlineCloseWidth = 3`, flushBuffer (buf empty) → pop → `completeChild`: closeStart=24, nextI=27, `factory.inline("bold", nodes, meta, false)` pushed into R.nodes, sets `R.i = 27`                                                                                                                                                                                                                                                                                                                                                                                      | bold gone; R.nodes = [inline "bold"(...)]                           |
+| 16 | R        | [R]                 | 27      | `frame.i >= frame.textEnd` → flushBuffer (buf empty) → pop → `return frame.nodes`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | R.nodes = [inline "bold"(...)]                                      |
 
 The main loop runs **16 iterations** to consume 27 source positions plus 2 pops.
 
@@ -305,39 +309,103 @@ forward character by character, stopping at one of three conditions:
    shorthand is rejected.
 
 In this example (#8), the probe scans from 18 to 23 and finds `)` (boundary=23).
-`startsWith(")$$", 23)` → false → `reject = false` → probe passes. The result is
-cached in `shorthandProbeStartI` / `shorthandProbeBoundaryI` /
-`shorthandProbeReject` so subsequent shorthand checks within the same region
-reuse the cache without rescanning.
+`startsWith(")$$", 23)` → false → `reject = false` → probe passes. If the boundary lands at
+`textEnd`, `scanEndTagAt` may return `truncated-prefix`; this is treated as non-`full`.
+The result is
+cached in `shorthandProbeTextEnd` / `shorthandProbeStartI` /
+`shorthandProbeBoundaryI` / `shorthandProbeReject`, and reused only under the same
+`textEnd` scan-boundary version to avoid cross-window stale reuse.
 
-| call site                                  | start | end | scanned interval | length |
-|--------------------------------------------|-------|-----|------------------|--------|
-| `findTagArgClose` (#1)                     | 7     | 23  | [7, 23)          | 16     |
-| `tryPushInlineShorthandChild` probe (#8)   | 18    | 23  | [18, 23)         | 5      |
+| call site                                | start | end | scanned interval | length |
+|------------------------------------------|-------|-----|------------------|--------|
+| `findTagArgClose` (#1)                   | 7     | 23  | [7, 23)          | 16     |
+| `tryPushInlineShorthandChild` probe (#8) | 18    | 23  | [18, 23)         | 5      |
 
 Helper scans cover 16 + 5 = 21 characters total, partially overlapping with the
 27 positions consumed by the main loop. Total work stays inside
 `n + Σ(helper-scan lengths) = O(n)`.
 
+### Walkthrough 2c: poison input, iteration by iteration (ownership competition)
+
+This is the 1.3.x "poison" sample that most easily causes wrong ownership if the
+parser uses ad-hoc special cases. Like 2b, we list the main-loop progression, but
+this case includes two explicit "degrade + rewind to `argStart`" cycles.
+
+Input (n = 45, custom syntax):
+
+```txt
+=bold<天気がbold<いlink<baidu.com|い>=>から>=散歩しましょう
+```
+
+Syntax used in this walkthrough (same as `tests/shorthandBehavior.test.ts`):
+
+- `tagPrefix = "="`
+- `tagOpen = "<"`
+- `tagClose = ">"`
+- `tagDivider = "|"`
+- `endTag = ">="`
+
+Character index map:
+
+```txt
+index:  0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44
+char :  =  b  o  l  d  <  天 気 が b  o  l  d  <  い l  i  n  k  <  b  a  i  d  u  .  c  o  m  |  い  >  =  >  か  ら  >  =  散 歩 し  ま  し  ょ  う
+```
+
+Stack labels:
+
+- `R`: root frame
+- `Bf`: outer full-form `=bold<...>=` frame (`inlineCloseToken = ">="`)
+- `Bs`: shorthand `bold<...>` candidate frame (`inlineCloseToken = ">"`)
+- `Ls`: shorthand `link<...>` candidate frame (`inlineCloseToken = ">"`)
+
+| #  | frame | stack           | i₀ → i₁ | Matched branch (single ownership resolver across phases)                                                                                                  | State snapshot                           |
+|----|-------|-----------------|---------|-----------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------|
+| 1  | R     | [R]             | 0 → 6   | `readTagStartInfo` matches `=bold<`; `tryPushInlineChild` pushes full-form `Bf`.                                                                          | R.buf cleared                            |
+| 2  | Bf    | [R, Bf]         | 6 → 7   | Plain-text append (`天`).                                                                                                                                  | Bf.buf="天"                               |
+| 3  | Bf    | [R, Bf]         | 7 → 8   | Plain-text append (`気`).                                                                                                                                  | Bf.buf="天気"                              |
+| 4  | Bf    | [R, Bf]         | 8 → 9   | Plain-text append (`が`).                                                                                                                                  | Bf.buf="天気が"                             |
+| 5  | Bf    | [R, Bf]         | 9 → 14  | `readInlineShorthandStart` matches `bold<`; `resolveShorthandOwnership("push") = allow`; push `Bs`.                                                       | Bf.nodes += text("天気が")                  |
+| 6  | Bs    | [R, Bf, Bs]     | 14 → 15 | Plain-text append (`い`).                                                                                                                                  | Bs.buf="い"                               |
+| 7  | Bs    | [R, Bf, Bs]     | 15 → 20 | `readInlineShorthandStart` matches `link<`; `resolveShorthandOwnership("push") = allow`; push `Ls`.                                                       | Bs.nodes += text("い")                    |
+| 8  | Ls    | [R, Bf, Bs, Ls] | 20 → 31 | Scans `baidu.com` + divider + `い`: text segments use text append; the divider hits `tagDivider` and emits a separator.                                    | Ls emits a separator and keeps side text |
+| 9  | Ls    | [R, Bf, Bs, Ls] | 31 → 31 | At `tagClose (>)`, `resolveShorthandOwnership("close")` runs first: same cursor can form outer `endTag (>=)`, so result is `defer-parent`. `Ls` degrades. | Ls enters degrade                        |
+| 10 | Bs    | [R, Bf, Bs]     | 20 → 31 | After `Ls` degradation, parent rewinds to `argStart` and rescans; the `link<...` segment is absorbed as plain text in `Bs`.                               | Bs absorbs that segment                  |
+| 11 | Bs    | [R, Bf, Bs]     | 31 → 31 | At the same competition point, `Bs` also gets `resolveShorthandOwnership("close") = defer-parent`; `Bs` degrades too.                                     | Bs enters degrade                        |
+| 12 | Bf    | [R, Bf]         | 14 → 36 | Parent `Bf` rewinds to `argStart` and rescans, accumulating the corresponding text span; no full close occurs before index 36.                            | Bf.buf updated                           |
+| 13 | Bf    | [R, Bf]         | 36 → 38 | Full `endTag (>=)` matches; `Bf` closes normally via `completeChild` and is emitted to root.                                                              | R.nodes += inline(bold)                  |
+| 14 | R     | [R]             | 38 → 45 | Tail `散歩しましょう` appended as plain text; EOF pop and return.                                                                                                | done                                     |
+
+Output (`implicitInlineShorthand=false/true` are identical):
+
+```txt
+天気がbold<いlink<baidu.com|い>から>=散歩しましょう
+```
+
+Note: the `|` is processed by the pipe-divider branch during scanning (not as a plain text character); it appears
+preserved in final text because this path later degrades/rewinds and settles as text.
+
+Why this matters: `push`, `close`, and `fallback` all call the same ownership
+resolver. That prevents split-brain behavior where one phase "salvages"
+shorthand and steals close ownership from a stable full-form parent.
+
 #### Shorthand vs full DSL priority
 
-When a shorthand frame encounters a full DSL tag header (`readTagStartInfo`
-matches `$$name(`), the shorthand frame **immediately closes with
-`inlineCloseWidth = 0`** (structural.ts lines 903–908), consuming no source
-characters. Control returns to the parent frame, which processes the full DSL
-structure. This guarantees that full DSL syntax always takes priority over
-shorthand form.
+When a shorthand close point competes with a full DSL endTag at the same cursor,
+ownership arbitration runs first: if endTag fully matches, shorthand yields
+(degrades to text and rewinds to `argStart`) and the parent frame consumes that
+same close token. This guarantees full DSL syntax takes priority over shorthand.
 
 ### Key observations
 
 1. **`i` is strictly monotonic.** Across both examples, `frame.i` either stays
    the same (frame-done pop) or strictly increases. No branch ever rewinds
    `i`.
-2. **Inline close needs no lookahead.** Full DSL frames hit `)` and do **one extra**
-   `startsWith(")$$", i)` check to complete form decision — `findInlineClose` is
-   never called. Shorthand frames are even simpler — a bare `)` match closes
-   them immediately. This is the change that took inline nesting from O(n·d) down
-   to O(n) in 1.1.2.
+2. **Inline close needs no rescanning.** Full DSL frames hit `)` and perform
+   same-position token checks (`endTag` / `rawOpen` / `blockOpen`) — `findInlineClose`
+   is never called. Shorthand frames also stay local: they run same-position
+   ownership arbitration before consuming `)`. This keeps each iteration O(1) and
+   is the key reason inline nesting stays O(n) since 1.1.2.
 3. **Helper scans are enumerable.** Both examples produce helper scans independent
    of inline nesting depth — `findTagArgClose` is triggered by root/block-level
    form decisions, and the shorthand ambiguity probe is triggered by disambiguation
@@ -447,12 +515,13 @@ branch the top-of-stack frame enters at iteration T. We analyze all 8 branches (
 
 - **A2 (normal completion, lines 648–652):** The frame is a successful frame. `completeChild`
   sets `parent.i` to the right endpoint of the child frame's consumed range:
-  - inline: `parent.i = closeStart + child.inlineCloseWidth` (line 370). For full DSL inline,
-    `inlineCloseWidth = endTag.length`; for shorthand, `inlineCloseWidth = tagClose.length`;
-    for shorthand interrupted by full DSL, `inlineCloseWidth = 0`.
-  - rawArgs / blockArgs / blockContent: `parent.i` is already set to `nextI` by the respective
-    push path (lines 609, 670), or the child frame's `[contentStart, closeStart)` naturally
-    does not extend beyond the parent's textEnd.
+    - inline: `parent.i = closeStart + child.inlineCloseWidth` (line 370). For full DSL inline,
+      `inlineCloseWidth = endTag.length`; for normal shorthand close,
+      `inlineCloseWidth = tagClose.length`. Under full-form close competition, shorthand does not
+      close with width=0; it yields via ownership arbitration (degrades and rewinds to `argStart`).
+    - rawArgs / blockArgs / blockContent: `parent.i` is already set to `nextI` by the respective
+      push path (lines 609, 670), or the child frame's `[contentStart, closeStart)` naturally
+      does not extend beyond the parent's textEnd.
 
   Thus the parent continues from where the child stopped — no overlap, no gap.
 
@@ -465,9 +534,10 @@ token that closes this frame) and `inlineCloseWidth` (how many source chars to c
 close). Sub-branches:
 
 - **C1 (shorthand frame, `inlineCloseToken === tagClose`, lines 678–684):**
-  If `startsWith(tagClose, i)`, the shorthand frame closes immediately:
-  `inlineCloseWidth = tagClose.length`, `flushBuffer` + `stack.pop()` + `completeChild`.
-  This is successful frame completion (same as A2). Single close-token match, no suffix check.
+  It first runs same-position ownership arbitration: if the cursor is also a full-form endTag
+  for the parent, shorthand yields and degrades; otherwise `startsWith(tagClose, i)` closes the
+  shorthand frame with `inlineCloseWidth = tagClose.length`, then
+  `flushBuffer` + `stack.pop()` + `completeChild`. Still O(1) per cursor, no per-level rescan.
 
 - **C2 (full DSL frame, endTag match → inline close, lines 689–695):**
   `startsWith(endTag, i)` → `inlineCloseWidth = endTag.length`, `flushBuffer` +
@@ -497,12 +567,13 @@ close). Sub-branches:
 
 **(F) No tag match / ordinary character (lines 862–870).**
 When `readTagStartInfo` returns null:
+
 - If the frame is inline (`inlineCloseToken !== null`), `readInlineShorthandStart` is tried.
   If a shorthand match is found and gating allows it, `tryPushInlineShorthandChild` pushes a
   child frame with `inlineCloseToken = tagClose`, `implicitInlineShorthand = true` — same
   push semantics as H1 but for the shorthand form. If no shorthand match, falls through.
 - Otherwise: `appendBuf(frame, i, i + 1)`, `frame.i++`.
-The simplest branch — consumes 1 character.
+  The simplest branch — consumes 1 character.
 
 **(G) Depth limit degradation (lines 876–890).**
 `frame.i = degradedEnd`, where `degradedEnd = skipTagBoundary(…)` returns the position after
@@ -512,16 +583,13 @@ the tag boundary. Single-frame skip over the entire tag head. No child frame pus
 
 - **H1 (nested tag inside inline frame, lines 892–918):**
   When a full DSL tag head is detected inside an inline frame (`inlineCloseToken !== null`):
-  - If the current frame is a shorthand frame (`implicitInlineShorthand = true`), the shorthand
-    frame is immediately closed with `inlineCloseWidth = 0` (no source chars consumed for the
-    close), and `completeChild` returns control to the parent. The full DSL tag head is then
-    processed by the parent frame. This ensures full DSL structure always takes priority over
-    shorthand.
-  - Otherwise, `tryPushInlineChild` succeeds → pushes a child frame (child.i = argStart,
-    child.textEnd = frame.textEnd). **Does NOT call `getTagCloserType`.** The parent's frame.i
-    does not advance — the child takes over. Upon child completion, `completeChild` sets parent.i.
-    If `tryPushInlineChild` is rejected by gating → the tag head is skipped via
-    `skipTagBoundary` and treated as text.
+    - Current implementation does not close shorthand here via `inlineCloseWidth = 0`.
+      Competition is resolved at close-token positions (C1/C2), not at tag-head detection.
+    - `tryPushInlineChild` succeeds → pushes a child frame (child.i = argStart,
+      child.textEnd = frame.textEnd). **Does NOT call `getTagCloserType`.** The parent's frame.i
+      does not advance — the child takes over. Upon child completion, `completeChild` sets parent.i.
+      If `tryPushInlineChild` is rejected by gating → the tag head is skipped via
+      `skipTagBoundary` and treated as text.
 
 - **H2 (non-inline frame, `getTagCloserType` returns null, lines 923–941):**
   `findTagArgClose` found no matching `)`. The entire tag head degrades to text:
@@ -539,6 +607,7 @@ the tag boundary. Single-frame skip over the entire tag head. No child frame pus
   All child frame ranges stay within the parent's textEnd.
 
 **Synthesis.** Across all branches:
+
 - When a child frame is pushed, its `[startPos, endPos)` is always a sub-interval of the
   parent's not-yet-consumed range.
 - When a child completes, `completeChild` or the push path sets `parent.i` past the child's
@@ -591,14 +660,14 @@ extreme cases.
 **Empirical verification.** Adversarial input constructed as `$$a(` repeated d times +
 `x` × 5000 + `)` × d times:
 
-| d | Time ratio (vs. d=1) | Theoretical 2^(d−1) |
-|---|---------------------|---------------------|
-| 1 | 1.0×                | 1                   |
-| 5 | ~4×                 | 16                  |
-| 6 | ~9×                 | 32                  |
-| 7 | ~17×                | 64                  |
-| 8 | ~33×                | 128                 |
-| 10| ~130×               | 512                 |
+| d  | Time ratio (vs. d=1) | Theoretical 2^(d−1) |
+|----|----------------------|---------------------|
+| 1  | 1.0×                 | 1                   |
+| 5  | ~4×                  | 16                  |
+| 6  | ~9×                  | 32                  |
+| 7  | ~17×                 | 64                  |
+| 8  | ~33×                 | 128                 |
+| 10 | ~130×                | 512                 |
 
 Measured ratios are of the same order as 2^(d−1) (lower depths show less due to JIT warm-up
 and `findTagArgClose` overhead; higher depths approach the theoretical value).
@@ -653,6 +722,7 @@ at position i:
 
 **Case 1: findTagArgClose succeeds (returns argClose ≥ 0).**
 Subsequent dispatch via `classifyCloserByArgClose`:
+
 - Inline form → pushes child frame, which consumes from argStart to the endTag position.
   The child's consumed range `[argStart, closeEnd)` **includes** the findTagArgClose scan
   range `[argStart, argClose]`.
@@ -682,6 +752,7 @@ text segment (due to A1 rewind). In this case, total findTagArgClose scan is abs
 error-recovery overhead: ≤ 2^D · n (same as Lemma E₁).
 
 **Conclusion.** Total findTagArgClose scan bytes:
+
 - Well-formed input: ≤ n (scan ranges are subsets of consumed ranges, which partition).
 - Worst-case input: ≤ 2^D · n (absorbed by the error-recovery constant).
 
@@ -693,6 +764,7 @@ Therefore total auxiliary scan ≤ c · n, where c is a small constant for well-
 includes the 2^D factor in the worst case. **∎**
 
 ### Bounding per-iteration work
+
 ### Closed-form bound
 
 Combining the components, we can write:
@@ -724,13 +796,13 @@ T_render(n) ≤ C₂ · n
 > **Preconditions.** The bound above relies on the following constraints on handler implementations:
 >
 > 1. **Per-handler output size ≤ α · (source span of the input node)**, where α is a constant
->    depending on the handler. This guarantees total handler output ≤ α · n.
+     > depending on the handler. This guarantees total handler output ≤ α · n.
 > 2. **Handlers do not perform super-linear external operations** (e.g., full-text search,
->    sorting). If a handler contains O(n log n) or higher logic, T_render's bound increases
->    accordingly.
+     > sorting). If a handler contains O(n log n) or higher logic, T_render's bound increases
+     > accordingly.
 > 3. **`materializeTextTokens`'s WeakSet deduplication guarantees each `TextToken[]` subtree
->    is fully materialized at most once** (`materializedArrays: WeakSet` in `render.ts`).
->    If deduplication fails (e.g., WeakSet manually cleared), materialization may be repeated.
+     > is fully materialized at most once** (`materializedArrays: WeakSet` in `render.ts`).
+     > If deduplication fails (e.g., WeakSet manually cleared), materialization may be repeated.
 >
 > These conditions are satisfied by all built-in yumeDSL handlers. Third-party custom handlers
 > must ensure them independently.
@@ -923,10 +995,10 @@ methodology:
 
 ### Full parse + position-tracking overhead (~200 KB, n = 204,803)
 
-| API               | tracking off              | tracking on                | overhead |
-|-------------------|---------------------------|----------------------------|----------|
-| `parseRichText`   | 25.58 ms (124.9 ns/cu)    | 34.06 ms (166.3 ns/cu)     | +33.2%   |
-| `parseStructural` | 17.75 ms (86.7 ns/cu)     | 22.61 ms (110.4 ns/cu)     | +27.4%   |
+| API               | tracking off           | tracking on            | overhead |
+|-------------------|------------------------|------------------------|----------|
+| `parseRichText`   | 25.58 ms (124.9 ns/cu) | 34.06 ms (166.3 ns/cu) | +33.2%   |
+| `parseStructural` | 17.75 ms (86.7 ns/cu)  | 22.61 ms (110.4 ns/cu) | +27.4%   |
 
 These are lower than the older "30.6 / 23.3 ms" wiki numbers for two reasons at
 once: the current workspace is at 1.1.9, with several rounds of render /
@@ -1052,15 +1124,15 @@ stateful editing session that wraps it with adaptive strategy gating.
 
 **Variable definitions used throughout this section:**
 
-| Symbol | Definition |
-|--------|-----------|
-| n | `newSource.length` — full document length after the edit |
-| Δ | `edit.newText.length` — inserted text length |
-| d_old | `edit.oldEndOffset - edit.startOffset` — deleted span in previous source |
-| Z | number of zones in the previous snapshot (`prevZones.length`) |
-| z_dirty | number of zones in the dirty range after expansion |
-| H | total handler data size across `parseOptions.handlers` |
-| W_dirty | character width of the dirty window (the reparsed slice) |
+| Symbol  | Definition                                                               |
+|---------|--------------------------------------------------------------------------|
+| n       | `newSource.length` — full document length after the edit                 |
+| Δ       | `edit.newText.length` — inserted text length                             |
+| d_old   | `edit.oldEndOffset - edit.startOffset` — deleted span in previous source |
+| Z       | number of zones in the previous snapshot (`prevZones.length`)            |
+| z_dirty | number of zones in the dirty range after expansion                       |
+| H       | total handler data size across `parseOptions.handlers`                   |
+| W_dirty | character width of the dirty window (the reparsed slice)                 |
 
 ### Update pipeline decomposition
 
@@ -1079,19 +1151,20 @@ flowchart LR
         S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7 --> S8
     end
 
-    S3 -. "empty zones / low zone / tail gap" .-> FB["fullRebuild Θ(n)"]
-    S2 -. "fingerprint mismatch" .-> FB
-    S5 -. "budget exceeded" .-> FB
-    S6 -. "signature mismatch" .-> FB
+    S3 -. " empty zones / low zone / tail gap " .-> FB["fullRebuild Θ(n)"]
+    S2 -. " fingerprint mismatch " .-> FB
+    S5 -. " budget exceeded " .-> FB
+    S6 -. " signature mismatch " .-> FB
 ```
 
 `updateIncrementalInternal` (incremental.ts:1032–1166) executes a fixed sequence
-of pipeline stages.  Each stage is analysed independently; no stage feeds back
+of pipeline stages. Each stage is analysed independently; no stage feeds back
 into an earlier one.
 
 #### 1. Edit validation — `assertValidEdit` (incremental.ts:941–965)
 
 Three checks:
+
 - Range bounds: O(1) comparisons.
 - Expected-length: one subtraction + one addition → O(1).
 - Text match: `newSource.slice(edit.startOffset, edit.startOffset + edit.newText.length)` produces a
@@ -1104,7 +1177,7 @@ T_validate(Δ) = O(Δ)
 #### 2. Fingerprint check — `buildParseOptionsFingerprint` (incremental.ts:346–369)
 
 Hashes the `syntax` fields (8 keys → O(1)), `tagName` (2 function refs → O(1)),
-and `allowForms` (array of length _k_ → O(k)).  The handlers fingerprint is
+and `allowForms` (array of length _k_ → O(k)). The handlers fingerprint is
 folded in via a single u32 feed per handler entry.
 
 ```text
@@ -1123,7 +1196,7 @@ range and the insertion index (for pure-insertion edits with no overlap).
 The scan touches each zone at most once → **O(Z)**.
 
 After overlap detection the range is expanded by `LEFT_LOOKBEHIND_ZONES = 1`
-(incremental.ts:431) on the left.  The right boundary is the last overlapping
+(incremental.ts:431) on the left. The right boundary is the last overlapping
 zone.
 
 ```text
@@ -1132,19 +1205,20 @@ T_dirtyFind(Z) = O(Z)
 
 #### 4. Dirty window reparse — `reparseDirtyWindowUntilStable` (incremental.ts:877–935)
 
-This is the critical path.  The function parses the slice
+This is the critical path. The function parses the slice
 `newSource[dirtyStartNew..dirtyEndNew]` and checks whether the right boundary
-of the produced tree aligns with the old zone boundary.  If not, it expands
+of the produced tree aligns with the old zone boundary. If not, it expands
 `dirtyTo` by one zone and re-parses the (now wider) window.
 
 Each iteration:
+
 - computes window boundaries → O(1)
 - calls `parseWithPositions` on a window of width W_i → O(W_i)
 - calls `buildZones` on the resulting tree → O(nodes in W_i)
 - checks boundary stability → O(1)
 
 In the worst case, expansion runs _k_ times with successive window widths
-W_1, W_2, …, W_k.  Each W_i ≥ W_{i−1} because the window only grows.  The
+W_1, W_2, …, W_k. Each W_i ≥ W_{i−1} because the window only grows. The
 cumulative reparsed byte count is therefore Σ_{i=1}^{k} W_i — a potential
 O(k · W_k) quadratic term.
 
@@ -1160,8 +1234,8 @@ Once exceeded, the function returns `budgetExceeded = true` immediately, and
 `parseIncremental(newSource)`, itself O(n) (proven in §1.2).
 
 Therefore the total reparse work across **all** expansion iterations is bounded
-by `min(2n, Σ W_i)`.  If the budget is reached, the subsequent full rebuild is
-O(n).  In either path:
+by `min(2n, Σ W_i)`. If the budget is reached, the subsequent full rebuild is
+O(n). In either path:
 
 ```text
 T_reparse(n) ≤ O(n)
@@ -1170,11 +1244,11 @@ T_reparse(n) ≤ O(n)
 #### 5. Seam probe — `isSafeRightReuse` (incremental.ts:613–660)
 
 Validates that the zones to the right of the dirty window can be reused without
-re-parsing.  Detailed analysis follows in the next section.
+re-parsing. Detailed analysis follows in the next section.
 
 #### 6. Lazy delta shifting — `deferShiftZone` per right zone (incremental.ts:1145)
 
-Each surviving right zone is wrapped with a deferred offset delta.  Per-zone
+Each surviving right zone is wrapped with a deferred offset delta. Per-zone
 cost is O(1) (see §Lazy delta shifting cost model below).
 
 ```text
@@ -1187,7 +1261,7 @@ T_shift(Z_right) = O(Z − z_dirty)
 const nextRawZones = [...leftZones, ...dirtyZones, ...rightZones];
 ```
 
-Three array spreads.  Total elements = Z_left + z_dirty_new + Z_right ≤ Z + z_dirty_new.
+Three array spreads. Total elements = Z_left + z_dirty_new + Z_right ≤ Z + z_dirty_new.
 Since z_dirty_new ≤ Z and all zone counts ≤ Z + O(z_dirty_new):
 
 ```text
@@ -1221,7 +1295,7 @@ n = `newSource.length`.
    invokes `fullRebuild()`, which is a single full-document parse — O(n) by
    the analysis of §1.2.
 
-5. If the guard never fires, the sum of all window widths is ≤ 2n.  Each
+5. If the guard never fires, the sum of all window widths is ≤ 2n. Each
    window is parsed in O(W_i) time (linear-time parser, §1.2), so the total
    parse work is O(Σ W_i) ≤ O(2n) = O(n).
 
@@ -1233,9 +1307,9 @@ T_reparse(n) ≤ O(n)
 
 **Worst-case trigger.**  The budget fires when every zone boundary in the dirty
 window is "just unstable" — the right-boundary check at lines 791–793 fails
-each time, forcing one more zone into the window.  Even in this pathological
+each time, forcing one more zone into the window. Even in this pathological
 case, the budget caps total work at 2n before falling back to a fresh O(n)
-parse.  The combined cost is O(n) + O(n) = O(n). ∎
+parse. The combined cost is O(n) + O(n) = O(n). ∎
 
 ### Seam probe bounded cost
 
@@ -1262,24 +1336,25 @@ length W_probe → O(W_probe) parse cost.
 **Signature comparison cost.**
 
 After parsing, the probe compares at most `probeZoneCount` (≤ 2) zones by
-structural signature.  The signature budget is:
+structural signature. The signature budget is:
 
 ```text
 RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096        // line 332
 ```
 
 Initialised at line 510:
+
 ```js
-const signatureBudget: SignatureBudget = { remaining: 4096 };
+const signatureBudget: SignatureBudget = {remaining: 4096};
 ```
 
 `nodeSignature` (incremental.ts:500–560) consumes 1 budget unit per node
-(line 410).  If the budget reaches 0, signature computation returns `undefined`
+(line 410). If the budget reaches 0, signature computation returns `undefined`
 and the probe bails — forcing a full rebuild.
 
 Per node, `nodeSignature` calls `fnvFeedStringBounded` (hash.ts:36–49) which
 touches at most `BOUNDED_HEAD + BOUNDED_TAIL = 64` characters regardless of
-content length (hash.ts:34–35).  The remaining hash operations (`fnvFeedU32`,
+content length (hash.ts:34–35). The remaining hash operations (`fnvFeedU32`,
 `fnvInit`) are O(1).
 
 ```text
@@ -1293,8 +1368,8 @@ incremental.ts:448) from the initial `parseIncremental` call (line 982), so
 
 **Probe reparse cost.**
 
-W_probe spans at most 3 zone widths.  In the typical case, zones are much
-smaller than n, so W_probe ≪ n.  However, in the degenerate case of very few,
+W_probe spans at most 3 zone widths. In the typical case, zones are much
+smaller than n, so W_probe ≪ n. However, in the degenerate case of very few,
 very large zones, W_probe can approach n.
 
 This is acceptable because the probe's reparsed bytes are **not** added to the
@@ -1333,9 +1408,9 @@ T_clone(H) = O(H)     per edit, where H is independent of n
 ### Lazy delta shifting cost model
 
 When right zones survive reuse, their source offsets must be shifted by
-`delta = newSource.length − doc.source.length`.  Eagerly traversing every node
+`delta = newSource.length − doc.source.length`. Eagerly traversing every node
 in every right zone would cost O(total_nodes_in_right_zones) — potentially
-O(n).  The implementation defers this work.
+O(n). The implementation defers this work.
 
 **`deferShiftZone`** (incremental.ts:768–782):
 
@@ -1362,12 +1437,12 @@ T_materialize_total    = O(total_nodes) = O(n)
 ```
 
 Crucially, materialization happens **on first consumer access**, not during the
-edit.  If the consumer never reads `doc.zones` (e.g., only reads `doc.source`),
+edit. If the consumer never reads `doc.zones` (e.g., only reads `doc.source`),
 materialization cost is **0**.
 
 If the consumer reads after _k_ successive edits, the accumulated deltas are
 composed: each `deferShiftZone` adds its delta to the existing pending delta
-(line 635–649).  Materialization still traverses each node exactly once,
+(line 635–649). Materialization still traverses each node exactly once,
 applying the composed delta in a single pass:
 
 ```text
@@ -1431,7 +1506,7 @@ T_edit_typical ≤ O(W_dirty + Z_right + H)
 
 where W_dirty is the dirty window width (proportional to edit locality, **not**
 to n) and Z_right is the number of right zones getting lazy-shifted (O(1)
-each).  In an editor scenario with single-character keystrokes, W_dirty is
+each). In an editor scenario with single-character keystrokes, W_dirty is
 typically a few hundred characters and Z_right is the number of zones after the
 cursor — each costing O(1) via deferred shifting.
 
@@ -1439,17 +1514,17 @@ cursor — each costing O(1) via deferred shifting.
 > for all edits. The following are sufficient conditions for sub-linear behavior:
 >
 > 1. **Bounded edit span:** The replacement interval `[replaceStart, replaceEnd)` satisfies
->    `replaceEnd − replaceStart ≤ δ`, where δ is a constant independent of n (e.g., δ = 0 for
->    single-character insertion, δ ≤ line_width for single-line replacement).
+     > `replaceEnd − replaceStart ≤ δ`, where δ is a constant independent of n (e.g., δ = 0 for
+     > single-character insertion, δ ≤ line_width for single-line replacement).
 > 2. **Edit does not cross zone boundaries:** The replacement interval falls entirely within a
->    single zone z_i. This ensures `findDirtyRange` only inspects z_i and its neighbors, giving
->    W_dirty ≤ |z_i| + |z_{i±1}|.
+     > single zone z_i. This ensures `findDirtyRange` only inspects z_i and its neighbors, giving
+     > W_dirty ≤ |z_i| + |z_{i±1}|.
 > 3. **Edit does not break tag closure structure:** If the edit inserts or deletes syntax
->    delimiters (`$$`, `(`, `)`, etc.), it may trigger large-scale reparsing. "Typical" edits
->    modify characters within text regions, not syntax boundary characters.
+     > delimiters (`$$`, `(`, `)`, etc.), it may trigger large-scale reparsing. "Typical" edits
+     > modify characters within text regions, not syntax boundary characters.
 > 4. **Reparse budget not exhausted:** `cumulativeBudget = Math.max(newSource.length * 2, 1024)` (`incremental.ts`) is
->    not consumed by a single reparse. If the dirty window's reparsing exceeds this budget, it
->    falls back to a full rebuild (O(n)).
+     > not consumed by a single reparse. If the dirty window's reparsing exceeds this budget, it
+     > falls back to a full rebuild (O(n)).
 >
 > **Under these four conditions:** W_dirty ≤ |z_max| + |z_max| = 2 · |z_max|, where |z_max|
 > is indirectly bounded by `softZoneNodeCap` (default 64 nodes) — each zone contains at most
@@ -1459,41 +1534,41 @@ cursor — each costing O(1) via deferred shifting.
 ### Zone count vs. incremental overhead trade-off (1.2.4+)
 
 The closed-form bound makes the Z dependency explicit: `findDirtyRange`,
-`deferShiftZone`, and `assemble` all cost **O(Z)**.  When the edit is highly
-localised (W_dirty ≪ n), Z becomes the dominant term.  More zones ≠ faster.
+`deferShiftZone`, and `assemble` all cost **O(Z)**. When the edit is highly
+localised (W_dirty ≪ n), Z becomes the dominant term. More zones ≠ faster.
 
 **Zone splitting changes the source of Z.**  Before 1.2.4, Z was entirely
 determined by the distribution of `raw` / `block` nodes ("hard zone breakers")
-in the document.  1.2.4 introduces `softZoneNodeCap` (default 64,
+in the document. 1.2.4 introduces `softZoneNodeCap` (default 64,
 `zones.ts:30`): non-breaker nodes are flushed into a new zone every time the
-accumulator reaches the cap.  The resulting zone count is approximately:
+accumulator reaches the cap. The resulting zone count is approximately:
 
 ```text
 Z ≈ N_breaker + ⌈N_nonbreaker / softNodeCap⌉
 ```
 
 where `N_breaker` is the raw/block node count and `N_nonbreaker` is the
-text/inline/escape/separator node count.  For a given document, smaller
+text/inline/escape/separator node count. For a given document, smaller
 `softNodeCap` → more zones → narrower dirty windows (W_dirty ↓) but higher
 scaffold cost (Z ↑).
 
 **Empirical data (1 MB document, Kunpeng 920 aarch64, Node v24.14.0,
 head-of-document single-character replacement):**
 
-| Zone count | Source | Incremental median | Full parse | Speedup | Notes |
-|------------|--------|--------------------|------------|---------|-------|
-| 264 | Pure inline, softCap=64 | ~12 ms | ~127 ms | **~10×** | Sweet spot |
-| 1 571 | Sparse raw (every 50 lines) | ~12 ms | ~130 ms | **~10×** | Sweet spot |
-| 3 757 | Moderate raw (every 20 lines) | ~15 ms | ~130 ms | ~9× | Still good |
-| 7 015 | Dense raw (every 10 lines) | ~19 ms | ~130 ms | ~7× | Scaffold rising |
-| 17 871 | Ultra-dense raw (every 3 lines) | ~38 ms | ~136 ms | ~3.5× | Z dominates |
+| Zone count | Source                          | Incremental median | Full parse | Speedup  | Notes           |
+|------------|---------------------------------|--------------------|------------|----------|-----------------|
+| 264        | Pure inline, softCap=64         | ~12 ms             | ~127 ms    | **~10×** | Sweet spot      |
+| 1 571      | Sparse raw (every 50 lines)     | ~12 ms             | ~130 ms    | **~10×** | Sweet spot      |
+| 3 757      | Moderate raw (every 20 lines)   | ~15 ms             | ~130 ms    | ~9×      | Still good      |
+| 7 015      | Dense raw (every 10 lines)      | ~19 ms             | ~130 ms    | ~7×      | Scaffold rising |
+| 17 871     | Ultra-dense raw (every 3 lines) | ~38 ms             | ~136 ms    | ~3.5×    | Z dominates     |
 
 > Head-of-document edits are worst-case direction (Z_right ≈ Z); tail edits are
 > faster.
 
 **Sweet spot: a few hundred to a few thousand zones.**  In this range the dirty
 window is narrow enough while scaffold overhead remains negligible, yielding
-~10× speedup.  Above ~10 000 zones, the scaffold cost (primarily the single-pass
+~10× speedup. Above ~10 000 zones, the scaffold cost (primarily the single-pass
 scan in `findDirtyRange` and per-zone object creation in `deferShiftZone`)
 consumes most of the savings.
 
@@ -1504,12 +1579,12 @@ squarely in the sweet spot.
 ### Low-zone guard (1.2.4+)
 
 When `prevZones.length ≤ 1` (incremental.ts:1083), the incremental path has no
-reusable zone boundaries — the dirty window is the entire document.  In this
+reusable zone boundaries — the dirty window is the entire document. In this
 case the `findDirtyRange` + `seam probe` + `assemble` overhead is pure waste.
 
 1.2.4 adds a guard at the entry of `updateIncrementalInternal`: if
 `prevZones.length ≤ 1`, it immediately calls `fullRebuild()`, skipping the
-entire incremental pipeline.  This guarantees that single-zone documents (pure
+entire incremental pipeline. This guarantees that single-zone documents (pure
 text, pure inline, no handlers, etc.) are **never slower** than a bare full
 parse.
 
@@ -1520,17 +1595,17 @@ parse.
 
 **`applyEdit`** (incremental.ts:1332–1397):
 
-| Step | Cost | Code location |
-|------|------|---------------|
-| Strategy check (`strategy === "full-only"`) | O(1) | line 1185 |
-| Edit ratio computation | O(1) | lines 1190–1192 |
-| Ratio gate (`editRatio > maxEditRatioForIncremental`) | O(1) | line 1194 |
-| Cooldown gate (`preferFullMode && cooldownRemaining > 0`) | O(1) | lines 1200–1204 |
-| `tryUpdateIncrementalInternal` call | T_edit | line 1212 |
-| Timing: `now()` before + after | O(1) | lines 1210, 1215 |
-| `recordBounded(incrementalDurations, …)` | O(1) | line 1216 |
-| `recordBounded(fallbackMarks, …)` | O(1) | line 1221 |
-| `maybeAdaptPolicy()` | see below | line 1222 |
+| Step                                                      | Cost      | Code location    |
+|-----------------------------------------------------------|-----------|------------------|
+| Strategy check (`strategy === "full-only"`)               | O(1)      | line 1185        |
+| Edit ratio computation                                    | O(1)      | lines 1190–1192  |
+| Ratio gate (`editRatio > maxEditRatioForIncremental`)     | O(1)      | line 1194        |
+| Cooldown gate (`preferFullMode && cooldownRemaining > 0`) | O(1)      | lines 1200–1204  |
+| `tryUpdateIncrementalInternal` call                       | T_edit    | line 1212        |
+| Timing: `now()` before + after                            | O(1)      | lines 1210, 1215 |
+| `recordBounded(incrementalDurations, …)`                  | O(1)      | line 1216        |
+| `recordBounded(fallbackMarks, …)`                         | O(1)      | line 1221        |
+| `maybeAdaptPolicy()`                                      | see below | line 1222        |
 
 **`maybeAdaptPolicy`** (incremental.ts:1300–1322):
 
@@ -1555,12 +1630,12 @@ T_session_edit = T_edit + O(1) = same asymptotic class as raw updateIncremental
 
 ### Comparison with full parse
 
-| Operation | Worst case | Typical (local edit) | Notes |
-|-----------|-----------|---------------------|-------|
-| `parseIncremental` (initial) | Θ(n) | Θ(n) | Equivalent to `parseStructural` + `buildZones` |
-| `updateIncremental` (edit) | O(n) | O(W_dirty) | Worst case degrades to full rebuild |
-| `session.applyEdit` | O(n) | O(W_dirty) | Plus O(1) strategy overhead |
-| Materializing `doc.zones` | O(n) | O(n) | Lazy delta applied in single pass |
+| Operation                    | Worst case | Typical (local edit) | Notes                                          |
+|------------------------------|------------|----------------------|------------------------------------------------|
+| `parseIncremental` (initial) | Θ(n)       | Θ(n)                 | Equivalent to `parseStructural` + `buildZones` |
+| `updateIncremental` (edit)   | O(n)       | O(W_dirty)           | Worst case degrades to full rebuild            |
+| `session.applyEdit`          | O(n)       | O(W_dirty)           | Plus O(1) strategy overhead                    |
+| Materializing `doc.zones`    | O(n)       | O(n)                 | Lazy delta applied in single pass              |
 
 In the common editor scenario (keystroke-level edits, W_dirty ≪ n):
 
@@ -1580,16 +1655,17 @@ path.
 #### 1. Maximum dirty window expansion: every zone boundary is just unstable
 
 **Construction.**  A document where every zone's last node is a partial tag that
-can absorb content from the next zone.  Each expansion step adds one zone, and
+can absorb content from the next zone. Each expansion step adds one zone, and
 the right-boundary stability check (incremental.ts:925) fails every time.
 
 **Analysis.**  Expansion proceeds until either:
+
 - The boundary stabilises (loop terminates), or
 - `cumulativeReparsedBytes > cumulativeBudget = max(2n, 1024)` (line 774).
 
-Window widths form an increasing sequence W_1 < W_2 < … < W_k.  Even without
-overlap, Σ W_i ≤ 2n before the budget fires.  The subsequent `fullRebuild()` is
-O(n).  Total cost:
+Window widths form an increasing sequence W_1 < W_2 < … < W_k. Even without
+overlap, Σ W_i ≤ 2n before the budget fires. The subsequent `fullRebuild()` is
+O(n). Total cost:
 
 ```text
 T_worst_expand = O(2n) + O(n) = O(n)
@@ -1601,16 +1677,16 @@ prevents the sum from exceeding 2n.
 #### 2. Maximum seam probe cost: giant zones make probe window approach n
 
 **Construction.**  A document with Z = 3 zones of roughly equal width n/3 each.
-An edit touches zone 1; zones 2–3 are right candidates.  The probe window spans
+An edit touches zone 1; zones 2–3 are right candidates. The probe window spans
 min(3, 2) = 2 zones of width ≈ 2n/3.
 
 > **1.2.4 note:** The low-zone guard (incremental.ts:1083) diverts
 > `prevZones.length ≤ 1` to full rebuild before the probe is reached.
 > Therefore the degenerate case of a _single_ giant zone never hits the seam
-> probe in practice.  However, Z = 2–3 still reaches the probe with large
+> probe in practice. However, Z = 2–3 still reaches the probe with large
 > windows.
 
-**Analysis.**  Probe reparse: O(2n/3) = O(n).  Signature comparison: bounded by
+**Analysis.**  Probe reparse: O(2n/3) = O(n). Signature comparison: bounded by
 `RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096` nodes (line 332), each costing
 O(1) via `fnvFeedStringBounded` (hash.ts:36–49, bounded to 64 characters).
 Signature cost = O(4096) = O(1).
@@ -1620,7 +1696,7 @@ T_worst_probe = O(n) + O(1) = O(n)
 ```
 
 Combined with reparse budget: the total across dirty-window reparse + probe is
-at most O(n) + O(n) = O(n).  If both hit their worst case simultaneously, the
+at most O(n) + O(n) = O(n). If both hit their worst case simultaneously, the
 full-rebuild fallback caps the total at O(n).
 
 #### 3. Maximum fingerprint mismatch: every edit brings new options
@@ -1630,14 +1706,14 @@ full-rebuild fallback caps the total at O(n).
 detect a mismatch every time.
 
 **Analysis.**  Mismatch triggers `fullRebuild()` immediately — before any dirty
-range computation, reparse, or probe.  Each full rebuild is O(n).
+range computation, reparse, or probe. Each full rebuild is O(n).
 
 ```text
 T_worst_fingerprint = O(n) per edit
 ```
 
-This is the expected fallback behaviour, not a bug.  The fingerprint check is
+This is the expected fallback behaviour, not a bug. The fingerprint check is
 O(H) — one hash computation — which is negligible compared to the O(n) rebuild
-it triggers.  The session's `maybeAdaptPolicy` will detect the repeated
+it triggers. The session's `maybeAdaptPolicy` will detect the repeated
 fallbacks and switch strategy to `"full-only"` after `minSamplesForAdaptation`
 (default 6) samples, eliminating the fingerprint overhead entirely.
