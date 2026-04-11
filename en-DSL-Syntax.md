@@ -123,47 +123,51 @@ shorthand bold('s ) happens to be part of )$$
 → outer $$bold(...) closes normally ✅
 ```
 
-#### Local success ≠ global validity
-
-Nearest match means an inner structure may close successfully, but that doesn't guarantee the outer structure can close too. Errors don't propagate backward — if the outer layer can't close, it degrades, taking intermediate layers with it:
-
-```
-$$bold(bold(hi $$italic(world)$$)$$)$$
-```
-
-Step-by-step:
-
-```
-$$bold(     → push bold (wants )$$)
-bold(       → push shorthand (wants ))
-hi          → text
-$$italic(   �� push italic (wants )$$)
-world       → text
-)$$         → italic closes ✓
-)$$         → shorthand wants ), but )$$ fully matches → yields, degrades to text
-)$$         → bold closes ✓
-```
-
-Result: bold's children are `"bold(hi "` + italic("world") + plain text. The shorthand itself degraded, but outer bold and inner italic both closed correctly.
-
-#### Another case — inner layer consumes a non-overlapping close
+#### `)` not overlapping `)$$` — shorthand closes normally
 
 ```
 $$bold(bold(hi $$italic(world)$$))$$
 ```
 
 ```
-$$bold(     → push bold (wants )$$)
-bold(       → push shorthand (wants ))
-hi          → text
-$$italic(   → push italic (wants )$$)
-world       → text
-)$$         → italic closes ✓
-)           → shorthand wants ), current position is NOT )$$ → normal close ✓
-)$$         → bold closes ��
+$$bold(     -> push bold (wants )$$)
+bold(       -> push shorthand (wants ))
+hi          -> text
+$$italic(   -> push italic (wants )$$)
+world       -> text
+)$$         -> italic closes
+)           -> shorthand wants ), next chars are )$$ not $$
+             -> current position is NOT )$$ -> shorthand closes normally
+)$$         -> bold closes
 ```
 
-Here `)` does not overlap with `)$$` (the next chars are `)` not `$$`), so the shorthand closes normally, and bold closes too.
+Result: bold -> [shorthand bold -> [text "hi ", italic("world")]]. All three layers close correctly.
+
+#### Shorthand yields, rescan finds two `)$$`
+
+```
+$$bold(bold(hi $$italic(world)$$)$$
+```
+
+Note the tail: `world` + `)$$` (italic close) + `)$$` (bold close).
+
+```
+$$bold(     -> push bold (wants )$$)
+bold(       -> push shorthand (wants ))
+hi          -> text
+$$italic(   -> push italic (wants )$$)
+world       -> text
+)$$         -> italic closes
+)$$         -> shorthand wants ), but )$$ fully matches
+             -> yields, "bold(" degrades to text, bold rescans from argStartI
+hi          -> text (bold rescanning)
+$$italic(   -> push italic (wants )$$) (bold re-encounters same segment)
+world       -> text
+)$$         -> italic closes (first )$$)
+)$$         -> bold closes (second )$$)
+```
+
+Result: bold's children are `"bold(hi "` + italic("world"). The shorthand degraded to text, italic was re-parsed, and the two `)$$` close italic and bold respectively.
 
 #### Shorthands nesting inside shorthands
 
@@ -172,13 +176,13 @@ $$bold(a(b(c)))$$
 ```
 
 ```
-$$bold(   → push bold (wants )$$)
-a(        → push shorthand a (wants ))
-b(        → push shorthand b (wants ))
-c         → text
-)         → b closes ✓
-)         → a closes ✓
-)$$       → bold closes ✓
+$$bold(   -> push bold (wants )$$)
+a(        -> push shorthand a (wants ))
+b(        -> push shorthand b (wants ))
+c         -> text
+)         -> b closes (next chars are ))$$, not $$)
+)         -> a closes (next chars are )$$, not $$)
+)$$       -> bold closes
 ```
 
 Each `)` doesn't overlap with `)$$`, so nearest match applies cleanly at every level.

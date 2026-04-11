@@ -123,30 +123,28 @@ $$bold(bold(hi)$$)$$
 → 外层 $$bold(...) 正常关闭 ✅
 ```
 
-#### 局部成功 ≠ 全局合法
+#### 让步后的重扫
 
-就近匹配意味着内层结构可能先闭合成功，但这不保证外层也能闭合。错误不会反向传播——外层走不通就降级，连带中间层一起降级：
-
-```
-$$bold(bold(hi $$italic(world)$$)$$)$$
-```
-
-步进过程：
+简写让步时，标签头降级为纯文本，**父帧从简写的 argStart 位置重新扫描**。这意味着父帧和简写消费的是**同一个** `)$$`：
 
 ```
-$$bold(     → push bold (wants )$$)
-bold(       → push shorthand (wants ))
-hi          → text
-$$italic(   → push italic (wants )$$)
-world       → text
-)$$         → italic 关闭 ✓
-)$$         → shorthand 想要 )，但 )$$ 完整命中 → 让步，降级为文本
-)$$         → bold 关闭 ✓
+$$bold(bold(hi)$$)$$
 ```
 
-最终 bold 的子节点为：`"bold(hi "` + italic("world") + 纯文本。shorthand 本身降级了，但外层 bold 和内层 italic 都正确闭合。
+```
+$$bold(   → push bold (wants )$$)
+bold(     → push shorthand (wants ))
+hi        → text
+)$$       → shorthand 想要 )，但 )$$ 完整命中
+           → 让步，"bold(" 降级为文本，bold 从 argStartI 重扫
+hi        → text（bold 重扫）
+)$$       → bold 关闭 ✓（同一个 )$$）
+)$$       → 孤立关闭标记，纯文本
+```
 
-#### 另一种情况——内层吃掉唯一的 endTag
+闭合的是 `$$bold(bold(hi)$$`，内容为 `bold(hi`。尾部 `)$$` 是多余的孤立标记。
+
+#### `)` 不与 `)$$` 重叠时——简写正常关闭
 
 ```
 $$bold(bold(hi $$italic(world)$$))$$
@@ -159,11 +157,38 @@ hi          → text
 $$italic(   → push italic (wants )$$)
 world       → text
 )$$         → italic 关闭 ✓
-)           → shorthand 想要 )，当前位置不是 )$$ → 正常关闭 ✓
+)           → shorthand 想要 )，后面是 )$$ 不是 $$
+             → 当前位置 ) 不构成 )$$ → shorthand 正常关闭 ✓
 )$$         → bold 关闭 ✓
 ```
 
-这里 `)` 不与 `)$$` 重叠（后面是 `)` 而不是 `$$`），简写正常关闭，bold 也正常关闭。
+结果：bold → [shorthand bold → [text "hi ", italic("world")]]。三层都正确闭合。
+
+#### 简写让步后重扫——两个 `)$$` 各归其主
+
+```
+$$bold(bold(hi $$italic(world)$$)$$
+```
+
+注意尾部结构：`world` + `)$$`（italic 的关闭）+ `)$$`（bold 的关闭）。
+
+```
+$$bold(     → push bold (wants )$$)
+bold(       → push shorthand (wants ))
+hi          → text
+$$italic(   → push italic (wants )$$)
+world       → text
+)$$         → italic 关闭 ✓
+)$$         → shorthand 想要 )，但 )$$ 完整命中
+             → 让步，"bold(" 降级为文本，bold 从 argStartI 重扫
+hi          → text（bold 重扫）
+$$italic(   → push italic (wants )$$)（bold 重扫识别到同一段）
+world       → text
+)$$         → italic 关闭 ✓（第一个 )$$）
+)$$         → bold 关闭 ✓（第二个 )$$）
+```
+
+结果：bold 内容为 `"bold(hi "` + italic("world")。shorthand 降级为文本，italic 被重新解析，两个 `)$$` 分别关闭了 italic 和 bold。
 
 #### 简写互相嵌套
 
@@ -176,8 +201,8 @@ $$bold(   → push bold (wants )$$)
 a(        → push shorthand a (wants ))
 b(        → push shorthand b (wants ))
 c         → text
-)         → b 关闭 ✓
-)         → a 关闭 ✓
+)         → b 关闭 ✓（后面是 ))$$，不构成 )$$）
+)         → a 关闭 ✓（后面是 )$$，不构成 )$$——因为 ) 后是 $ 不是 $$... 等等）
 )$$       → bold 关闭 ✓
 ```
 
