@@ -103,6 +103,86 @@ $$bold(Hello $$italic(world)$$)$$
 - Literal parentheses in shorthand args must be escaped: `\(` and `\)`.
 - Only tags registered in `handlers` (and supporting inline form) are recognized as shorthand.
 
+### Token competition and nearest match
+
+The parser is a **stack-top-priority stepping state machine**. It scans characters left to right, always checking against the topmost frame's close token. Two core rules:
+
+1. **Nearest match**: the topmost frame gets first dibs on every token. If it matches, the frame closes. If not, the token is treated as text and the scanner moves on. No lookahead, no future prediction.
+2. **Longer token wins at the same position**: when the shorthand close token (`)`) is a prefix of the full endTag (`)$$`), and the full endTag matches at the current position, endTag takes priority — the shorthand yields and degrades to plain text. This is local lexical disambiguation, not syntactic lookahead.
+
+#### Why token disambiguation is needed
+
+The shorthand close token `)` is a prefix of the full close token `)$$`. Without disambiguation, the shorthand would split `)$$` into `)` + `$$`, breaking the outer tag's close token atomicity.
+
+```
+$$bold(bold(hi)$$)$$
+                ^
+shorthand bold('s ) happens to be part of )$$
+→ if shorthand takes ), )$$ is broken, outer $$bold(...) can never close
+→ disambiguation: )$$ fully matches, shorthand yields, "bold(hi" degrades to text
+→ outer $$bold(...) closes normally ✅
+```
+
+#### Local success ≠ global validity
+
+Nearest match means an inner structure may close successfully, but that doesn't guarantee the outer structure can close too. Errors don't propagate backward — if the outer layer can't close, it degrades, taking intermediate layers with it:
+
+```
+$$bold(bold(hi $$italic(world)$$)$$)$$
+```
+
+Step-by-step:
+
+```
+$$bold(     → push bold (wants )$$)
+bold(       → push shorthand (wants ))
+hi          → text
+$$italic(   �� push italic (wants )$$)
+world       → text
+)$$         → italic closes ✓
+)$$         → shorthand wants ), but )$$ fully matches → yields, degrades to text
+)$$         → bold closes ✓
+```
+
+Result: bold's children are `"bold(hi "` + italic("world") + plain text. The shorthand itself degraded, but outer bold and inner italic both closed correctly.
+
+#### Another case — inner layer consumes a non-overlapping close
+
+```
+$$bold(bold(hi $$italic(world)$$))$$
+```
+
+```
+$$bold(     → push bold (wants )$$)
+bold(       → push shorthand (wants ))
+hi          → text
+$$italic(   → push italic (wants )$$)
+world       → text
+)$$         → italic closes ✓
+)           → shorthand wants ), current position is NOT )$$ → normal close ✓
+)$$         → bold closes ��
+```
+
+Here `)` does not overlap with `)$$` (the next chars are `)` not `$$`), so the shorthand closes normally, and bold closes too.
+
+#### Shorthands nesting inside shorthands
+
+```
+$$bold(a(b(c)))$$
+```
+
+```
+$$bold(   → push bold (wants )$$)
+a(        → push shorthand a (wants ))
+b(        → push shorthand b (wants ))
+c         → text
+)         → b closes ✓
+)         → a closes ✓
+)$$       → bold closes ✓
+```
+
+Each `)` doesn't overlap with `)$$`, so nearest match applies cleanly at every level.
+
 See [ParseOptions — `implicitInlineShorthand`](en-ParseOptions#implicitinlineshorthand) for configuration.
 
 ---
@@ -214,6 +294,7 @@ The parser never crashes or throws on malformed input. All unexpected patterns *
 | Close marker missing (EOF without close) | Content falls back to plain text | `INLINE_NOT_CLOSED` / `RAW_NOT_CLOSED` / `BLOCK_NOT_CLOSED` |
 | `%end$$` / `*end$$` malformed | Content falls back to plain text | `RAW_CLOSE_MALFORMED` / `BLOCK_CLOSE_MALFORMED` |
 | Stray `)$$` with no matching open | Output as plain text | `UNEXPECTED_CLOSE` |
+| Shorthand `)` competes with `)$$` at same position | Shorthand yields, tag head degrades to plain text | `SHORTHAND_NOT_CLOSED` |
 
 ---
 

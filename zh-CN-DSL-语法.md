@@ -103,6 +103,86 @@ $$bold(Hello $$italic(world)$$)$$
 - 简写参数中的字面括号需要转义：`\(` 和 `\)`。
 - 仅 `handlers` 中已注册且支持 inline form 的标签会被识别为简写。
 
+### Token 竞争与就近匹配
+
+解析器是一个**栈顶优先的步进状态机**。逐字符从左往右扫描，始终只看当前栈顶帧的关闭 token。两条核心规则：
+
+1. **就近匹配（nearest match）**：栈顶帧优先消费 token。匹配到就关闭，匹配不到就跳过当文本。不预判未来，不做全局前瞻。
+2. **当前位置 token 竞争时，长 token 优先**：当简写的关闭 token（`)`）恰好是完整 endTag（`)$$`）的前缀，且当前位置完整 endTag 命中时，endTag 优先——简写让步，降级为纯文本。这是词法层的局部判优，不是语法层的前瞻。
+
+#### 为什么需要 token 判优？
+
+简写的关闭 token `)` 是完整关闭 token `)$$` 的前缀。如果不做判优，简写会把 `)$$` 拆成 `)` + `$$`，破坏外层标签的关闭 token 原子性。
+
+```
+$$bold(bold(hi)$$)$$
+                ^
+简写 bold( 的 ) 恰好是 )$$ 的一部分
+→ 如果简写抢走 )，)$$ 被拆开，外层 $$bold(...) 永远关不上
+→ 判优：)$$ 完整命中，简写让步，整段 bold(hi 降级为文本
+→ 外层 $$bold(...) 正常关闭 ✅
+```
+
+#### 局部成功 ≠ 全局合法
+
+就近匹配意味着内层结构可能先闭合成功，但这不保证外层也能闭合。错误不会反向传播——外层走不通就降级，连带中间层一起降级：
+
+```
+$$bold(bold(hi $$italic(world)$$)$$)$$
+```
+
+步进过程：
+
+```
+$$bold(     → push bold (wants )$$)
+bold(       → push shorthand (wants ))
+hi          → text
+$$italic(   → push italic (wants )$$)
+world       → text
+)$$         → italic 关闭 ✓
+)$$         → shorthand 想要 )，但 )$$ 完整命中 → 让步，降级为文本
+)$$         → bold 关闭 ✓
+```
+
+最终 bold 的子节点为：`"bold(hi "` + italic("world") + 纯文本。shorthand 本身降级了，但外层 bold 和内层 italic 都正确闭合。
+
+#### 另一种情况——内层吃掉唯一的 endTag
+
+```
+$$bold(bold(hi $$italic(world)$$))$$
+```
+
+```
+$$bold(     → push bold (wants )$$)
+bold(       → push shorthand (wants ))
+hi          → text
+$$italic(   → push italic (wants )$$)
+world       → text
+)$$         → italic 关闭 ✓
+)           → shorthand 想要 )，当前位置不是 )$$ → 正常关闭 ✓
+)$$         → bold 关闭 ✓
+```
+
+这里 `)` 不与 `)$$` 重叠（后面是 `)` 而不是 `$$`），简写正常关闭，bold 也正常关闭。
+
+#### 简写互相嵌套
+
+```
+$$bold(a(b(c)))$$
+```
+
+```
+$$bold(   → push bold (wants )$$)
+a(        → push shorthand a (wants ))
+b(        → push shorthand b (wants ))
+c         → text
+)         → b 关闭 ✓
+)         → a 关闭 ✓
+)$$       → bold 关闭 ✓
+```
+
+每层的 `)` 都不与 `)$$` 重叠，各自就近匹配，完美。
+
 详见 [ParseOptions — `implicitInlineShorthand`](zh-CN-ParseOptions-选项#implicitinlineshorthand) 了解配置方式。
 
 ---
@@ -214,6 +294,7 @@ $$tag(a\|b | c)$$
 | 关闭标记缺失（到 EOF 未闭合）        | 内容回退为纯文本            | `INLINE_NOT_CLOSED` / `RAW_NOT_CLOSED` / `BLOCK_NOT_CLOSED` |
 | `%end$$` / `*end$$` 格式错误 | 内容回退为纯文本            | `RAW_CLOSE_MALFORMED` / `BLOCK_CLOSE_MALFORMED`             |
 | 出现孤立的 `)$$`              | 当纯文本输出              | `UNEXPECTED_CLOSE`                                          |
+| 简写 `)` 与 `)$$` 在同一位置竞争   | 简写让步，标签头降级为纯文本      | `SHORTHAND_NOT_CLOSED`                                      |
 
 ---
 
