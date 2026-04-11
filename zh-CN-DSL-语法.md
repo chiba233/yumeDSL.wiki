@@ -237,6 +237,28 @@ c         → text
 
 > 说明：错误输入的恢复目标是“局部成功、局部失败”的最近边界恢复；不承诺与历史版本的错误输入输出逐字符一致。
 
+#### Ownership 经典毒样本（必须让 shorthand 失效）
+
+输入：
+
+```txt
+=bold<天気がbold<いlink<baidu.com>=>から>=散歩しましょう
+```
+
+期望（当前规范）：
+
+```txt
+天気がbold<いlink<baidu.com>から>=散歩しましょう
+```
+
+原因不是“shorthand 语法丑”，而是 **ownership 不能转移**：
+
+- 这段中间看起来有可“局部救活”的 `bold<...` / `link<...` 片段。
+- 但一旦承认它们拥有当前 close token，就会抢走本该由外层稳定结构消费的 close。
+- 外层 `=bold<...>=` 的语义会漂移。
+
+所以这里 shorthand 必须判无效并退回文本。这是保护全局正确性的必要约束，不是可选容错优化。
+
 详见 [ParseOptions — `implicitInlineShorthand`](zh-CN-ParseOptions-选项#implicitinlineshorthand) 了解配置方式。
 
 ---

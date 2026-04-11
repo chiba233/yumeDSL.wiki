@@ -213,6 +213,28 @@ All outputs below are from real `parseRichText + extractText` runs.
 
 > Note: malformed-input recovery is intentionally local (local success/local failure at nearest boundaries), and is not guaranteed to be byte-for-byte identical to historical versions.
 
+#### Ownership poison case (shorthand must be rejected)
+
+Input:
+
+```txt
+=bold<天気がbold<いlink<baidu.com>=>から>=散歩しましょう
+```
+
+Expected (current spec):
+
+```txt
+天気がbold<いlink<baidu.com>から>=散歩しましょう
+```
+
+This is not about "ugly shorthand syntax"; it is about **close-token ownership**:
+
+- Some middle segments (`bold<...`, `link<...`) look locally salvageable.
+- If the parser lets shorthand own that close token, ownership is transferred away from the outer stable structure.
+- Then the outer `=bold<...>=` semantics drift.
+
+So shorthand must be rejected and degraded to text here. This is a correctness constraint, not an optional recovery preference.
+
 See [ParseOptions — `implicitInlineShorthand`](en-ParseOptions#implicitinlineshorthand) for configuration.
 
 ---
