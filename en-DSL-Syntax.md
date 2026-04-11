@@ -227,13 +227,21 @@ Expected (current spec):
 天気がbold<いlink<baidu.com>から>=散歩しましょう
 ```
 
-This is not about "ugly shorthand syntax"; it is about **close-token ownership**:
+Intuitively, `link<baidu.com>` looks like a well-formed shorthand tag. But applying the rules:
 
-- Some middle segments (`bold<...`, `link<...`) look locally salvageable.
-- If the parser lets shorthand own that close token, ownership is transferred away from the outer stable structure.
-- Then the outer `=bold<...>=` semantics drift.
+1. The `>=` after `baidu.com` is a complete endTag — not "link's `>` followed by a stray `=`".
+2. **Full close wins** — `>=` is indivisible and belongs to the outer `=bold<...>=`, which closes.
+3. The inner `bold<` and `link<` have no independent close token → **local degradation to text**.
 
-So shorthand must be rejected and degraded to text here. This is a correctness constraint, not an optional recovery preference.
+If `>` were allowed to win instead (letting link close), the shorthand would close and return to root context — but root cannot host shorthand, so the entire deduction chain becomes self-contradictory. **EndTag priority is not a preference; it is the only logically consistent rule.**
+
+To make link close normally, just insert a space between `>` and `=` so they don't form an endTag:
+
+```txt
+=bold<天気がbold<いlink<baidu.com> =>から>=散歩しましょう
+```
+
+Rules are explicit; the user is in control.
 
 See [ParseOptions — `implicitInlineShorthand`](en-ParseOptions#implicitinlineshorthand) for configuration.
 
@@ -334,6 +342,29 @@ The escape character itself can be changed via `SyntaxConfig.escapeChar`. See [C
 ## Graceful degradation rules
 
 The parser never crashes or throws on malformed input. All unexpected patterns **degrade to literal plain text**, with errors reported when possible.
+
+### Degradation principles
+
+All degradation behavior is derived from two core rules — no special cases:
+
+1. **Nearest match** — the topmost stack frame gets first dibs on every token. A close token belongs to the nearest matching frame. No skipping, no lookahead.
+2. **Full close wins** — when a short token (e.g. `)`) is a prefix of a longer token (e.g. `)$$`), and the longer token fully matches at the current position, the longer token wins.
+
+From these two rules, one degradation strategy follows: **local error, local degradation**.
+
+- Correctly written parts keep their structure; only the layer that is actually broken degrades to plain text.
+- The blast radius of an error is precisely contained to the nearest layer — parent and sibling nodes are unaffected.
+- The parser never guesses user intent and never attempts heuristic "maximize salvage" recovery — determinism is preferred over cosmetically nicer output.
+
+**Example — shorthand yields to protect the outer structure:**
+
+```
+$$bold(bold(hi)$$)$$
+```
+
+The `)$$` after `bold(hi` is both the shorthand's `)` and the outer bold's `)$$`. Full close wins → `)$$` belongs to the outer bold; the shorthand `bold(` has no close token and degrades to plain text. The outer bold closes normally; its content is `bold(hi`. The trailing `)$$` is a stray close marker.
+
+If `)` were allowed to win instead, the shorthand would close and split `)$$` into `)` + `$$`, destroying the outer bold's close token — the entire tree collapses.
 
 ### Overview
 
