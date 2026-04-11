@@ -108,11 +108,13 @@ $$bold(Hello $$italic(world)$$)$$
 解析器是一个**栈顶优先的步进状态机**。逐字符从左往右扫描，始终只看当前栈顶帧的关闭 token。两条核心规则：
 
 1. **就近匹配（nearest match）**：栈顶帧优先消费 token。匹配到就关闭，匹配不到就跳过当文本。不预判未来，不做全局前瞻。
-2. **当前位置 token 竞争时，长 token 优先**：当简写的关闭 token（`)`）恰好是完整 endTag（`)$$`）的前缀，且当前位置完整 endTag 命中时，endTag 优先——简写让步，降级为纯文本。这是词法层的局部判优，不是语法层的前瞻。
+2. **当前位置 token 竞争时，长 token 优先**：当简写的关闭 token（`)`）恰好是完整 endTag（`)$$`）的前缀，且当前位置完整 endTag
+   命中时，endTag 优先——简写让步，降级为纯文本。这是词法层的局部判优，不是语法层的前瞻。
 
 #### 为什么需要 token 判优？
 
-简写的关闭 token `)` 是完整关闭 token `)$$` 的前缀。如果不做判优，简写会把 `)$$` 拆成 `)` + `$$`，破坏外层标签的关闭 token 原子性。
+简写的关闭 token `)` 是完整关闭 token `)$$` 的前缀。如果不做判优，简写会把 `)$$` 拆成 `)` + `$$`，破坏外层标签的关闭 token
+原子性。
 
 ```
 $$bold(bold(hi)$$)$$
@@ -188,7 +190,8 @@ world       → text
 )$$         → bold 关闭 ✓（第二个 )$$）
 ```
 
-结果：bold 内容为 `"bold(hi "` + italic("world")。shorthand 降级为文本，italic 被重新解析，两个 `)$$` 分别关闭了 italic 和 bold。
+结果：bold 内容为 `"bold(hi "` + italic("world")。shorthand 降级为文本，italic 被重新解析，两个 `)$$` 分别关闭了 italic 和
+bold。
 
 #### 简写互相嵌套
 
@@ -202,11 +205,37 @@ a(        → push shorthand a (wants ))
 b(        → push shorthand b (wants ))
 c         → text
 )         → b 关闭 ✓（后面是 ))$$，不构成 )$$）
-)         → a 关闭 ✓（后面是 )$$，不构成 )$$——因为 ) 后是 $ 不是 $$... 等等）
+)         → a 关闭 ✓（后面仍是 ))$$，不构成 )$$）
 )$$       → bold 关闭 ✓
 ```
 
 每层的 `)` 都不与 `)$$` 重叠，各自就近匹配，完美。
+
+### 经典案例（按当前版本实测）
+
+以下案例均基于 `parseRichText + extractText` 实测。
+
+#### 默认语法（`$$` / `)` / `)$$`）
+
+| 输入                                           | `implicitInlineShorthand=false` | `implicitInlineShorthand=true` |
+|----------------------------------------------|---------------------------------|--------------------------------|
+| `$$bold(bold(1))$$`                          | `bold(1)`                       | `1`                            |
+| `$$bold(Hello italic(world))$$`              | `Hello italic(world)`           | `Hello world`                  |
+| `$$bold(天気がbold(い$$italic(い)$$)から)$$散歩しましょう` | `天気がbold(いい)から散歩しましょう`          | `天気がいいから散歩しましょう`               |
+
+> 说明：默认语法下，shorthand 仅在 inline 参数区生效；开关只影响 `name(...)` 这一路径。
+
+#### 自定义语法（`tagPrefix="="`, `tagOpen="<"`, `tagClose=">"`, `endTag=">="`）
+
+| 输入                                            | `implicitInlineShorthand=false`       | `implicitInlineShorthand=true`        |
+|-----------------------------------------------|---------------------------------------|---------------------------------------|
+| `=bold<bold<>=`                               | `bold<`                               | `bold<`                               |
+| `=bold<bold<1>>=`                             | `bold<1>`                             | `1`                                   |
+| `=bold<bold<=bold<>=>=`                       | `bold<`                               | `bold<`                               |
+| `=bold<天気がbold<い=italic<い>=>から>=散歩しましょう`      | `天気がbold<いい>から散歩しましょう`                | `天気がいいから散歩しましょう`                      |
+| `=bold<天気がbold<いlink<baidu.com>=>から>=散歩しましょう` | `天気がbold<いlink<baidu.com>から>=散歩しましょう` | `天気がbold<いlink<baidu.com>から>=散歩しましょう` |
+
+> 说明：错误输入的恢复目标是“局部成功、局部失败”的最近边界恢复；不承诺与历史版本的错误输入输出逐字符一致。
 
 详见 [ParseOptions — `implicitInlineShorthand`](zh-CN-ParseOptions-选项#implicitinlineshorthand) 了解配置方式。
 
@@ -295,7 +324,7 @@ $$tag(a\|b | c)$$
 |-----------|----------|------------------|
 | `\(`      | `(`      | 防止被当成标签开头        |
 | `\)`      | `)`      | 防止被当成标签关闭        |
-| `\|`      | `\|`     | 防止被当成参数分隔符       |
+| `\|`      | `        | `                | 防止被当成参数分隔符       |
 | `\\`      | `\`      | 输出一个字面反斜杠        |
 | `\%end$$` | `%end$$` | 防止被当成 raw 关闭标记   |
 | `\*end$$` | `*end$$` | 防止被当成 block 关闭标记 |
@@ -310,16 +339,16 @@ $$tag(a\|b | c)$$
 
 ### 总览
 
-| 情况                       | 行为                  | 错误码                                                         |
-|--------------------------|---------------------|-------------------------------------------------------------|
-| handler 未实现用户写的形式        | 整段标记降级为纯文本          | 无（静默降级）                                                     |
-| 标签未注册（不在 handlers 中）     | 按 inline 形式尝试解析     | 无                                                           |
-| 嵌套超过 `depthLimit`        | 标签头降级为纯文本           | `DEPTH_LIMIT`                                               |
-| 括号不配平（漏写闭合括号）            | 强制进入 inline 子帧逐字符扫描 | 视内层情况而定                                                     |
-| 关闭标记缺失（到 EOF 未闭合）        | 内容回退为纯文本            | `INLINE_NOT_CLOSED` / `RAW_NOT_CLOSED` / `BLOCK_NOT_CLOSED` |
-| `%end$$` / `*end$$` 格式错误 | 内容回退为纯文本            | `RAW_CLOSE_MALFORMED` / `BLOCK_CLOSE_MALFORMED`             |
-| 出现孤立的 `)$$`              | 当纯文本输出              | `UNEXPECTED_CLOSE`                                          |
-| 简写 `)` 与 `)$$` 在同一位置竞争   | 简写让步，标签头降级为纯文本      | `SHORTHAND_NOT_CLOSED`                                      |
+| 情况                       | 行为                  | 错误码                                                                                  |
+|--------------------------|---------------------|--------------------------------------------------------------------------------------|
+| handler 未实现用户写的形式        | 整段标记降级为纯文本          | 无（静默降级）                                                                              |
+| 标签未注册（不在 handlers 中）     | 按 inline 形式尝试解析     | 无                                                                                    |
+| 嵌套超过 `depthLimit`        | 标签头降级为纯文本           | `DEPTH_LIMIT`                                                                        |
+| 括号不配平（漏写闭合括号）            | 强制进入 inline 子帧逐字符扫描 | 视内层情况而定                                                                              |
+| 关闭标记缺失（到 EOF 未闭合）        | 内容回退为纯文本            | `INLINE_NOT_CLOSED` / `SHORTHAND_NOT_CLOSED` / `RAW_NOT_CLOSED` / `BLOCK_NOT_CLOSED` |
+| `%end$$` / `*end$$` 格式错误 | 内容回退为纯文本            | `RAW_CLOSE_MALFORMED` / `BLOCK_CLOSE_MALFORMED`                                      |
+| 出现孤立的 `)$$`              | 当纯文本输出              | `UNEXPECTED_CLOSE`                                                                   |
+| 简写 `)` 与 `)$$` 在同一位置竞争   | 简写让步，标签头降级为纯文本      | 无（仅让步，不单独报错）                                                                         |
 
 ---
 
@@ -425,7 +454,7 @@ shorthand 形式同样受 `depthLimit` 约束（1.3.1 修复）。
 
 ---
 
-### 括号不配平（1.3.2 修复）
+### 括号不配平（1.3.1 修复）
 
 当参数区域内的括号不配平时（如内容中包含裸括号、或漏写闭合括号），解析器无法通过快速扫描找到参数区结束位置。此时：
 
@@ -453,7 +482,8 @@ $$bold(some text with ( inside)$$
 - **inline**：内容回退为纯文本，报告 `INLINE_NOT_CLOSED`
 - **raw**：内容回退为纯文本，报告 `RAW_NOT_CLOSED`
 - **block**：内容回退为纯文本，报告 `BLOCK_NOT_CLOSED`
-- **shorthand**：内容回退为纯文本，报告 `SHORTHAND_NOT_CLOSED`
+- **shorthand**：内容回退为纯文本，报告 `SHORTHAND_NOT_CLOSED`（若外层 full-form 同时未闭合，可能与 `INLINE_NOT_CLOSED`
+  同时出现）
 
 ```
 $$bold(never closed

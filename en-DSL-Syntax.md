@@ -187,6 +187,32 @@ c         -> text
 
 Each `)` doesn't overlap with `)$$`, so nearest match applies cleanly at every level.
 
+### Classic cases (verified against current behavior)
+
+All outputs below are from real `parseRichText + extractText` runs.
+
+#### Default syntax (`$$` / `)` / `)$$`)
+
+| Input | `implicitInlineShorthand=false` | `implicitInlineShorthand=true` |
+|---|---|---|
+| `$$bold(bold(1))$$` | `bold(1)` | `1` |
+| `$$bold(Hello italic(world))$$` | `Hello italic(world)` | `Hello world` |
+| `$$bold(天気がbold(い$$italic(い)$$)から)$$散歩しましょう` | `天気がbold(いい)から散歩しましょう` | `天気がいいから散歩しましょう` |
+
+> Note: in default syntax, shorthand is only active inside inline-arg context; the switch only affects `name(...)`.
+
+#### Custom syntax (`tagPrefix="="`, `tagOpen="<"`, `tagClose=">"`, `endTag=">="`)
+
+| Input | `implicitInlineShorthand=false` | `implicitInlineShorthand=true` |
+|---|---|---|
+| `=bold<bold<>=` | `bold<` | `bold<` |
+| `=bold<bold<1>>=` | `bold<1>` | `1` |
+| `=bold<bold<=bold<>=>=` | `bold<` | `bold<` |
+| `=bold<天気がbold<い=italic<い>=>から>=散歩しましょう` | `天気がbold<いい>から散歩しましょう` | `天気がいいから散歩しましょう` |
+| `=bold<天気がbold<いlink<baidu.com>=>から>=散歩しましょう` | `天気がbold<いlink<baidu.com>から>=散歩しましょう` | `天気がbold<いlink<baidu.com>から>=散歩しましょう` |
+
+> Note: malformed-input recovery is intentionally local (local success/local failure at nearest boundaries), and is not guaranteed to be byte-for-byte identical to historical versions.
+
 See [ParseOptions — `implicitInlineShorthand`](en-ParseOptions#implicitinlineshorthand) for configuration.
 
 ---
@@ -274,7 +300,7 @@ Backslash `\` is the default escape character:
 |----------|--------|---------|
 | `\(` | `(` | Prevent opening a tag |
 | `\)` | `)` | Prevent closing a tag |
-| `\|` | `\|` | Prevent pipe separation |
+| `\|` | `|` | Prevent pipe separation |
 | `\\` | `\` | Literal backslash |
 | `\%end$$` | `%end$$` | Prevent raw close marker |
 | `\*end$$` | `*end$$` | Prevent block close marker |
@@ -295,10 +321,10 @@ The parser never crashes or throws on malformed input. All unexpected patterns *
 | Tag not registered (not in handlers) | Parsed as inline form | None |
 | Nesting exceeds `depthLimit` | Tag head degrades to plain text | `DEPTH_LIMIT` |
 | Unbalanced brackets (missing close bracket) | Forced inline child frame, character-by-character scan | Depends on inner state |
-| Close marker missing (EOF without close) | Content falls back to plain text | `INLINE_NOT_CLOSED` / `RAW_NOT_CLOSED` / `BLOCK_NOT_CLOSED` |
+| Close marker missing (EOF without close) | Content falls back to plain text | `INLINE_NOT_CLOSED` / `SHORTHAND_NOT_CLOSED` / `RAW_NOT_CLOSED` / `BLOCK_NOT_CLOSED` |
 | `%end$$` / `*end$$` malformed | Content falls back to plain text | `RAW_CLOSE_MALFORMED` / `BLOCK_CLOSE_MALFORMED` |
 | Stray `)$$` with no matching open | Output as plain text | `UNEXPECTED_CLOSE` |
-| Shorthand `)` competes with `)$$` at same position | Shorthand yields, tag head degrades to plain text | `SHORTHAND_NOT_CLOSED` |
+| Shorthand `)` competes with `)$$` at same position | Shorthand yields, tag head degrades to plain text | None (yield only) |
 
 ---
 
@@ -400,7 +426,7 @@ Shorthand form also respects `depthLimit` (fixed in 1.3.1).
 
 ---
 
-### Unbalanced brackets (fixed in 1.3.2)
+### Unbalanced brackets (fixed in 1.3.1)
 
 When brackets inside the argument region don't balance (e.g., raw parentheses in content, or a missing close bracket), the fast argument-close scanner fails. In this case:
 
@@ -428,7 +454,7 @@ Tag opened but no close marker found before EOF:
 - **inline**: content falls back to plain text, reports `INLINE_NOT_CLOSED`
 - **raw**: content falls back to plain text, reports `RAW_NOT_CLOSED`
 - **block**: content falls back to plain text, reports `BLOCK_NOT_CLOSED`
-- **shorthand**: content falls back to plain text, reports `SHORTHAND_NOT_CLOSED`
+- **shorthand**: content falls back to plain text, reports `SHORTHAND_NOT_CLOSED` (and may co-occur with `INLINE_NOT_CLOSED` when outer full-form also remains unclosed)
 
 ```
 $$bold(never closed
