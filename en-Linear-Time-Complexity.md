@@ -154,7 +154,7 @@ char : h  i        $  $  b  (  w  o  $  $  i  (  r  l  d  )  $  $  )  $  $  !
 Relevant tokens under the default syntax: `tagPrefix = "$$"`, `tagOpen = "("`,
 `tagClose = ")"`, `endTag = ")$$"` (length 3). The inline frame's close detection
 first matches `tagClose` and then matches `endTag` starting at the same `i`
-(structural.ts:539, :549).
+(structural.ts:686, :689).
 
 Initial state: `stack = [root]`, where root is built by
 `makeFrame(text, 0, false, 0)` with `textEnd = 23` and `inlineCloseToken = null`.
@@ -171,11 +171,11 @@ Legend for the table:
 
 | #  | frame | stack       | i₀ → i₁ | branch taken (line)                                                                                                                                                                                                                                                                                                                                                                                                                                                              | accumulated state of this frame                                                                  |
 |----|-------|-------------|---------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|
-| 1  | R     | [R]         | 0 → 1   | frame not done (488) → escape miss (518) → inlineCloseToken === null, skip inline argClose block (535) → unexpected endTag miss (non-inline branch) → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                              | R.buf = "h"                                                                                      |
+| 1  | R     | [R]         | 0 → 1   | frame not done (628) → escape miss (659) → inlineCloseToken === null, skip inline argClose block (675) → unexpected endTag miss (non-inline branch) → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                              | R.buf = "h"                                                                                      |
 | 2  | R     | [R]         | 1 → 2   | same path as #1, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                       | R.buf = "hi"                                                                                     |
 | 3  | R     | [R]         | 2 → 3   | same as above, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                         | R.buf = "hi "                                                                                    |
-| 4  | R     | [R]         | 3 → 7   | escape miss → inlineCloseToken null → unexpected endTag miss → `readTagStartInfo` matches `$$b(`: tagPrefix `$$` at 3, name `b` at 5, tagOpen `(` at 6. Then `getTagCloserType` → `findTagArgClose` decides this is the inline form → `tryPushInlineChild` (453): flushBuffer pushes [0,3) as text node "hi " into R.nodes, builds child frame `b` and pushes it; child has `b.i = info.argStart = 7`, `b.inlineCloseToken = endTag` (i.e. `)$$`), `b.tagStartI = 3`, `b.argStartI = 7`. Stack top is now `b`; next iteration starts on `b`. | R.nodes = [text "hi "]; R.buf cleared                                                            |
-| 5  | b     | [R, b]      | 7 → 8   | escape miss → inlineCloseToken !== null enters inline argClose block (535): inlineCloseToken !== tagClose (full DSL frame), so enters suffix path; startsWith(")", 7) → false → falls through to tag-head check; readTagStartInfo at 7 → 'w' is not tagPrefix → inline shorthand miss → appendBuf                                                                                                                                                                                                                          | b.buf = "w"                                                                                      |
+| 4  | R     | [R]         | 3 → 7   | escape miss → inlineCloseToken null → unexpected endTag miss → `readTagStartInfo` matches `$$b(`: tagPrefix `$$` at 3, name `b` at 5, tagOpen `(` at 6. Then `getTagCloserType` → `findTagArgClose` decides this is the inline form → `tryPushInlineChild` (497): flushBuffer pushes [0,3) as text node "hi " into R.nodes, builds child frame `b` and pushes it; child has `b.i = info.argStart = 7`, `b.inlineCloseToken = endTag` (i.e. `)$$`), `b.tagStartI = 3`, `b.argStartI = 7`. Stack top is now `b`; next iteration starts on `b`. | R.nodes = [text "hi "]; R.buf cleared                                                            |
+| 5  | b     | [R, b]      | 7 → 8   | escape miss → inlineCloseToken !== null enters inline argClose block (675): inlineCloseToken !== tagClose (full DSL frame), so enters suffix path; startsWith(")", 7) → false → falls through to tag-head check; readTagStartInfo at 7 → 'w' is not tagPrefix → inline shorthand miss → appendBuf                                                                                                                                                                                                                          | b.buf = "w"                                                                                      |
 | 6  | b     | [R, b]      | 8 → 9   | same path as #5, appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                                                       | b.buf = "wo"                                                                                     |
 | 7  | b     | [R, b]      | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo matches `$$i(`: tagPrefix at 9, name `i` at 11, tagOpen at 12. Since `b` is an inline frame (inlineCloseToken !== null), takes H1 path (no `getTagCloserType`) → `tryPushInlineChild`: flushBuffer pushes "wo" as text node into b.nodes; pushes child frame `i` with `i.i = 13`, `i.inlineCloseToken = endTag` (`)`$$`), `i.tagStartI = 9`, `i.argStartI = 13`                                                                                                                          | b.nodes = [text "wo"]; b.buf cleared                                                              |
 | 8  | i     | [R, b, i]   | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' is not tagPrefix → inline shorthand miss → appendBuf                                                                                                                                                                                                                                                                                                                                                              | i.buf = "r"                                                                                      |
@@ -184,7 +184,7 @@ Legend for the table:
 | 11 | i     | [R, b, i]   | 16 → 19 | escape miss → inlineCloseToken !== tagClose (full DSL frame); tagClose ")" at 16 hits, enters suffix check: startsWith(")$$", 16) → chars 16,17,18 = `)$$` → true → inline close path: `i.inlineCloseWidth = endTag.length = 3`, flushBuffer pushes "rld" as text node into i.nodes → `stack.pop()` → `completeChild(i)`: closeStart = 16, nextI = closeStart + 3 = 19, pushes `factory.inline("i", i.nodes, meta, false)` into `b.nodes` and sets `b.i = 19`. Stack top returns to `b`. | frame `i` is gone; b.nodes = [text "wo", inline "i"(...)]                                        |
 | 12 | b     | [R, b]      | 19 → 22 | escape miss → tagClose ")" at 19 hits; endTag check: chars 19,20,21 = `)$$` → true → inline close: `b.inlineCloseWidth = endTag.length = 3`, flushBuffer (b.buf empty, no-op) → pop → completeChild(b): closeStart = 19, nextI = 22, pushes `factory.inline("b", b.nodes, meta, false)` into R.nodes and sets R.i = 22                                                                                                                                                                                          | frame `b` is gone; R.nodes = [text "hi ", inline "b"(...)]                                        |
 | 13 | R     | [R]         | 22 → 23 | escape miss → inlineCloseToken null, skip inline argClose block → unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                                                                                                          | R.buf = "!"                                                                                      |
-| 14 | R     | [R]         | 23      | `frame.i >= frame.textEnd` (488) hits → flushBuffer pushes "!" as text node into R.nodes → pop → returnKind === null → `return frame.nodes`                                                                                                                                                                                                                                                                                                                                       | R.nodes = [text "hi ", inline "b"(...), text "!"]                                                |
+| 14 | R     | [R]         | 23      | `frame.i >= frame.textEnd` (628) hits → flushBuffer pushes "!" as text node into R.nodes → pop → returnKind === null → `return frame.nodes`                                                                                                                                                                                                                                                                                                                                       | R.nodes = [text "hi ", inline "b"(...), text "!"]                                                |
 
 The main loop runs **14 iterations total** to consume 23 source positions plus
 2 inline pops. You can verify:
@@ -282,13 +282,13 @@ Two independent O(n²) bottlenecks were eliminated:
 2. **Render layer — `materializeTextTokens` re-traversal eliminated.**
    Each handler call used to recurse into the full subtree. A module-level `WeakSet`
    (`materializedArrays` in builders.ts) now marks processed arrays; subsequent calls hitting the
-   same array skip recursion entirely (builders.ts line 83–86), collapsing O(n²) to O(n).
+   same array skip recursion entirely (builders.ts line 87–86), collapsing O(n²) to O(n).
 
 Both fixes are documented in the [Performance](en-Performance) deep-nesting section.
 
 ### Remaining forward scans
 
-`getTagCloserType` still calls `findTagArgClose` at root/block level (structural.ts line 756) to
+`getTagCloserType` still calls `findTagArgClose` at root/block level (structural.ts line 922) to
 determine whether a tag is inline / raw / block form. This does **not** reintroduce O(n²) because:
 
 - It runs once per tag at the top level or inside a block content frame — not per nesting level.
@@ -306,7 +306,7 @@ derived directly from the source.
 
 ### Invariant I₁: at the successful-frame level, each source position is consumed by exactly one frame
 
-The structural parser (`parseNodesWithFactory`, structural.ts line 484+) maintains an explicit
+The structural parser (`parseNodesWithFactory`, structural.ts line 624+) maintains an explicit
 `stack: ParseFrame[]`. Each iteration of the main `while (stack.length > 0)` loop does exactly
 one of:
 
@@ -314,8 +314,8 @@ one of:
 2. **Character consumption** — all other branches: advances `frame.i` by ≥ 1.
 
 **Definition.** A frame f is called a **successful frame** if it completes via the A2 path
-(`flushBuffer` + `stack.pop()` + `completeChild`, structural.ts lines 507–511) rather than
-via the A1 error-recovery path (`INLINE_NOT_CLOSED` / `SHORTHAND_NOT_CLOSED`, lines 489–505). The root frame
+(`flushBuffer` + `stack.pop()` + `completeChild`, structural.ts lines 648–652) rather than
+via the A1 error-recovery path (`INLINE_NOT_CLOSED` / `SHORTHAND_NOT_CLOSED`, lines 629–646). The root frame
 (`returnKind === null`) always completes via A2.
 
 **Definition.** The **consumed range** of a frame f is the interval `[startPos, endPos)` that f
@@ -337,9 +337,9 @@ consumed range is `[0, 0)` = ∅, consistent with `[0, 0)`.
 **Inductive step.** Assume I₁ holds for all executions with T′ < T iterations. Consider which
 branch the top-of-stack frame enters at iteration T. We analyze all 8 branches (A–H):
 
-**(A) Frame completion — `frame.i >= frame.textEnd` (lines 488–512).**
+**(A) Frame completion — `frame.i >= frame.textEnd` (lines 628–652).**
 
-- **A1 (unclosed inline error recovery, lines 489–505):** The frame is NOT a successful frame;
+- **A1 (unclosed inline error recovery, lines 629–646):** The frame is NOT a successful frame;
   its consumed range is discarded. `appendBuf(parent, frame.tagStartI, frame.argStartI)` appends
   the tag-head text to the parent's buffer; `parent.i = frame.argStartI` makes the parent resume
   scanning from argStartI. This means the region `[argStartI, textEnd)` that the frame had
@@ -347,9 +347,9 @@ branch the top-of-stack frame enters at iteration T. We analyze all 8 branches (
   is not a successful frame, this overlap does not violate I₁. But it introduces extra iterations —
   see [Error recovery overhead](#error-recovery-overhead) below.
 
-- **A2 (normal completion, lines 507–511):** The frame is a successful frame. `completeChild`
+- **A2 (normal completion, lines 648–652):** The frame is a successful frame. `completeChild`
   sets `parent.i` to the right endpoint of the child frame's consumed range:
-  - inline: `parent.i = closeStart + child.inlineCloseWidth` (line 361). For full DSL inline,
+  - inline: `parent.i = closeStart + child.inlineCloseWidth` (line 370). For full DSL inline,
     `inlineCloseWidth = endTag.length`; for shorthand, `inlineCloseWidth = tagClose.length`;
     for shorthand interrupted by full DSL, `inlineCloseWidth = 0`.
   - rawArgs / blockArgs / blockContent: `parent.i` is already set to `nextI` by the respective
@@ -358,20 +358,20 @@ branch the top-of-stack frame enters at iteration T. We analyze all 8 branches (
 
   Thus the parent continues from where the child stopped — no overlap, no gap.
 
-**(B) Escape sequence (lines 518–528).** `frame.i = next`, where `next > i`
+**(B) Escape sequence (lines 659–672).** `frame.i = next`, where `next > i`
 (`readEscapedSequence` advances by ≥ 1). Single-frame advancement, no frame operations.
 
-**(C) Inline frame argClose detection (lines 535–695).** Fires only when
+**(C) Inline frame argClose detection (lines 675–836).** Fires only when
 `inlineCloseToken !== null`. The frame model uses two fields — `inlineCloseToken` (the
 token that closes this frame) and `inlineCloseWidth` (how many source chars to consume on
 close). Sub-branches:
 
-- **C1 (shorthand frame, `inlineCloseToken === tagClose`, lines 618–625):**
+- **C1 (shorthand frame, `inlineCloseToken === tagClose`, lines 678–684):**
   If `startsWith(tagClose, i)`, the shorthand frame closes immediately:
   `inlineCloseWidth = tagClose.length`, `flushBuffer` + `stack.pop()` + `completeChild`.
   This is successful frame completion (same as A2). Single close-token match, no suffix check.
 
-- **C2 (full DSL frame, endTag match → inline close, lines 629–636):**
+- **C2 (full DSL frame, endTag match → inline close, lines 689–695):**
   `startsWith(endTag, i)` → `inlineCloseWidth = endTag.length`, `flushBuffer` +
   `stack.pop()` + `completeChild`. `completeChild` sets
   `parent.i = closeStart + inlineCloseWidth`.
@@ -391,13 +391,13 @@ close). Sub-branches:
 - **C5 (ordinary `)` with no recognized suffix, lines 772–775):**
   `frame.i += tagClose.length`. Single-frame advancement.
 
-**(D) Unexpected endTag in non-inline frame (lines 698–704).**
+**(D) Unexpected endTag in non-inline frame (lines 841–845).**
 `frame.i += endTag.length`. Pure text consumption, single-frame advancement.
 
-**(E) Pipe separator (lines 707–716).**
+**(E) Pipe separator (lines 850–858).**
 `frame.i += tagDivider.length`. Fires only in insideArgs frames. Single-frame advancement.
 
-**(F) No tag match / ordinary character (lines 801–810).**
+**(F) No tag match / ordinary character (lines 862–870).**
 When `readTagStartInfo` returns null:
 - If the frame is inline (`inlineCloseToken !== null`), `readInlineShorthandStart` is tried.
   If a shorthand match is found and gating allows it, `tryPushInlineShorthandChild` pushes a
@@ -406,13 +406,13 @@ When `readTagStartInfo` returns null:
 - Otherwise: `appendBuf(frame, i, i + 1)`, `frame.i++`.
 The simplest branch — consumes 1 character.
 
-**(G) Depth limit degradation (lines 731–737).**
+**(G) Depth limit degradation (lines 876–890).**
 `frame.i = degradedEnd`, where `degradedEnd = skipTagBoundary(…)` returns the position after
 the tag boundary. Single-frame skip over the entire tag head. No child frame pushed.
 
 **(H) Tag head recognized, form determination and dispatch (lines 799–904).**
 
-- **H1 (nested tag inside inline frame, lines 830–849):**
+- **H1 (nested tag inside inline frame, lines 892–918):**
   When a full DSL tag head is detected inside an inline frame (`inlineCloseToken !== null`):
   - If the current frame is a shorthand frame (`implicitInlineShorthand = true`), the shorthand
     frame is immediately closed with `inlineCloseWidth = 0` (no source chars consumed for the
@@ -425,18 +425,18 @@ the tag boundary. Single-frame skip over the entire tag head. No child frame pus
     If `tryPushInlineChild` is rejected by gating → the tag head is skipped via
     `skipTagBoundary` and treated as text.
 
-- **H2 (non-inline frame, `getTagCloserType` returns null, lines 757–775):**
+- **H2 (non-inline frame, `getTagCloserType` returns null, lines 923–941):**
   `findTagArgClose` found no matching `)`. The entire tag head degrades to text:
   `appendBuf(frame, i, info.argStart)`, `frame.i = info.argStart`.
   frame.i advances by ≥ 1 (`info.argStart > i` because the tag name is ≥ 1 char + `(`).
 
-- **H3 (inline form `closerInfo.closer === endTag`, lines 781–786):**
+- **H3 (inline form `closerInfo.closer === endTag`, lines 938–952):**
   Same push logic as H1.
 
-- **H4 (raw form, lines 790–845):** `findRawClose` locates the closing marker.
+- **H4 (raw form, lines 946–995):** `findRawClose` locates the closing marker.
   `frame.i = nextI` (line 830), pushes a rawArgs child frame with textEnd = argClose.
 
-- **H5 (block form, lines 848–904):** Similar to H4.
+- **H5 (block form, lines 998–1060):** Similar to H4.
   `frame.i = nextI` (line 892), pushes blockArgs then blockContent child frames.
   All child frame ranges stay within the parent's textEnd.
 
@@ -537,7 +537,7 @@ For well-formed input `C₁ = k + s`, independent of n.
 
 ### Auxiliary scan covering lemma
 
-Root/block-level frames call `getTagCloserType` (structural.ts line 756) in Branch H, which in
+Root/block-level frames call `getTagCloserType` (structural.ts line 922) in Branch H, which in
 turn calls `findTagArgClose` (scanner.ts lines 5–32) to determine tag form. This forward scan
 is **not performed inside inline frames** (inline frames take the H1 path, skipping
 `getTagCloserType`).
@@ -566,7 +566,7 @@ In all success cases, the findTagArgClose scan range is covered by subsequent co
 skipping — it is not re-scanned by **the same frame's** another findTagArgClose call.
 
 **Case 2: findTagArgClose returns -1.**
-`frame.i = info.argStart` (H2 path, lines 773–774). The frame advances to argStart; the tag
+`frame.i = info.argStart` (H2 path, lines 935–936). The frame advances to argStart; the tag
 head is treated as text. Here findTagArgClose scanned `[argStart, textEnd)`, but the frame
 will subsequently scan the same range character-by-character. If new tags are encountered,
 findTagArgClose will be called again.
@@ -631,7 +631,7 @@ T_render(n) ≤ C₂ · n
 >    sorting). If a handler contains O(n log n) or higher logic, T_render's bound increases
 >    accordingly.
 > 3. **`materializeTextTokens`'s WeakSet deduplication guarantees each `TextToken[]` subtree
->    is fully materialized at most once** (`materializedTextTokens: WeakSet` in `render.ts`).
+>    is fully materialized at most once** (`materializedArrays: WeakSet` in `render.ts`).
 >    If deduplication fails (e.g., WeakSet manually cleared), materialization may be repeated.
 >
 > These conditions are satisfied by all built-in yumeDSL handlers. Third-party custom handlers
@@ -724,7 +724,7 @@ E + T + P = n.
 
 **Axis 1 vs. Axis 2 mutual exclusivity.** Each escape sequence `\x` occupies 2 characters and
 is not recognized as a tag head (the escape check precedes the tag-head check, structural.ts
-line 518). As E increases, the characters available for tag structures decrease: T ≤ n − E.
+line 659). As E increases, the characters available for tag structures decrease: T ≤ n − E.
 Maximum stack depth ≤ T/4 (each tag head ≥ 4 characters), so:
 
 ```text
@@ -733,7 +733,7 @@ stack_depth ≤ (n − E) / 4
 
 **Axis 2 vs. Axis 3 mutual exclusivity.** Deep nesting requires tags to recursively nest as
 inline form. Inside inline frames (H1 path), `getTagCloserType` is **not called** (structural.ts
-lines 747–753), so no form-detection overhead is incurred. Only root/block-level frame tags
+lines 892–918), so no form-detection overhead is incurred. Only root/block-level frame tags
 trigger `getTagCloserType`. At nesting depth d, the number of root-level tags in a given region
 is ≤ n/(4d), reducing total form-detection scan accordingly.
 
@@ -756,7 +756,7 @@ within C · n. **∎**
 ## Per-character branch budget (_k_)
 
 The main loop at each character position `i` executes a fixed cascade of checks. Here is the
-exact sequence, counted from source (structural.ts line 484+):
+exact sequence, counted from source (structural.ts line 624+):
 
 | Step | Check                                                                        | Calls | When                                     |
 |------|------------------------------------------------------------------------------|-------|------------------------------------------|
@@ -895,7 +895,7 @@ materialization on the `parseRichText` path.
 
 The `flushBuffer` path in the structural scanner uses a segment-pair optimization: for the common
 case of 1–2 text segments it concatenates directly without allocating a temporary array
-(structural.ts lines 294–297). This keeps the per-flush constant low for typical inputs.
+(structural.ts lines 312–315). This keeps the per-flush constant low for typical inputs.
 
 ### 3. Tree shape: wide vs. deep
 
@@ -948,8 +948,8 @@ Incremental parsing targets a fundamentally different cost model: after a
 document has been parsed once, subsequent _edits_ should cost proportional to
 the **changed region**, not the full document.
 
-The entry point is `updateIncrementalInternal` (incremental.ts:898) for a
-single-shot edit, or `createIncrementalSession` (incremental.ts:1063) for a
+The entry point is `updateIncrementalInternal` (incremental.ts:1032) for a
+single-shot edit, or `createIncrementalSession` (incremental.ts:1228) for a
 stateful editing session that wraps it with adaptive strategy gating.
 
 **Variable definitions used throughout this section:**
@@ -987,11 +987,11 @@ flowchart LR
     S6 -. "signature mismatch" .-> FB
 ```
 
-`updateIncrementalInternal` (incremental.ts:898–1006) executes a fixed sequence
+`updateIncrementalInternal` (incremental.ts:1032–1166) executes a fixed sequence
 of pipeline stages.  Each stage is analysed independently; no stage feeds back
 into an earlier one.
 
-#### 1. Edit validation — `assertValidEdit` (incremental.ts:809–833)
+#### 1. Edit validation — `assertValidEdit` (incremental.ts:941–965)
 
 Three checks:
 - Range bounds: O(1) comparisons.
@@ -1003,7 +1003,7 @@ Three checks:
 T_validate(Δ) = O(Δ)
 ```
 
-#### 2. Fingerprint check — `buildParseOptionsFingerprint` (incremental.ts:258–280)
+#### 2. Fingerprint check — `buildParseOptionsFingerprint` (incremental.ts:346–369)
 
 Hashes the `syntax` fields (8 keys → O(1)), `tagName` (2 function refs → O(1)),
 and `allowForms` (array of length _k_ → O(k)).  The handlers fingerprint is
@@ -1018,21 +1018,21 @@ cached via `getCachedOptionsFingerprint` (WeakMap lookup → O(1)).
 In the session path, options rarely change between edits, so the common case is
 **O(1)**.
 
-#### 3. Dirty range finding — `findDirtyRange` (incremental.ts:707–739)
+#### 3. Dirty range finding — `findDirtyRange` (incremental.ts:840–872)
 
 Single-pass linear scan of `prevZones` that simultaneously tracks the overlap
 range and the insertion index (for pure-insertion edits with no overlap).
 The scan touches each zone at most once → **O(Z)**.
 
 After overlap detection the range is expanded by `LEFT_LOOKBEHIND_ZONES = 1`
-(incremental.ts:327) on the left.  The right boundary is the last overlapping
+(incremental.ts:431) on the left.  The right boundary is the last overlapping
 zone.
 
 ```text
 T_dirtyFind(Z) = O(Z)
 ```
 
-#### 4. Dirty window reparse — `reparseDirtyWindowUntilStable` (incremental.ts:745–803)
+#### 4. Dirty window reparse — `reparseDirtyWindowUntilStable` (incremental.ts:877–935)
 
 This is the critical path.  The function parses the slice
 `newSource[dirtyStartNew..dirtyEndNew]` and checks whether the right boundary
@@ -1050,7 +1050,7 @@ W_1, W_2, …, W_k.  Each W_i ≥ W_{i−1} because the window only grows.  The
 cumulative reparsed byte count is therefore Σ_{i=1}^{k} W_i — a potential
 O(k · W_k) quadratic term.
 
-**But**: the cumulative budget guard (incremental.ts:774) enforces:
+**But**: the cumulative budget guard (incremental.ts:906) enforces:
 
 ```text
 cumulativeBudget = Math.max(newSource.length * 2, 1024)          // line 947
@@ -1069,12 +1069,12 @@ O(n).  In either path:
 T_reparse(n) ≤ O(n)
 ```
 
-#### 5. Seam probe — `isSafeRightReuse` (incremental.ts:480–528)
+#### 5. Seam probe — `isSafeRightReuse` (incremental.ts:613–660)
 
 Validates that the zones to the right of the dirty window can be reused without
 re-parsing.  Detailed analysis follows in the next section.
 
-#### 6. Lazy delta shifting — `deferShiftZone` per right zone (incremental.ts:993)
+#### 6. Lazy delta shifting — `deferShiftZone` per right zone (incremental.ts:1145)
 
 Each surviving right zone is wrapped with a deferred offset delta.  Per-zone
 cost is O(1) (see §Lazy delta shifting cost model below).
@@ -1083,7 +1083,7 @@ cost is O(1) (see §Lazy delta shifting cost model below).
 T_shift(Z_right) = O(Z − z_dirty)
 ```
 
-#### 7. Document assembly (incremental.ts:993–1005)
+#### 7. Document assembly (incremental.ts:1145–1160)
 
 ```js
 const nextRawZones = [...leftZones, ...dirtyZones, ...rightZones];
@@ -1141,7 +1141,7 @@ parse.  The combined cost is O(n) + O(n) = O(n). ∎
 
 ### Seam probe bounded cost
 
-`isSafeRightReuse` (incremental.ts:480–528) re-parses a small window around
+`isSafeRightReuse` (incremental.ts:613–660) re-parses a small window around
 the seam (the boundary between dirty zones and reused right zones) and compares
 the result against the old zones via structural signatures.
 
@@ -1175,7 +1175,7 @@ Initialised at line 510:
 const signatureBudget: SignatureBudget = { remaining: 4096 };
 ```
 
-`nodeSignature` (incremental.ts:409–451) consumes 1 budget unit per node
+`nodeSignature` (incremental.ts:500–560) consumes 1 budget unit per node
 (line 410).  If the budget reaches 0, signature computation returns `undefined`
 and the probe bails — forcing a full rebuild.
 
@@ -1190,7 +1190,7 @@ T_signature_total   ≤ O(4096) = O(1)  (constant budget)
 ```
 
 Old-zone signatures are typically **cached** (WeakMap `zoneSignatureCache`,
-incremental.ts:344) from the initial `parseIncremental` call (line 850), so
+incremental.ts:448) from the initial `parseIncremental` call (line 982), so
 `zoneSignature(expected)` at line 521 is O(1).
 
 **Probe reparse cost.**
@@ -1212,12 +1212,12 @@ T_probe(n)  = O(W_probe) + O(1)
 
 ### Snapshot clone cost
 
-`cloneParseOptions` (incremental.ts:173–199) deep-copies the parse options only
+`cloneParseOptions` (incremental.ts:258–284) deep-copies the parse options only
 after all early full-rebuild guards have passed (1.2.5+). If any guard triggers
 a full rebuild, no clone occurs — `parseIncrementalInternal` clones internally.
 
 - Top-level spread: O(|fields|) = O(1) (fixed set of known keys).
-- `cloneHandlersSnapshot` (incremental.ts:154–166): iterates handler keys and
+- `cloneHandlersSnapshot` (incremental.ts:239–251): iterates handler keys and
   recursively deep-clones each handler's `data` property.
   Cost: O(H) where H = Σ (handler key count + nested data size).
 - `allowForms` spread: O(|allowForms|), folded into H.
@@ -1239,7 +1239,7 @@ When right zones survive reuse, their source offsets must be shifted by
 in every right zone would cost O(total_nodes_in_right_zones) — potentially
 O(n).  The implementation defers this work.
 
-**`deferShiftZone`** (incremental.ts:635–649):
+**`deferShiftZone`** (incremental.ts:768–782):
 
 1. `pendingShiftDeltas.get(zone)` — WeakMap lookup → O(1).
 2. Creates a new `Zone` object with shifted `startOffset`/`endOffset` but the
@@ -1252,7 +1252,7 @@ T_deferShift_per_zone = O(1)
 T_deferShift_total    = O(Z_right) = O(Z − z_dirty)
 ```
 
-**`materializeZone`** (incremental.ts:653–664):
+**`materializeZone`** (incremental.ts:786–797):
 
 Triggered lazily when a consumer first accesses `doc.zones` (line 682).
 Calls `shiftNode` on every node in the zone.  `shiftNode` uses an iterative
@@ -1349,7 +1349,7 @@ cursor — each costing O(1) via deferred shifting.
 > 3. **Edit does not break tag closure structure:** If the edit inserts or deletes syntax
 >    delimiters (`$$`, `(`, `)`, etc.), it may trigger large-scale reparsing. "Typical" edits
 >    modify characters within text regions, not syntax boundary characters.
-> 4. **Reparse budget not exhausted:** `incParseBudget` (default 50000, `resolveOptions.ts`) is
+> 4. **Reparse budget not exhausted:** `cumulativeBudget = Math.max(newSource.length * 2, 1024)` (`incremental.ts`) is
 >    not consumed by a single reparse. If the dirty window's reparsing exceeds this budget, it
 >    falls back to a full rebuild (O(n)).
 >
@@ -1405,7 +1405,7 @@ squarely in the sweet spot.
 
 ### Low-zone guard (1.2.4+)
 
-When `prevZones.length ≤ 1` (incremental.ts:942), the incremental path has no
+When `prevZones.length ≤ 1` (incremental.ts:1083), the incremental path has no
 reusable zone boundaries — the dirty window is the entire document.  In this
 case the `findDirtyRange` + `seam probe` + `assemble` overhead is pure waste.
 
@@ -1417,10 +1417,10 @@ parse.
 
 ### Session adaptive strategy complexity
 
-`createIncrementalSession` (incremental.ts:1063–1247) wraps
+`createIncrementalSession` (incremental.ts:1228–1399) wraps
 `tryUpdateIncrementalInternal` with an adaptive strategy layer.
 
-**`applyEdit`** (incremental.ts:1180–1240):
+**`applyEdit`** (incremental.ts:1332–1397):
 
 | Step | Cost | Code location |
 |------|------|---------------|
@@ -1434,14 +1434,14 @@ parse.
 | `recordBounded(fallbackMarks, …)` | O(1) | line 1221 |
 | `maybeAdaptPolicy()` | see below | line 1222 |
 
-**`maybeAdaptPolicy`** (incremental.ts:1148–1175):
+**`maybeAdaptPolicy`** (incremental.ts:1300–1322):
 
 - Early exit if `strategy !== "auto"` → O(1).
 - `average(fallbackMarks)` iterates at most `sampleWindowSize` elements →
   O(sampleWindowSize).
 - `average(incrementalDurations)` and `average(fullDurations)` → same bound.
 - `sampleWindowSize` is bounded by session options (default **24**,
-  incremental.ts:1084); the `recordBounded` helper at line 1112 enforces
+  incremental.ts:1236); the `recordBounded` helper at line 1264 enforces
   `bucket.length ≤ sampleWindowSize` by shifting excess entries.
 
 ```text
@@ -1483,7 +1483,7 @@ path.
 
 **Construction.**  A document where every zone's last node is a partial tag that
 can absorb content from the next zone.  Each expansion step adds one zone, and
-the right-boundary stability check (incremental.ts:793) fails every time.
+the right-boundary stability check (incremental.ts:925) fails every time.
 
 **Analysis.**  Expansion proceeds until either:
 - The boundary stabilises (loop terminates), or
@@ -1506,7 +1506,7 @@ prevents the sum from exceeding 2n.
 An edit touches zone 1; zones 2–3 are right candidates.  The probe window spans
 min(3, 2) = 2 zones of width ≈ 2n/3.
 
-> **1.2.4 note:** The low-zone guard (incremental.ts:942) diverts
+> **1.2.4 note:** The low-zone guard (incremental.ts:1083) diverts
 > `prevZones.length ≤ 1` to full rebuild before the probe is reached.
 > Therefore the degenerate case of a _single_ giant zone never hits the seam
 > probe in practice.  However, Z = 2–3 still reaches the probe with large
@@ -1528,7 +1528,7 @@ full-rebuild fallback caps the total at O(n).
 #### 3. Maximum fingerprint mismatch: every edit brings new options
 
 **Construction.**  The caller passes a different `parseOptions` object on every
-`applyEdit` call, causing the fingerprint check (incremental.ts:910–935) to
+`applyEdit` call, causing the fingerprint check (incremental.ts:1052–1076) to
 detect a mismatch every time.
 
 **Analysis.**  Mismatch triggers `fullRebuild()` immediately — before any dirty

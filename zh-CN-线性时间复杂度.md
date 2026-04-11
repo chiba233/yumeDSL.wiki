@@ -172,7 +172,7 @@ flowchart TD
 
 默认语法下相关 token：`tagPrefix = "$$"`、`tagOpen = "("`、`tagClose = ")"`、
 `endTag = ")$$"`（长度 3）。inline 帧的关闭判定先匹配 `tagClose`，再以同一 `i` 起点
-匹配 `endTag`（structural.ts:539、:549）。
+匹配 `endTag`（structural.ts:686、:689）。
 
 初始状态：`stack = [root]`，root 由 `makeFrame(text, 0, false, 0)` 构造，
 `textEnd = 23`，`inlineCloseToken = null`。
@@ -187,11 +187,11 @@ flowchart TD
 
 | #  | frame | stack     | i₀ → i₁ | 命中分支（行号）                                                                                                                                                                                                                                                                                                                                                                                                                    | 该帧累积状态                                            |
 |----|-------|-----------|---------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------|
-| 1  | R     | [R]       | 0 → 1   | 帧未结束 (488) → escape miss (518) → inlineCloseToken === null，跳过 inline 关闭块 (535) → 非 inline 的 unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                         | R.buf = "h"                                       |
+| 1  | R     | [R]       | 0 → 1   | 帧未结束 (628) → escape miss (659) → inlineCloseToken === null，跳过 inline 关闭块 (675) → 非 inline 的 unexpected endTag miss → readTagStartInfo miss → appendBuf                                                                                                                                                                                                                                                                         | R.buf = "h"                                       |
 | 2  | R     | [R]       | 1 → 2   | 同上分支，appendBuf                                                                                                                                                                                                                                                                                                                                                                                                              | R.buf = "hi"                                      |
 | 3  | R     | [R]       | 2 → 3   | 同上，appendBuf                                                                                                                                                                                                                                                                                                                                                                                                                | R.buf = "hi "                                     |
-| 4  | R     | [R]       | 3 → 7   | escape miss → inlineCloseToken null → unexpected endTag miss → `readTagStartInfo` 命中 `$$b(`：tagPrefix `$$` at 3、name `b` at 5、tagOpen `(` at 6。先调 `getTagCloserType` → `findTagArgClose` 判定为 inline form → `tryPushInlineChild` (453)：flushBuffer 把 [0,3) 作为 text 节点 "hi " 推到 R.nodes，构造子帧 `b` 并 push，子帧 `b.i = info.argStart = 7`，`b.inlineCloseToken = endTag`（即 `)$$`），`b.tagStartI = 3`，`b.argStartI = 7`。本次迭代结束时栈顶变成 `b`，下一次迭代从 `b` 开始 | R.nodes = [text "hi "]；R.buf 清空                   |
-| 5  | b     | [R, b]    | 7 → 8   | escape miss → inlineCloseToken !== null 进入 inline argClose 块 (535)：inlineCloseToken !== tagClose（完整 DSL 帧），进入后缀判定路径；startsWith(")", 7) → false → 落入标签头检查；readTagStartInfo at 7 → 'w' 不是 tagPrefix → inline 简写 miss → appendBuf                                                                                                                                                                                                              | b.buf = "w"                                       |
+| 4  | R     | [R]       | 3 → 7   | escape miss → inlineCloseToken null → unexpected endTag miss → `readTagStartInfo` 命中 `$$b(`：tagPrefix `$$` at 3、name `b` at 5、tagOpen `(` at 6。先调 `getTagCloserType` → `findTagArgClose` 判定为 inline form → `tryPushInlineChild` (497)：flushBuffer 把 [0,3) 作为 text 节点 "hi " 推到 R.nodes，构造子帧 `b` 并 push，子帧 `b.i = info.argStart = 7`，`b.inlineCloseToken = endTag`（即 `)$$`），`b.tagStartI = 3`，`b.argStartI = 7`。本次迭代结束时栈顶变成 `b`，下一次迭代从 `b` 开始 | R.nodes = [text "hi "]；R.buf 清空                   |
+| 5  | b     | [R, b]    | 7 → 8   | escape miss → inlineCloseToken !== null 进入 inline argClose 块 (675)：inlineCloseToken !== tagClose（完整 DSL 帧），进入后缀判定路径；startsWith(")", 7) → false → 落入标签头检查；readTagStartInfo at 7 → 'w' 不是 tagPrefix → inline 简写 miss → appendBuf                                                                                                                                                                                                              | b.buf = "w"                                       |
 | 6  | b     | [R, b]    | 8 → 9   | 同 #5 路径，appendBuf                                                                                                                                                                                                                                                                                                                                                                                                           | b.buf = "wo"                                      |
 | 7  | b     | [R, b]    | 9 → 13  | escape miss → tagClose ")" miss → readTagStartInfo 命中 `$$i(`：tagPrefix at 9、name `i` at 11、tagOpen at 12。由于 `b` 是 inline 帧（inlineCloseToken !== null），取 H1 路径（不调 `getTagCloserType`）→ `tryPushInlineChild`：flushBuffer 把 "wo" 作为 text 节点入 b.nodes，push 子帧 `i`，`i.i = 13`，`i.inlineCloseToken = endTag`（`)$$`），`i.tagStartI = 9`，`i.argStartI = 13`                                                                                                               | b.nodes = [text "wo"]；b.buf 清空                    |
 | 8  | i     | [R, b, i] | 13 → 14 | escape miss → tagClose ")" at 13 miss → readTagStartInfo at 13 → 'r' 不是 tagPrefix → inline 简写 miss → appendBuf                                                                                                                                                                                                                                                                                                            | i.buf = "r"                                       |
@@ -277,14 +277,14 @@ inline 帧本身——是 `getTagCloserType` 在为 `$$i(` 这个**新标签**�
 
 2. **Render 层 — 消除 `materializeTextTokens` 重复遍历。**
    之前每次 handler 调用都递归遍历整棵子树。现在用模块级 `WeakSet`（builders.ts 中的
-   `materializedArrays`）标记已处理数组，后续调用命中同一数组直接跳过（builders.ts 第 83–86 行），
+   `materializedArrays`）标记已处理数组，后续调用命中同一数组直接跳过（builders.ts 第 87–97 行），
    O(n²) → O(n)。
 
 两处修复的详细说明见[性能](zh-CN-性能)页的深嵌套章节。
 
 ### 仍存在的前扫路径
 
-`getTagCloserType` 仍在 root/block 级调用 `findTagArgClose`（structural.ts 第 756 行）
+`getTagCloserType` 仍在 root/block 级调用 `findTagArgClose`（structural.ts 第 922 行）
 来判断标签是 inline / raw / block 形态。这**不会**重新引入 O(n²)，原因：
 
 - 它只在顶层帧或 block 内容帧中执行——不在每层嵌套中执行。
@@ -300,15 +300,15 @@ inline 帧本身——是 `getTagCloserType` 在为 `$$i(` 这个**新标签**�
 
 ### 不变量 I₁：在成功帧层面，每个源码位置恰好被一个帧消费
 
-structural parser（`parseNodesWithFactory`，structural.ts 第 484 行起）维护一个显式
+structural parser（`parseNodesWithFactory`，structural.ts 第 624 行起）维护一个显式
 `stack: ParseFrame[]`。主循环 `while (stack.length > 0)` 的每次迭代恰好做以下之一：
 
 1. **帧完成** — `frame.i >= frame.textEnd`：弹栈（不消费字符）。
 2. **字符消费** — 所有其他分支：`frame.i` 至少前进 1。
 
 **定义。** 称一个帧 f 为 **成功帧**，如果 f 通过 A2 路径完成
-（`flushBuffer` + `stack.pop()` + `completeChild`，structural.ts 第 507–511 行），
-而非通过 A1 错误恢复（`INLINE_NOT_CLOSED` / `SHORTHAND_NOT_CLOSED`，第 489–505 行）被弹出。
+（`flushBuffer` + `stack.pop()` + `completeChild`，structural.ts 第 648–652 行），
+而非通过 A1 错误恢复（`INLINE_NOT_CLOSED` / `SHORTHAND_NOT_CLOSED`，第 629–646 行）被弹出。
 根帧（`returnKind === null`）始终通过 A2 完成。
 
 **定义。** 帧 f 的 **消费区间** 为 f 在主循环的字符消费型迭代中实际扫过的
@@ -327,65 +327,65 @@ structural parser（`parseNodesWithFactory`，structural.ts 第 484 行起）维
 **归纳步骤。** 假设对所有 T′ < T 次迭代的执行，I₁ 都成立。考虑第 T 次迭代到来时
 栈顶帧 frame 进入哪个分支。以下逐一分析 8 个分支（A–H）对消费区间划分的影响：
 
-**(A) 帧完成 — `frame.i >= frame.textEnd`（第 488–512 行）。**
+**(A) 帧完成 — `frame.i >= frame.textEnd`（第 628–652 行）。**
 
-- **A1（未闭合 inline 错误恢复，第 489–505 行）：** frame 不是成功帧，其消费区间
+- **A1（未闭合 inline 错误恢复，第 629–646 行）：** frame 不是成功帧，其消费区间
   被丢弃。`appendBuf(parent, frame.tagStartI, frame.argStartI)` 把标签头文本
   追加到父帧缓冲区；`parent.i = frame.argStartI` 使父帧从 argStartI 继续扫描。
   这意味着 **frame 曾扫过的 `[argStartI, textEnd)` 区间将被父帧（或其后续子帧）
   重新扫描**。由于 frame 本身不是成功帧，这一重叠不违反 I₁。但它引入了额外迭代——
   见下文 [错误恢复开销](#错误恢复开销)。
 
-- **A2（正常完成，第 507–511 行）：** frame 是成功帧。`completeChild` 把
+- **A2（正常完成，第 648–652 行）：** frame 是成功帧。`completeChild` 把
   `parent.i` 设为子帧消费区间的右端点：
-  - inline：`parent.i = closeStart + child.inlineCloseWidth`（第 361 行）。完整 DSL
+  - inline：`parent.i = closeStart + child.inlineCloseWidth`（第 370 行）。完整 DSL
     inline 时 `inlineCloseWidth = endTag.length`；简写时 `inlineCloseWidth = tagClose.length`；
     简写被完整 DSL 打断时 `inlineCloseWidth = 0`。
   - rawArgs / blockArgs / blockContent：`parent.i` 在相应的 push 路径中已被设定
-    为 `nextI`（第 609、670 行），或子帧的 `[contentStart, closeStart)` 天然
+    为 `nextI`（第 751、813 行），或子帧的 `[contentStart, closeStart)` 天然
     不超出父帧所设的 textEnd。
 
   因此父帧在子帧完成后从子帧消费区间的右端继续，不重叠也不遗漏。
 
-**(B) 转义序列（第 518–528 行）。** `frame.i = next`，其中
+**(B) 转义序列（第 659–672 行）。** `frame.i = next`，其中
 `next > i`（`readEscapedSequence` 至少前进 1）。单帧内前进，无帧操作，
 不影响区间划分。
 
-**(C) inline 帧的 argClose 检测（第 535–695 行）。** 仅在 `inlineCloseToken !== null`
+**(C) inline 帧的 argClose 检测（第 675–836 行）。** 仅在 `inlineCloseToken !== null`
 的帧中触发。帧模型使用两个字段——`inlineCloseToken`（关闭本帧的 token）和
 `inlineCloseWidth`（关闭时消费的源码字符数）。子分支：
 
-- **C1（简写帧，`inlineCloseToken === tagClose`，第 618–625 行）：**
+- **C1（简写帧，`inlineCloseToken === tagClose`，第 678–684 行）：**
   若 `startsWith(tagClose, i)`，简写帧立即关闭：
   `inlineCloseWidth = tagClose.length`，`flushBuffer` + `stack.pop()` + `completeChild`。
   这是成功帧完成（同 A2）。单次 close-token 匹配，无后缀检查。
 
-- **C2（完整 DSL 帧，endTag 匹配 → inline 关闭，第 629–636 行）：**
+- **C2（完整 DSL 帧，endTag 匹配 → inline 关闭，第 689–695 行）：**
   `startsWith(endTag, i)` → `inlineCloseWidth = endTag.length`，`flushBuffer` +
   `stack.pop()` + `completeChild`。`completeChild` 设
   `parent.i = closeStart + inlineCloseWidth`。
 
-- **C3（rawOpen `)%` 匹配，第 557–616 行）：** 找到 raw 关闭后，
-  `parent.i = nextI`（第 609 行），nextI = `closeStart + rawClose.length`。
+- **C3（rawOpen `)%` 匹配，第 698–752 行）：** 找到 raw 关闭后，
+  `parent.i = nextI`（第 751 行），nextI = `closeStart + rawClose.length`。
   子帧消费 `[argStart, argClose)`，raw 内容区间 `[contentStart, closeStart)`
   不由任何帧按字符消费（直接作为字面量传给 `factory.raw`）。父帧跳过整个结构。
-  **若 `findRawClose` 返回 -1**（第 565 行），退化路径把整段标签头 + rawOpen 当文本，
+  **若 `findRawClose` 返回 -1**（第 705 行），退化路径把整段标签头 + rawOpen 当文本，
   `parent.i = contentStart`。
 
-- **C4（blockOpen `)*` 匹配，第 618–688 行）：** 类似 C3。
-  `parent.i = nextI = closeStart + blockClose.length`（第 670 行）。
+- **C4（blockOpen `)*` 匹配，第 760–815 行）：** 类似 C3。
+  `parent.i = nextI = closeStart + blockClose.length`（第 813 行）。
   push 一个 blockContent 子帧，其 textEnd = closeStart，与父帧不重叠。
 
-- **C5（普通 `)` 后无识别后缀，第 691–694 行）：** `frame.i += tagClose.length`。
+- **C5（普通 `)` 后无识别后缀，第 835 行）：** `frame.i += tagClose.length`。
   单帧内前进。
 
-**(D) 非 inline 帧的意外 endTag（第 698–704 行）。**
+**(D) 非 inline 帧的意外 endTag（第 841–845 行）。**
 `frame.i += endTag.length`。纯文本消费，单帧内前进。
 
-**(E) 管道分隔符（第 707–716 行）。**
+**(E) 管道分隔符（第 850–858 行）。**
 `frame.i += tagDivider.length`。仅在 insideArgs 帧中触发。单帧内前进。
 
-**(F) 无标签匹配 / 普通字符（第 801–810 行）。**
+**(F) 无标签匹配 / 普通字符（第 862–870 行）。**
 当 `readTagStartInfo` 返回 null 时：
 - 若帧为 inline（`inlineCloseToken !== null`），尝试 `readInlineShorthandStart`。
   如果简写匹配成功且 gating 允许，`tryPushInlineShorthandChild` push 一个
@@ -394,13 +394,13 @@ structural parser（`parseNodesWithFactory`，structural.ts 第 484 行起）维
 - 否则：`appendBuf(frame, i, i + 1)`，`frame.i++`。
 这是最简单的分支——消费 1 个字符。
 
-**(G) 深度限制退化（第 731–737 行）。**
+**(G) 深度限制退化（第 876–890 行）。**
 `frame.i = degradedEnd`，其中 `degradedEnd = skipTagBoundary(…)` 返回标签边界
 之后的位置。单帧内跳过整个标签头。不 push 子帧。
 
-**(H) 识别到标签头，确定形态并分发（第 739–904 行）。**
+**(H) 识别到标签头，确定形态并分发（第 862–1060 行）。**
 
-- **H1（在 inline 帧内检测到嵌套标签，第 830–849 行）：**
+- **H1（在 inline 帧内检测到嵌套标签，第 892–918 行）：**
   当在 inline 帧内（`inlineCloseToken !== null`）检测到完整 DSL 标签头时：
   - 若当前帧为简写帧（`implicitInlineShorthand = true`），简写帧立即以
     `inlineCloseWidth = 0` 关闭（不消费源码字符），`completeChild` 把控制权
@@ -413,20 +413,20 @@ structural parser（`parseNodesWithFactory`，structural.ts 第 484 行起）维
     若 `tryPushInlineChild` 被 gating 拒绝 → 标签头通过 `skipTagBoundary` 跳过，
     当文本处理。
 
-- **H2（非 inline 帧，`getTagCloserType` 返回 null，第 757–775 行）：**
+- **H2（非 inline 帧，`getTagCloserType` 返回 null，第 923–941 行）：**
   即 `findTagArgClose` 在源码中找不到匹配的 `)`。整个标签头退化为文本：
   `appendBuf(frame, i, info.argStart)`，`frame.i = info.argStart`。
   frame.i 前进了至少 1（`info.argStart > i`，因为标签名至少 1 字符 + `(`）。
 
-- **H3（inline 形态 `closerInfo.closer === endTag`，第 781–786 行）：**
+- **H3（inline 形态 `closerInfo.closer === endTag`，第 938–952 行）：**
   同 H1 的 push 逻辑。
 
-- **H4（raw 形态，第 790–845 行）：** `findRawClose` 定位关闭标记。
-  `frame.i = nextI`（第 830 行），push rawArgs 子帧。rawArgs 子帧的
+- **H4（raw 形态，第 946–995 行）：** `findRawClose` 定位关闭标记。
+  `frame.i = nextI`（第 988 行），push rawArgs 子帧。rawArgs 子帧的
   textEnd = argClose，与父帧的后续区间不重叠。
 
-- **H5（block 形态，第 848–904 行）：** 类似 H4。
-  `frame.i = nextI`（第 892 行），先 push blockArgs 子帧（textEnd = argClose），
+- **H5（block 形态，第 998–1060 行）：** 类似 H4。
+  `frame.i = nextI`（第 1046 行），先 push blockArgs 子帧（textEnd = argClose），
   后续 blockContent 子帧（textEnd = closeStart）。所有子帧区间均不超出父帧的 textEnd。
 
 **综合。** 在上述所有分支中：
@@ -523,7 +523,7 @@ T_structural(n) ≤ C₁ · n
 
 ### 辅助扫描覆盖引理
 
-root / block 级帧在 Branch H 中调用 `getTagCloserType`（structural.ts 第 756 行），
+root / block 级帧在 Branch H 中调用 `getTagCloserType`（structural.ts 第 922 行），
 后者调用 `findTagArgClose`（scanner.ts 第 5–32 行）来判定标签形态。
 此前扫 **不在 inline 帧中执行**（inline 帧走 H1，跳过 `getTagCloserType`）。
 
@@ -549,7 +549,7 @@ root / block 级帧在 Branch H 中调用 `getTagCloserType`（structural.ts 第
 该区间不会被**同一帧**的另一次 findTagArgClose 重新扫描。
 
 **情况 2：findTagArgClose 返回 -1。**
-`frame.i = info.argStart`（H2 路径，第 773–774 行）。frame 前进到 argStart，
+`frame.i = info.argStart`（H2 路径，第 935–936 行）。frame 前进到 argStart，
 标签头被当文本。此时 findTagArgClose 扫过了 `[argStart, textEnd)`，
 但 frame 后续会从 argStart 逐字符扫描同一区间。
 若后续遇到新标签，会再次调用 findTagArgClose。
@@ -628,7 +628,7 @@ T_render(n) ≤ C₂ · n
 > 2. **handler 不执行与 n 成超线性关系的外部操作**（如全文搜索、排序等）。
 >    若 handler 包含 O(n log n) 或更高复杂度的逻辑，T_render 的上界将相应升高。
 > 3. **`materializeTextTokens` 的 WeakSet 去重保证每个 `TextToken[]` 子树至多被
->    完整物化一次**（`render.ts` 中的 `materializedTextTokens: WeakSet`）。
+>    完整物化一次**（`render.ts` 中的 `materializedArrays: WeakSet`）。
 >    若去重失效（例如手动清除 WeakSet），物化可能被重复触发。
 >
 > 这些条件在 yumeDSL 内置 handler 中均满足。第三方自定义 handler 需自行确保。
@@ -709,7 +709,7 @@ $$a(x)$$$$a(x)$$$$a(x)$$$$a(x)$$...
 占 T 个字符，纯文本（非转义、非标签）占 P 个字符。则 E + T + P = n。
 
 **轴 1 与轴 2 的互斥。** 每个转义序列 `\x` 占 2 个字符且不被识别为标签头（转义检查
-在标签头检查之前执行，structural.ts 第 518 行）。因此 E 增大时，留给标签结构的字符数
+在标签头检查之前执行，structural.ts 第 659 行）。因此 E 增大时，留给标签结构的字符数
 T ≤ n − E 减小。最大栈深度 ≤ T/4（每个标签头 ≥ 4 字符），故：
 
 ```text
@@ -717,7 +717,7 @@ T ≤ n − E 减小。最大栈深度 ≤ T/4（每个标签头 ≥ 4 字符）
 ```
 
 **轴 2 与轴 3 的互斥。** 深嵌套要求标签以 inline 形态递归嵌入。在 inline 帧内
-（H1 路径），**不调用 `getTagCloserType`**（structural.ts 第 747–753 行），
+（H1 路径），**不调用 `getTagCloserType`**（structural.ts 第 892–918 行），
 因此不产生 form 判定开销。只有 root / block 级帧的标签才触发 `getTagCloserType`。
 设嵌套深度为 d，则同一段区间内 root 级标签数 ≤ n / (4d)，form 判定总扫描 ≤ n · (n/(4d)) / n = n/(4d)。
 即深嵌套越深，form 判定总量越少。
@@ -738,7 +738,7 @@ C_total = c₁ · E + c₂ · T + c₃ · P ≤ max(c₁, c₂, c₃) · n = O(n
 
 ## 单字符分支预算（_k_）
 
-主循环在每个字符位置 `i` 执行固定的级联检查。以下是从源码（structural.ts 第 484 行起）
+主循环在每个字符位置 `i` 执行固定的级联检查。以下是从源码（structural.ts 第 624 行起）
 精确计数的完整序列：
 
 | 步骤 | 检查内容                                                                    | 调用次数  | 触发条件                               |
@@ -865,7 +865,7 @@ workspace 已经在 1.1.9，比那张表对应的版本多吃了若干轮 render
 物化越多。
 
 structural 扫描器的 `flushBuffer` 对常见的 1–2 段文本使用 segment-pair 直拼优化
-（structural.ts 第 294–297 行），避免分配临时数组，使得典型输入下单次 flush 的常数很小。
+（structural.ts 第 312–315 行），避免分配临时数组，使得典型输入下单次 flush 的常数很小。
 
 ### 3. 树形状：宽 vs. 深
 
@@ -927,7 +927,7 @@ z_dirty = 脏窗扩展后涉及的 zone 数
 H       = handler 数据总量 + syntax 字段 + allowForms 元素数（parseOptions 规模）
 ```
 
-下面依次分析 `updateIncrementalInternal`（`incremental.ts:898–1006`）的每一步。
+下面依次分析 `updateIncrementalInternal`（`incremental.ts:1032–1166`）的每一步。
 
 ### 增量更新主流程分解
 
@@ -954,50 +954,50 @@ flowchart LR
 
 `updateIncrementalInternal` 可拆成七个串行阶段（加上 zone 守卫共八步）：
 
-1. **Edit validation**（`assertValidEdit`，`incremental.ts:809–833`）：
+1. **Edit validation**（`assertValidEdit`，`incremental.ts:941–965`）：
    执行 `newSource.slice(edit.startOffset, edit.startOffset + edit.newText.length)`
    并与 `edit.newText` 做字符串比较。
    `slice` + `===` 的开销 = O(Δ)。
 
-2. **Fingerprint check**（`buildParseOptionsFingerprint`，`incremental.ts:258–280`）：
+2. **Fingerprint check**（`buildParseOptionsFingerprint`，`incremental.ts:346–369`）：
    对 handlers shape、allowForms、syntax、tagName 做 FNV-1a hash。
    字段数量 = `|handlers keys|` + `|syntaxKeys|`(8) + `|allowForms|` + 2 个函数标识 = O(H)。
    首次调用 O(H)；`getCachedOptionsFingerprint`（WeakMap）命中时 O(1)。
    对于前一文档（`doc`），fingerprint 必然已缓存，所以上一侧为 O(1)。
    当 `options` 参数为 `undefined`（session 常见路径），直接复用旧值，O(1)。
 
-3. **Dirty range finding**（`findDirtyRange`，`incremental.ts:707–739`）：
+3. **Dirty range finding**（`findDirtyRange`，`incremental.ts:840–872`）：
    单遍线性扫描所有 zone，同时追踪 overlap 区间和插入点索引。循环上界 = Z，每步 O(1) 比较。
    `T_dirtyFind(Z) = O(Z)`。
 
-4. **Dirty window reparse**（`reparseDirtyWindowUntilStable`，`incremental.ts:745–803`）：
+4. **Dirty window reparse**（`reparseDirtyWindowUntilStable`，`incremental.ts:877–935`）：
    关键路径，下一节单独分析。
 
-5. **Seam probe**（`isSafeRightReuse`，`incremental.ts:480–528`）：
+5. **Seam probe**（`isSafeRightReuse`，`incremental.ts:613–660`）：
    验证右侧 zone 可安全复用。下文 §seam probe 单独分析。
 
-6. **Lazy delta shifting**（`deferShiftZone`，`incremental.ts:635–649`）：
+6. **Lazy delta shifting**（`deferShiftZone`，`incremental.ts:768–782`）：
    对每个右侧 zone 创建一个新 Zone 对象、一次 `WeakMap.get`、一次 `WeakMap.set`、
    可选拷贝签名缓存 → 每个 zone O(1)。
    `T_shift = O(Z_right) = O(Z - z_dirty)`。
 
-7. **Document assembly**（`incremental.ts:993`）：
+7. **Document assembly**（`incremental.ts:1145`）：
    `[...leftZones, ...dirtyZones, ...rightZones]` — 数组展开 + `installLazyDocument`。
    总元素 = 最终 zone 数 ≤ Z + O(z_dirty)，所以 `T_assemble = O(Z)`。
 
 ### 脏窗重解析的摊还预算
 
-`reparseDirtyWindowUntilStable`（`incremental.ts:745–803`）是增量路径上唯一可能
+`reparseDirtyWindowUntilStable`（`incremental.ts:877–935`）是增量路径上唯一可能
 放大到 O(n) 的环节。
 
 **不变量 1：每轮扩展恰好多纳入 1 个 zone。**
-循环体（`incremental.ts:767–801`）在右边界未稳定时执行
-`nextDirtyTo += 1`（`incremental.ts:801`），即每轮扩展 1 个 zone。设扩展次数为 k，则
+循环体（`incremental.ts:897–933`）在右边界未稳定时执行
+`nextDirtyTo += 1`（`incremental.ts:933`），即每轮扩展 1 个 zone。设扩展次数为 k，则
 k ≤ Z（最多把所有 zone 都纳入脏窗）。
 
 **不变量 2：每轮重解析的窗口字节 = dirtyEndNew − dirtyStartNew。**
 每轮解析的 slice 长度 = `reparsedWindowSize`，并累加到
-`nextCumulativeReparsedBytes`（`incremental.ts:773`）。
+`nextCumulativeReparsedBytes`（`incremental.ts:905`）。
 
 窗口是单调递增的（每轮右端多一个 zone），设第 i 轮窗口宽度 W_i。
 各轮总开销：
@@ -1009,11 +1009,11 @@ k ≤ Z（最多把所有 zone 都纳入脏窗）。
 最坏情况下 W_i 可以逐轮递增，导致 Σ 趋于二次方——这正是 budget 守卫要防止的。
 
 **不变量 3：`cumulativeBudget = Math.max(newSource.length * 2, 1024)`**
-（`incremental.ts:947`）。
+（`incremental.ts:1096`）。
 
 `nextCumulativeReparsedBytes > cumulativeBudget` 时
-（`incremental.ts:774`），函数立即返回 `budgetExceeded = true`，
-调用方（`incremental.ts:970`）执行 `fullRebuild()`——即 `parseIncremental(newSource)`，
+（`incremental.ts:906`），函数立即返回 `budgetExceeded = true`，
+调用方（`incremental.ts:1119`）执行 `fullRebuild()`——即 `parseIncremental(newSource)`，
 复杂度 Θ(n)。
 
 因此存在两条路径：
@@ -1027,20 +1027,20 @@ k ≤ Z（最多把所有 zone 都纳入脏窗）。
 
 ### Seam probe 的有界成本
 
-`isSafeRightReuse`（`incremental.ts:480–528`）在右侧 zone 非空时执行。
+`isSafeRightReuse`（`incremental.ts:613–660`）在右侧 zone 非空时执行。
 
 **Probe 窗口宽度：** 取
 `probeZoneCount = min(RIGHT_REUSE_PROBE_ZONES, |oldRightZones|) = min(2, |oldRightZones|)`，
 `probeWindowZoneCount = min(|oldRightZones|, probeZoneCount + RIGHT_REUSE_PROBE_EXTRA_ZONES)`
-= 最多 3 个 zone（`incremental.ts:329–330`）。
+= 最多 3 个 zone（`incremental.ts:433–434`）。
 
 probe 重解析的 slice 长度 = `probeEndOld − probeStartOld`（映射到 newSource 偏移），
 即 probe 窗口覆盖的 3 个 zone 在旧文档中的总跨度 W_probe。
 
 **Signature 比对：**
-- budget = `RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096`（`incremental.ts:332`）。
-- 每个节点调用 `nodeSignature`（`incremental.ts:409–451`），其中文本内容使用
-  `hashTextBounded`（`incremental.ts:375–376`），底层为
+- budget = `RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096`（`incremental.ts:436`）。
+- 每个节点调用 `nodeSignature`（`incremental.ts:500–560`），其中文本内容使用
+  `hashTextBounded`（`incremental.ts:479–481`），底层为
   `fnvFeedStringBounded`（`hash.ts:36–49`）：只取首 `BOUNDED_HEAD=32` 字符和
   尾 `BOUNDED_TAIL=32` 字符，最多 64 字符 → O(1) 每节点。
 - 签名预算耗尽 → 返回 `ok: false` → 调用方 full rebuild。
@@ -1060,12 +1060,12 @@ T_probe ≤ O(W_probe) + O(4096)
 
 ### 快照克隆成本
 
-`cloneParseOptions`（`incremental.ts:173–199`）在 `updateIncrementalInternal`
+`cloneParseOptions`（`incremental.ts:258–284`）在 `updateIncrementalInternal`
 中仅当确定走增量拼接路径后才执行（1.2.5+）。若任一 early guard 触发 full rebuild，
 不发生克隆——`parseIncrementalInternal` 内部会自行 clone。
 
 - 顶层展开 `{ ...options }` = O(|fields|) = O(1)（字段数固定）。
-- `cloneHandlersSnapshot`（`incremental.ts:154–166`）：遍历 handlers keys，
+- `cloneHandlersSnapshot`（`incremental.ts:239–251`）：遍历 handlers keys，
   每个 key 做一次 `cloneSnapshotValue`（结构化深拷贝）。总开销 = O(H)。
 - `syntax`、`tagName`、`allowForms` 各做浅拷贝 / 数组展开 → O(H)。
 
@@ -1078,7 +1078,7 @@ T_clone = O(H)    （H 独立于 n，且常见路径为 O(1)）
 
 ### Lazy delta 平移的成本模型
 
-`deferShiftZone`（`incremental.ts:635–649`）创建新 Zone 对象并把 delta 累积到
+`deferShiftZone`（`incremental.ts:768–782`）创建新 Zone 对象并把 delta 累积到
 `zonePendingDeltaMap`（WeakMap）。操作序列：
 
 ```text
@@ -1090,9 +1090,9 @@ T_clone = O(H)    （H 独立于 n，且常见路径为 O(1)）
 
 每个右侧 zone 恒定开销 → `T_shift = O(Z_right)`。
 
-**物化（`materializeZone`，`incremental.ts:653–664`）** 在消费者首次访问
+**物化（`materializeZone`，`incremental.ts:786–797`）** 在消费者首次访问
 `doc.tree` 或 `doc.zones` 时按需触发。它对每个待物化 zone 调用 `shiftNode`
-（`incremental.ts:577–614`），后者使用**显式栈**（`incremental.ts:579`）迭代
+（`incremental.ts:710–745`），后者使用**显式栈**（`incremental.ts:712`）迭代
 遍历所有子节点，开销 = O(该 zone 内节点数)。
 
 全部 zone 物化总开销 = O(全文档节点数) = O(n)。但此开销是 **lazy** 的：
@@ -1167,7 +1167,7 @@ H 在 session 路径为 O(1) → 整体亚线性。
 >    `findDirtyRange` 只需检查 z_i 及其相邻 zone，脏窗 W_dirty ≤ |z_i| + |z_{i±1}|。
 > 3. **编辑不破坏标签闭合结构：** 若编辑插入或删除了标签分隔符（`$$`、`(`、`)` 等），
 >    可能导致大范围重解析。"典型"编辑指文本区域内的字符修改，不涉及语法边界字符。
-> 4. **reparse budget 未耗尽：** `incParseBudget`（默认 50000，`resolveOptions.ts`）
+> 4. **reparse budget 未耗尽：** `cumulativeBudget = Math.max(newSource.length * 2, 1024)`（`incremental.ts`）
 >    未被单次重解析用完。若脏窗内的重解析超过此预算，将退化为全量重建（O(n)）。
 >
 > **在这四个条件下：** W_dirty ≤ |z_max| + |z_max| = 2 · |z_max|，
@@ -1215,7 +1215,7 @@ Z ≈ N_breaker + ⌈N_nonbreaker / softNodeCap⌉
 
 ### 低 zone 守卫（1.2.4+）
 
-当 `prevZones.length ≤ 1`（`incremental.ts:942`）时，增量路径没有可复用的
+当 `prevZones.length ≤ 1`（`incremental.ts:1083`）时，增量路径没有可复用的
 zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyRange` + `seam probe` +
 `assemble` 开销纯属浪费。
 
@@ -1225,10 +1225,10 @@ zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyR
 
 ### Session 自适应策略的复杂度
 
-`createIncrementalSession`（`incremental.ts:1063–1247`）在
+`createIncrementalSession`（`incremental.ts:1228–1399`）在
 `updateIncrementalInternal` 之上增加自适应策略层。
 
-**`applyEdit`（`incremental.ts:1180–1240`）的策略门控：**
+**`applyEdit`（`incremental.ts:1332–1397`）的策略门控：**
 
 ```text
 1. strategy === "full-only"                         → runRebuild   O(1) 判断
@@ -1239,14 +1239,14 @@ zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyR
 
 每条分支内部的额外操作：
 
-- `editRatio` 计算（`incremental.ts:1190–1192`）：2 次减法 + 1 次除法 = O(1)。
-  `maxEditRatioForIncremental` 默认 0.2（`incremental.ts:1089–1091`）。
+- `editRatio` 计算（`incremental.ts:1344`）：2 次减法 + 1 次除法 = O(1)。
+  `maxEditRatioForIncremental` 默认 0.2（`incremental.ts:1241–1243`）。
 - 计时：2 次 `now()` 调用 = O(1)。
-- `recordBounded`（`incremental.ts:1112–1116`）：向有界数组 push + 可能的 shift。
-  数组长度 ≤ `sampleWindowSize`（默认 24，`incremental.ts:1084`）。
+- `recordBounded`（`incremental.ts:1264–1268`）：向有界数组 push + 可能的 shift。
+  数组长度 ≤ `sampleWindowSize`（默认 24，`incremental.ts:1236`）。
   push = O(1)；shift = O(sampleWindowSize) = O(24) = O(1)。
 
-**`maybeAdaptPolicy`（`incremental.ts:1148–1175`）：**
+**`maybeAdaptPolicy`（`incremental.ts:1300–1322`）：**
 
 - `average(fallbackMarks)`：遍历 ≤ sampleWindowSize 元素 → O(24) = O(1)。
 - `average(incrementalDurations)` 和 `average(fullDurations)` 同理。
@@ -1284,12 +1284,12 @@ T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
 **1. 最坏脏窗扩展：每次扩展都刚好不稳定**
 
 构造方式：每个 zone 的右边界在编辑后恰好与下一个 zone 的解析结果不一致，
-导致 `reparsedEnd ≠ dirtyEndNew`（`incremental.ts:793`），每轮扩展 1 个 zone。
+导致 `reparsedEnd ≠ dirtyEndNew`（`incremental.ts:925`），每轮扩展 1 个 zone。
 
 设 Z 个 zone 全部被纳入脏窗，第 i 轮窗口宽度 W_i 单调递增。
 若无 budget 守卫，总成本 = Σ W_i = O(Z · W_max) → 可达 O(n²)。
 
-但 `cumulativeBudget = max(2n, 1024)`（`incremental.ts:947`）保证
+但 `cumulativeBudget = max(2n, 1024)`（`incremental.ts:1096`）保证
 Σ W_i ≤ 2n 后立即 bail out：
 
 ```text
@@ -1304,7 +1304,7 @@ T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
 构造方式：文档只有 1–3 个 zone（如一段超长纯文本），probe 窗口
 `probeEndOld − probeStartOld` 接近 n。
 
-> **1.2.4 注：** 低 zone 守卫（`prevZones.length ≤ 1`，`incremental.ts:942`）
+> **1.2.4 注：** 低 zone 守卫（`prevZones.length ≤ 1`，`incremental.ts:1083`）
 > 会在 zone 数 ≤ 1 时直接走全量重建，跳过增量路径。因此"仅 1 个巨型 zone"
 > 的极端情况在实践中不再命中 seam probe——而是在守卫处就被截断。但若 zone 数 = 2–3，
 > probe 窗口仍可能很大。
@@ -1312,7 +1312,7 @@ T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
 probe 重解析开销 = O(n)，签名比对 ≤ O(4096) = O(1)。
 
 即使 probe 重解析了整个文档，`probeSliceBytes` 仅是信息上报
-（`incremental.ts:988`），不累加到 `cumulativeReparsedBytes`——但 probe
+（`incremental.ts:1137`），不累加到 `cumulativeReparsedBytes`——但 probe
 重解析本身就是对 newSource 子串的全量 parse，开销 Θ(W_probe)。
 在 W_probe → n 时，probe 开销 = O(n)，与 full rebuild 同量级。
 
@@ -1323,9 +1323,9 @@ probe 重解析开销 = O(n)，签名比对 ≤ O(4096) = O(1)。
 
 构造方式：每次 `applyEdit` 传入一个 handlers/syntax/allowForms 不同的 options，
 使 `previousOptionsFingerprint !== nextOptionsFingerprint`
-（`incremental.ts:935`），直接触发 `fullRebuild()`。
+（`incremental.ts:1076`），直接触发 `fullRebuild()`。
 
 每次 full rebuild = `parseIncremental(newSource)` = Θ(n)。
 这是**设计预期行为**——options 变化意味着解析规则改变，旧 zone 不可信，
 必须重建。Session 的 `maybeAdaptPolicy` 会检测到高 fallback rate 并切换
-到 full-only 策略（`incremental.ts:1155`），避免无意义的增量尝试开销。
+到 full-only 策略（`incremental.ts:1307`），避免无意义的增量尝试开销。
