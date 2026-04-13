@@ -324,16 +324,45 @@ $$tag(a\|b | c)$$
 
 ## Escape sequences
 
-Backslash `\` is the default escape character:
+Backslash `\` is the default escape character. **Escaping only works for tokens that have structural meaning in the current context** — if a token has no special meaning at the current position, the backslash is kept as-is.
+
+### Escapable tokens by context
+
+In default syntax, `tagOpen` = `(`, `tagClose` = `)`, `endTag` = `)$$`. Note that `$$` is the tagPrefix, not an independent token — it cannot be escaped.
+
+| Context | Escapable tokens | Notes |
+|---|---|---|
+| **Root** (top-level text) | `(` (tagOpen), `)` (tagClose), `)$$` (endTag) | Only tokens that can open or close tags. `\|`, `\\`, etc. have no structural meaning at root — backslash is kept verbatim |
+| **Args** (tag argument region) | tagOpen (`(`), tagClose (`)`), endTag (`)$$`), tagDivider (`\|`), escapeChar (`\\`), rawOpen (`)%`), blockOpen (`)*`) | Richest syntax context, most escapable tokens. But rawClose (`%end$$`) and blockClose (`*end$$`) have no meaning inside args — not escapable |
+| **Block content** (block tag body) | tagOpen (`(`), tagClose (`)`), endTag (`)$$`), blockClose (`\*end$$`) | Block bodies parse recursively — escape structural tokens + their own close marker |
+| **Raw content** | No parsing, no escaping | Raw content is verbatim — backslash is just a backslash |
+
+### Common escapes inside args
 
 | Sequence | Output | Purpose |
-|----------|--------|---------|
+|---|---|---|
 | `\(` | `(` | Prevent opening a tag |
 | `\)` | `)` | Prevent closing a tag |
-| `\|` | `|` | Prevent pipe separation |
+| `\)$$` | `)$$` | Prevent endTag |
+| `\|` | `\|` | Prevent pipe separation |
 | `\\` | `\` | Literal backslash |
-| `\%end$$` | `%end$$` | Prevent raw close marker |
+
+### Common escapes inside block content
+
+| Sequence | Output | Purpose |
+|---|---|---|
+| `\(` | `(` | Prevent opening a tag |
+| `\)$$` | `)$$` | Prevent endTag |
 | `\*end$$` | `*end$$` | Prevent block close marker |
+
+### Common escapes at root
+
+| Sequence | Output | Purpose |
+|---|---|---|
+| `\(` | `(` | Prevent opening a tag |
+| `\)$$` | `)$$` | Prevent endTag |
+
+> **Note:** At root level, `\|`, `\\`, `\%end$$`, `\*end$$` etc. are **not escaped** — the backslash is kept verbatim, because these tokens have no structural meaning at root.
 
 The escape character itself can be changed via `SyntaxConfig.escapeChar`. See [Custom Syntax](en-Custom-Syntax).
 
