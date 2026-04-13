@@ -359,7 +359,7 @@ $$tag(a\|b | c)$$
 | **Root**（顶层文本） | `(`（tagOpen）、`)`（tagClose）、`)$$`（endTag） | 只有能开启或关闭标签的 token 需要转义。`\|`、`\\` 等在 root 无特殊含义，反斜杠原样保留 |
 | **Args**（标签参数区） | tagOpen（`(`）、tagClose（`)`）、endTag（`)$$`）、tagDivider（`\|`）、escapeChar（`\\`）、rawOpen（`)%`）、blockOpen（`)*`） | 参数区语法最丰富，支持的转义最多。但 rawClose（`%end$$`）和 blockClose（`*end$$`）在参数区无意义，不可转义 |
 | **Block content**（block 标签体） | tagOpen（`(`）、tagClose（`)`）、endTag（`)$$`）、blockClose（`\*end$$`） | block 体内递归解析，需要转义结构 token + 自身的关闭标记 |
-| **Raw content** | 不解析，无转义 | raw 内容原样保留，反斜杠就是反斜杠 |
+| **Raw content** | rawClose（`\%end$$`） | `parseStructural` 不会在 raw 内生成 escape 节点——内容原样保留。`parseRichText` 会识别 `\%end$$` 并将其转义为 `%end$$` 输出 |
 
 ### 参数区常用转义
 

@@ -335,7 +335,7 @@ In default syntax, `tagOpen` = `(`, `tagClose` = `)`, `endTag` = `)$$`. Note tha
 | **Root** (top-level text) | `(` (tagOpen), `)` (tagClose), `)$$` (endTag) | Only tokens that can open or close tags. `\|`, `\\`, etc. have no structural meaning at root — backslash is kept verbatim |
 | **Args** (tag argument region) | tagOpen (`(`), tagClose (`)`), endTag (`)$$`), tagDivider (`\|`), escapeChar (`\\`), rawOpen (`)%`), blockOpen (`)*`) | Richest syntax context, most escapable tokens. But rawClose (`%end$$`) and blockClose (`*end$$`) have no meaning inside args — not escapable |
 | **Block content** (block tag body) | tagOpen (`(`), tagClose (`)`), endTag (`)$$`), blockClose (`\*end$$`) | Block bodies parse recursively — escape structural tokens + their own close marker |
-| **Raw content** | No parsing, no escaping | Raw content is verbatim — backslash is just a backslash |
+| **Raw content** | rawClose (`\%end$$`) | `parseStructural` does not generate escape nodes inside raw — content is kept verbatim. `parseRichText` recognizes `\%end$$` and unescapes it to `%end$$` in the output |
 
 ### Common escapes inside args
 
