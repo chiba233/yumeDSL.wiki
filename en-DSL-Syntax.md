@@ -9,17 +9,17 @@ yume-dsl-rich-text has three tag forms. Memorize this diagram and you're good:
 ## Three tag forms
 
 ```
-┌─ Inline ──────────────────────────────────┐
-│  $$bold(Hello $$italic(world)$$)$$        │
-│                                           │
-│  → Opens and closes within text flow      │
-│  → Content parsed recursively (nesting!)  │
-│  → Most common: bold, italic, links       │
-│                                           │
-│  Shorthand (1.3): bold(Hello italic(world))│
-│  → Requires implicitInlineShorthand       │
-│  → Closed by `)` alone, no `$$` wrapper   │
-└───────────────────────────────────────────┘
+┌─ Inline ───────────────────────────────────────┐
+│  $$bold(Hello $$italic(world)$$)$$             │
+│                                                │
+│  → Opens and closes within text flow           │
+│  → Content parsed recursively (nesting!)       │
+│  → Most common: bold, italic, links            │
+│                                                │
+│  Shorthand (1.3): $$bold(Hello italic(world))$$│
+│  → Requires implicitInlineShorthand            │
+│  → Closed by `)` alone, no `$$` wrapper        │
+└────────────────────────────────────────────────┘
 
 ┌─ Raw ─────────────────────────────────────┐
 │  $$code(typescript)%                      │
