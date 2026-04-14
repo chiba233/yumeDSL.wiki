@@ -105,7 +105,7 @@ type ErrorCode =
 | 错误码                     | 什么情况               | 触发示例                        |
 |-------------------------|--------------------|-----------------------------|
 | `DEPTH_LIMIT`           | 嵌套太深，超过 depthLimit | 51 层 `$$a($$b(...`          |
-| `UNEXPECTED_CLOSE`      | 游离的关闭标签，找不到匹配的开标签  | 单独出现的 `)$$`                 |
+| `UNEXPECTED_CLOSE`      | 游离的关闭标签，找不到匹配的开标签。若 `)$$` 后紧跟合法标签头则不报（1.3.7 起）  | 单独出现的 `)$$`                 |
 | `INLINE_NOT_CLOSED`     | inline 标签开了但没关     | `$$bold(unclosed`           |
 | `SHORTHAND_NOT_CLOSED`  | 隐式 inline 简写开了但没关（1.3 起） | 启用 `implicitInlineShorthand` 时的 `bold(unclosed` |
 | `BLOCK_NOT_CLOSED`      | block 标签缺少关闭标记     | `$$info()*` 有内容但没有 `*end$$` |

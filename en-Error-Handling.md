@@ -107,7 +107,7 @@ type ErrorCode =
 | Code | What happened | Example trigger |
 |------|-------------|-----------------|
 | `DEPTH_LIMIT` | Nesting too deep, exceeded depthLimit | 51 levels of `$$a($$b(...` |
-| `UNEXPECTED_CLOSE` | Stray close tag with no matching open | lone `)$$` |
+| `UNEXPECTED_CLOSE` | Stray close tag with no matching open. Suppressed when `)$$` is immediately followed by a valid tag head (since 1.3.7) | lone `)$$` |
 | `INLINE_NOT_CLOSED` | Inline tag opened but never closed | `$$bold(unclosed` |
 | `SHORTHAND_NOT_CLOSED` | Implicit inline shorthand opened but never closed (since 1.3) | `bold(unclosed` with `implicitInlineShorthand` enabled |
 | `BLOCK_NOT_CLOSED` | Block close marker missing | `$$info()*` content but no `*end$$` |
