@@ -1113,8 +1113,14 @@ import type {
 ## 类型速查（字段级）
 
 增量类型的公开导出面刻意保持小而稳。session 相关类型建议直接从 `createIncrementalSession(...)` 的返回值让 TypeScript
-推导出来；diff 的细粒度片段类型也不单独导出，直接从 `TokenDiffResult["ops"][number]`、`TokenDiffResult["patches"][number]`
-这类字段推导即可。
+推导出来；diff 的细粒度片段类型也**故意不从 root 单独导出**，避免把每个内部拆分件都变成长期兼容负担。稳定主契约是
+`TokenDiffResult`，需要更细类型时再从字段派生即可。
+
+```ts
+type DiffPatch = TokenDiffResult["patches"][number];
+type DiffRange = TokenDiffResult["unchangedRanges"][number];
+type DiffOp = TokenDiffResult["ops"][number];
+```
 
 实际项目里，`createIncrementalSession(...)` 返回值的类型几乎总能被 TypeScript 自动推导，不需要你额外声明什么 session 类型。
 
@@ -1258,5 +1264,6 @@ inline 文档，这个参数决定了 zone 粒度，直接影响增量复用率�
 
 - `patches`：顶层 token-index patch 列表，可能有多段。
 - `unchangedRanges`：顶层未变化区间，对应稳定岛。
-- `ops`：路径感知结构化操作。调用方通常只需要按 `kind` 分派即可，不需要额外 import 各个细项类型。
+- `ops`：路径感知结构化操作。调用方通常只需要按 `kind` 分派即可；真要拿元素类型，优先写
+  `TokenDiffResult["ops"][number]`，而不是依赖 root 入口的细粒度命名导出。
 - `dirtySpanOld` / `dirtySpanNew`：旧/新源码坐标系下的脏区间。

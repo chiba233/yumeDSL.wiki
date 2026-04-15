@@ -1022,9 +1022,15 @@ import type {
 ## Type Reference
 
 Only a small set of incremental types are exported from the public surface. Session shapes should usually be inferred
-from `createIncrementalSession(...)`, and the fine-grained diff fragment types are intentionally not exported
-individually — infer them from `TokenDiffResult["ops"][number]`, `TokenDiffResult["patches"][number]`, and similar field
-lookups.
+from `createIncrementalSession(...)`, and the fine-grained diff fragment types are **intentionally not exported as
+standalone root-level names**. That keeps the stable contract centered on `TokenDiffResult` instead of turning every diff
+fragment into a long-term compatibility promise.
+
+```ts
+type DiffPatch = TokenDiffResult["patches"][number];
+type DiffRange = TokenDiffResult["unchangedRanges"][number];
+type DiffOp = TokenDiffResult["ops"][number];
+```
 
 In practice, you'll rarely need to declare any additional named session types because the session return values are
 inferred automatically.
@@ -1163,6 +1169,6 @@ determines zone granularity and directly affects incremental reuse. Minimum effe
 
 - `patches`: top-level token-index patches, potentially split into multiple segments
 - `unchangedRanges`: top-level unchanged islands
-- `ops`: path-aware structural operations; most consumers can dispatch on `kind` directly without importing extra
-  fragment types
+- `ops`: path-aware structural operations; most consumers can dispatch on `kind` directly, and if you do need the element
+  type, prefer `TokenDiffResult["ops"][number]` over relying on extra root-level fragment exports
 - `dirtySpanOld` / `dirtySpanNew`: old/new source-coordinate dirty spans

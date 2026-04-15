@@ -97,7 +97,17 @@ Complete export reference. For detailed documentation of each export, follow the
 | IncrementalSessionApplyWithDiffResult | Result returned by `applyEditWithDiff(...)` | [Incremental Parsing](en-Incremental-Parsing) |
 | TokenDiffResult | Structured diff payload with top-level patches, unchanged ranges, path-aware `ops`, and dirty spans | [Incremental Parsing](en-Incremental-Parsing) |
 
-> `TokenDiffPatch`, `TokenDiffUnchangedRange`, and the individual diff-op fragment types are intentionally not exported from the root entry point; infer them from `TokenDiffResult` fields when needed.
+> `TokenDiffPatch`, `TokenDiffUnchangedRange`, `StructuralDiffPath`, `StructuralDiffOp`, and the individual concrete op
+> types are **intentionally not exported from the root entry point**. This is deliberate API-surface control: the stable
+> contract is `TokenDiffResult` itself, not every fine-grained named fragment type as a separately versioned promise.
+>
+> When you need those shapes, derive them from the result fields:
+>
+> ```ts
+> type DiffPatch = TokenDiffResult["patches"][number];
+> type DiffRange = TokenDiffResult["unchangedRanges"][number];
+> type DiffOp = TokenDiffResult["ops"][number];
+> ```
 
 ### Type Narrowing
 

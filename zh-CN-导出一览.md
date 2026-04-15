@@ -6,24 +6,24 @@
 
 ## 核心
 
-| 导出                       | 签名                                                                                                                                   | 说明                      | 详情                     |
-|--------------------------|--------------------------------------------------------------------------------------------------------------------------------------|-------------------------|------------------------|
-| parseRichText            | `(text: string, options?: ParseOptions) => TextToken[]`                                                                              | 将 DSL 文本解析为 token 树     | [API 参考](zh-CN-API-参考) |
-| stripRichText            | `(text: string, options?: ParseOptions) => string`                                                                                   | 解析并展平为纯文本               | [API 参考](zh-CN-API-参考) |
-| createParser             | `(defaults: ParseOptions) => Parser`                                                                                                 | 带有预填选项的可复用解析器           | [API 参考](zh-CN-API-参考) |
-| parseStructural          | `(text: string, options?: StructuralParseOptions) => StructuralNode[]`                                                               | 保留形式的结构化树               | [API 参考](zh-CN-API-参考) |
-| printStructural          | `(nodes: StructuralNode[], options?: PrintOptions) => string`                                                                        | 将结构化树序列化为 DSL           | [API 参考](zh-CN-API-参考) |
-| buildZones               | `(nodes: readonly StructuralNode[]) => Zone[]`                                                                                       | 将结构化节点分组为连续 zone        | [API 参考](zh-CN-API-参考) |
+| 导出              | 签名                                                                     | 说明                  | 详情                     |
+|-----------------|------------------------------------------------------------------------|---------------------|------------------------|
+| parseRichText   | `(text: string, options?: ParseOptions) => TextToken[]`                | 将 DSL 文本解析为 token 树 | [API 参考](zh-CN-API-参考) |
+| stripRichText   | `(text: string, options?: ParseOptions) => string`                     | 解析并展平为纯文本           | [API 参考](zh-CN-API-参考) |
+| createParser    | `(defaults: ParseOptions) => Parser`                                   | 带有预填选项的可复用解析器       | [API 参考](zh-CN-API-参考) |
+| parseStructural | `(text: string, options?: StructuralParseOptions) => StructuralNode[]` | 保留形式的结构化树           | [API 参考](zh-CN-API-参考) |
+| printStructural | `(nodes: StructuralNode[], options?: PrintOptions) => string`          | 将结构化树序列化为 DSL       | [API 参考](zh-CN-API-参考) |
+| buildZones      | `(nodes: readonly StructuralNode[]) => Zone[]`                         | 将结构化节点分组为连续 zone    | [API 参考](zh-CN-API-参考) |
 
 ## 增量解析
 
 > `parseIncremental`、`createIncrementalSession` 是正式公开的增量接入面。
 > 启发式策略仍会继续优化；版本升级时请关注 [增量解析](zh-CN-增量解析) 页的版本差异说明。
 
-| 导出                     | 签名                                                                                                                                   | 说明                      | 详情                 |
-|------------------------|--------------------------------------------------------------------------------------------------------------------------------------|-------------------------|--------------------|
-| parseIncremental         | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument`                                                         | 构建增量 structural 快照      | [增量解析](zh-CN-增量解析) |
-| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (...) => IncrementalSessionApplyResult; applyEditWithDiff: (...) => IncrementalSessionApplyWithDiffResult; rebuild: (...) => IncrementalDocument }`              | 会话级增量 API（自动回退 + 结构化 diff + 自适应策略） | [增量解析](zh-CN-增量解析) |
+| 导出                       | 签名                                                                                                                                                                                                                                                                                                           | 说明                                 | 详情                 |
+|--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------|--------------------|
+| parseIncremental         | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument`                                                                                                                                                                                                                                 | 构建增量 structural 快照                 | [增量解析](zh-CN-增量解析) |
+| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (...) => IncrementalSessionApplyResult; applyEditWithDiff: (...) => IncrementalSessionApplyWithDiffResult; rebuild: (...) => IncrementalDocument }` | 会话级增量 API（自动回退 + 结构化 diff + 自适应策略） | [增量解析](zh-CN-增量解析) |
 
 ## 配置
 
@@ -88,17 +88,26 @@
 
 ### 增量解析
 
-| 类型                               | 说明                                                                  | 详情                 |
-|----------------------------------|---------------------------------------------------------------------|--------------------|
-| IncrementalDocument              | structural 增量快照（`source`/`tree`/`zones`）                            | [增量解析](zh-CN-增量解析) |
-| IncrementalEdit                  | `session.applyEdit(...)` 的单次编辑描述符                                   | [增量解析](zh-CN-增量解析) |
-| IncrementalParseOptions          | 不含 `trackPositions` 的 `StructuralParseOptions`                      | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionOptions        | `createIncrementalSession` 的自适应策略配置                                 | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionApplyResult | `applyEdit(...)` 的返回结果 | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionApplyWithDiffResult | `applyEditWithDiff(...)` 的返回结果 | [增量解析](zh-CN-增量解析) |
-| TokenDiffResult | 顶层 patch / unchangedRanges / 路径感知 `ops` / dirty span 组成的结构化 diff 结果 | [增量解析](zh-CN-增量解析) |
+| 类型                                    | 说明                                                                  | 详情                 |
+|---------------------------------------|---------------------------------------------------------------------|--------------------|
+| IncrementalDocument                   | structural 增量快照（`source`/`tree`/`zones`）                            | [增量解析](zh-CN-增量解析) |
+| IncrementalEdit                       | `session.applyEdit(...)` 的单次编辑描述符                                   | [增量解析](zh-CN-增量解析) |
+| IncrementalParseOptions               | 不含 `trackPositions` 的 `StructuralParseOptions`                      | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionOptions             | `createIncrementalSession` 的自适应策略配置                                 | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionApplyResult         | `applyEdit(...)` 的返回结果                                              | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionApplyWithDiffResult | `applyEditWithDiff(...)` 的返回结果                                      | [增量解析](zh-CN-增量解析) |
+| TokenDiffResult                       | 顶层 patch / unchangedRanges / 路径感知 `ops` / dirty span 组成的结构化 diff 结果 | [增量解析](zh-CN-增量解析) |
 
-> `TokenDiffPatch`、`TokenDiffUnchangedRange` 以及各个 diff op 细项类型不单独从 root 入口导出；如需类型，请从 `TokenDiffResult` 的字段推导。
+> `TokenDiffPatch`、`TokenDiffUnchangedRange`、`StructuralDiffPath`、`StructuralDiffOp` 以及各个具体 op 类型都**不单独从
+root 入口导出**。这是刻意控制公开面：稳定接入面是 `TokenDiffResult` 本身，而不是每个细碎命名类型都单独承诺长期兼容。
+>
+> 如需消费这些细粒度结构，推荐直接从结果字段推导：
+>
+> ```ts
+> type DiffPatch = TokenDiffResult["patches"][number];
+> type DiffRange = TokenDiffResult["unchangedRanges"][number];
+> type DiffOp = TokenDiffResult["ops"][number];
+> ```
 
 ### 类型收窄
 
@@ -121,16 +130,16 @@
 
 ### 处理器
 
-| 类型                    | 说明                                                   | 详情                       |
-|-----------------------|------------------------------------------------------|--------------------------|
-| TagHandler            | 带有可选 `inline`、`block`、`raw` 方法的 handler 对象           | [编写标签处理器](zh-CN-编写标签处理器) |
-| TagForm               | `"inline" \| "block" \| "raw"`                       | [DSL 语法](zh-CN-DSL-语法)   |
+| 类型                    | 说明                                                                  | 详情                                       |
+|-----------------------|---------------------------------------------------------------------|------------------------------------------|
+| TagHandler            | 带有可选 `inline`、`block`、`raw` 方法的 handler 对象                          | [编写标签处理器](zh-CN-编写标签处理器)                 |
+| TagForm               | `"inline" \| "block" \| "raw"`                                      | [DSL 语法](zh-CN-DSL-语法)                   |
 | InlineShorthandOption | `boolean \| readonly string[]` —— `implicitInlineShorthand` 的简写控制类型 | [ParseOptions 选项](zh-CN-ParseOptions-选项) |
-| PipeArgs              | 带文本/token 访问器的已解析管道分隔参数                              | [处理器工具函数](zh-CN-处理器工具函数) |
-| PipeHandlerDefinition | `createPipeHandlers` 的每标签定义                          | [处理器辅助函数](zh-CN-处理器辅助函数) |
-| BlockTagInput         | `declareMultilineTags` 的输入形状                         | [处理器辅助函数](zh-CN-处理器辅助函数) |
-| BlockTagLookup        | 已解析的 block 标签查找表                                     | [处理器辅助函数](zh-CN-处理器辅助函数) |
-| MultilineForm         | `"inline" \| "raw" \| "block"` —— 多行标签形式（TagForm 别名） | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| PipeArgs              | 带文本/token 访问器的已解析管道分隔参数                                             | [处理器工具函数](zh-CN-处理器工具函数)                 |
+| PipeHandlerDefinition | `createPipeHandlers` 的每标签定义                                         | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
+| BlockTagInput         | `declareMultilineTags` 的输入形状                                        | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
+| BlockTagLookup        | 已解析的 block 标签查找表                                                    | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
+| MultilineForm         | `"inline" \| "raw" \| "block"` —— 多行标签形式（TagForm 别名）                | [处理器辅助函数](zh-CN-处理器辅助函数)                 |
 
 ### 语法与配置
 
