@@ -3,10 +3,10 @@
 Zero-dependency, O(n) rich-text DSL parser. 10 million nested layers, still finishes.
 Text in, token tree out — tag semantics, rendering, framework: all yours to define.
 
-**[Live demo](https://demo.qwwq.org/)** — Vue 3 + CodeMirror editor with real-time `parseStructural` + `parseSlice`
+**[Live demo](https://chiba233.github.io/richTextDemo/)** — Vue 3 + CodeMirror editor with real-time `parseStructural` + `parseSlice`
 visualization, handler registry toggle, and syntax highlighting.
 
-**[在线演示](https://demo.qwwq.org/)** — Vue 3 + CodeMirror 编辑器，实时展示 `parseStructural` + `parseSlice`
+**[在线演示](https://chiba233.github.io/richTextDemo/)** — Vue 3 + CodeMirror 编辑器，实时展示 `parseStructural` + `parseSlice`
 局部重解析、handler 开关、语法高亮。
 
 Thanks to Claude and Codex for their tireless patience in iterating on the design and implementation with me.
