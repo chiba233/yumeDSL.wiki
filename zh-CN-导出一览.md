@@ -17,15 +17,13 @@
 
 ## 增量解析
 
-> 🚨 实验性接口：
-> `parseIncremental`、`createIncrementalSession`
-> 在小版本中可能出现 breaking change。
-> 生产接入请固定版本，并以 [增量解析](zh-CN-增量解析) 页的版本用法说明为准。
+> `parseIncremental`、`createIncrementalSession` 是正式公开的增量接入面。
+> 启发式策略仍会继续优化；版本升级时请关注 [增量解析](zh-CN-增量解析) 页的版本差异说明。
 
 | 导出                     | 签名                                                                                                                                   | 说明                      | 详情                 |
 |------------------------|--------------------------------------------------------------------------------------------------------------------------------------|-------------------------|--------------------|
 | parseIncremental         | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument`                                                         | 构建增量 structural 快照      | [增量解析](zh-CN-增量解析) |
-| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => { doc: IncrementalDocument; mode: "incremental" \| "full-fallback"; fallbackReason?: "INVALID_EDIT_RANGE" \| "NEW_SOURCE_LENGTH_MISMATCH" \| "EDIT_TEXT_MISMATCH" \| "UNKNOWN" \| "FULL_ONLY_STRATEGY" \| "AUTO_COOLDOWN" \| "AUTO_LARGE_EDIT" }; rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument }`              | 会话级增量 API（自动回退 + 自适应策略） | [增量解析](zh-CN-增量解析) |
+| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (...) => IncrementalSessionApplyResult; applyEditWithDiff: (...) => IncrementalSessionApplyWithDiffResult; rebuild: (...) => IncrementalDocument }`              | 会话级增量 API（自动回退 + 结构化 diff + 自适应策略） | [增量解析](zh-CN-增量解析) |
 
 ## 配置
 
@@ -96,6 +94,11 @@
 | IncrementalEdit                  | `session.applyEdit(...)` 的单次编辑描述符                                   | [增量解析](zh-CN-增量解析) |
 | IncrementalParseOptions          | 不含 `trackPositions` 的 `StructuralParseOptions`                      | [增量解析](zh-CN-增量解析) |
 | IncrementalSessionOptions        | `createIncrementalSession` 的自适应策略配置                                 | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionApplyResult | `applyEdit(...)` 的返回结果 | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionApplyWithDiffResult | `applyEditWithDiff(...)` 的返回结果 | [增量解析](zh-CN-增量解析) |
+| TokenDiffResult | 顶层 patch / unchangedRanges / 路径感知 `ops` / dirty span 组成的结构化 diff 结果 | [增量解析](zh-CN-增量解析) |
+
+> `TokenDiffPatch`、`TokenDiffUnchangedRange` 以及各个 diff op 细项类型不单独从 root 入口导出；如需类型，请从 `TokenDiffResult` 的字段推导。
 
 ### 类型收窄
 

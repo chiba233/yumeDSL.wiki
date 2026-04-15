@@ -4,12 +4,9 @@
 
 `parseStructural(...)` is already fast, but if you're building an editor, you really don't want to re-scan the entire document on every keystroke. This page covers the incremental structural cache API in `yume-dsl-rich-text` — it lets you reparse only the part that changed and reuse everything else.
 
-> 🚨🚨 **EXPERIMENTAL API — EXPECT BREAKAGE** 🚨🚨
->
-> `createIncrementalSession(...)` and `parseIncremental(...)`
-> are experimental. Signatures, behavior, and heuristics can change in any minor release.
->
-> **Always** keep a verified full-rebuild fallback path in production. Seriously.
+> `createIncrementalSession(...)` and `parseIncremental(...)` are now documented as supported public APIs.
+> Incremental heuristics and performance strategies will continue to evolve, but the session-first contract, result fields, and full-rebuild fallback semantics are part of the stable integration surface.
+> You should still pin versions in production and keep a verified full-rebuild fallback path.
 
 Under the hood, the incremental API maintains:
 
@@ -66,7 +63,482 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 }
 ```
 
-## Latest Version (1.2.4) — Copy/Paste Usage
+## Plain-English mental model: what `parseIncremental` and the session actually are
+
+If you're seeing this API for the first time, the signature can look heavier than it really is. Step back and think about the actual editor problem you're solving:
+
+1. you have a full document
+2. the user changed a small part of it
+3. you do not want to re-parse the entire thing every time
+4. but you also cannot afford to be wrong
+
+This API exists to solve exactly that, and it really only splits the job into two roles.
+
+### Role 1: `parseIncremental(...)` = “take an initial structural snapshot”
+
+It does three simple things:
+
+1. takes the full `source`
+2. runs one structural parse
+3. packages the result into a snapshot object `doc`
+
+That snapshot mainly contains:
+
+- `doc.source`: the full current text
+- `doc.tree`: the current structural tree
+- `doc.zones`: the partitioning data used for incremental reuse
+
+In plain English:
+
+> “Take the current document and capture one structural snapshot with positions and zone boundaries.”
+
+It does **not** manage future edits. It only builds the starting state.
+
+Another way to say it:
+
+- when a document is first opened, call it once
+- it turns the current full source into a structural cache
+- it does not keep watching future edits for you
+
+So do not think of `parseIncremental(...)` as “the incremental updater”.  
+It is much closer to:
+
+> “boot the incremental system and create the first snapshot”
+
+### Role 2: `createIncrementalSession(...)` = “hold that snapshot and keep applying edits”
+
+This API does not return a class. It is basically a **stateful function bundle**.
+
+If the phrase “closure-backed” feels too abstract, ignore the jargon and think of it this way:
+
+> “Inside, there is a variable like `currentDoc`. The returned methods just read it, advance it, diff it, or replace it.”
+
+So the session is quietly remembering:
+
+- the latest `source`
+- the latest `tree`
+- the latest `zones`
+
+Every edit you send to it is really saying:
+
+> “Please move your internal `currentDoc` forward to the next version.”
+
+The easiest mental model is:
+
+> “It keeps the current `doc` inside, then gives you four methods to read it, advance it, diff it, or rebuild it.”
+
+So the session is always holding “the latest structural snapshot”, and every new edit asks it to decide:
+
+- can this stay incremental?
+- should this rebuild from scratch instead?
+- do you also want a structural diff back?
+
+### A very practical mental model: the session is a document steward
+
+- `parseIncremental(...)`: build the first record
+- `getDocument()`: show me the current record
+- `applyEdit(...)`: advance the record by one edit
+- `applyEditWithDiff(...)`: advance the record and attach a change report
+- `rebuild(...)`: throw away the guesswork and rebuild the record from scratch
+
+It sounds a bit low-tech, but it matches how you actually integrate it.
+
+### What the 4 methods actually do
+
+#### `getDocument()`
+
+The simplest one: **return the snapshot the session is currently holding**.
+
+Use it when you need to:
+
+- read the latest `doc.source`
+- render / lint / inspect from the latest `doc.tree`
+- build `newSource` yourself if your editor only gave you the edit tuple
+
+It does **not** advance state. It only reads.
+
+Think:
+
+> “show me the current cache”
+
+#### `applyEdit(edit, newSource, options?)`
+
+This is the main entry point: **advance the snapshot, without asking for an explicit diff**.
+
+Plain-English version:
+
+> “Here is the old-text edit tuple, and here is the full updated text. Please move your internal snapshot forward to the new version.”  
+
+Its return value gives you:
+
+- `doc`: the updated snapshot
+- `mode`: whether it stayed incremental or fell back to full rebuild
+- `fallbackReason`: why it fell back, if it did
+
+For most editor integrations, this is all you need.
+
+One common question here is:
+
+> “If I already pass `newSource`, why do I also need `edit`?”
+
+Because those two pieces of information solve different problems:
+
+- `edit` tells the session **which region of the old document changed**
+- `newSource` tells the session **what the full new document now looks like**
+
+Together, they let the session:
+
+1. validate that the edit description is self-consistent
+2. reparse only the affected area when possible
+3. safely fall back to full rebuild when needed
+
+If you only gave `newSource`, it would be much harder to know where to focus the incremental work.  
+If you only gave `edit`, it would be much harder to verify that the final full document is actually the one you intended.
+
+#### `applyEditWithDiff(edit, newSource, options?)`
+
+This is the “same update, but also give me the structural diff” version of `applyEdit(...)`:
+
+- it still advances the session snapshot
+- it also returns `diff`
+
+Use it when you want to:
+
+- do partial UI refresh
+- sync structural changes into another cache
+- know exactly which structural regions changed on this edit
+
+If you do not need the diff, prefer `applyEdit(...)` and keep things simpler.
+
+Also note one very important semantic point:
+
+- `applyEdit(...)` advances the session
+- `applyEditWithDiff(...)` also advances the session
+
+The second one is **not** a “peek without committing” API.  
+It is still a real edit application — it just also gives you the structural diff.
+
+So if you want to inspect a diff without mutating your real session, do it on a separate temporary session.
+
+#### `rebuild(newSource, options?)`
+
+This one is exactly what it sounds like: **skip the incremental guesswork and rebuild a fresh snapshot from scratch**.
+
+Use it when:
+
+- you intentionally want a full rebuild
+- the external state changed so much that incremental reuse is not worth it
+- you want a manual reset / debugging / explicit fallback path
+
+In real integrations, keeping this explicit escape hatch is healthy engineering, not a failure.
+
+### The most practical integration advice
+
+If your only goal is to wire this into an editor:
+
+1. first load: call `parseIncremental(...)` once
+2. create a `session`
+3. call `session.applyEdit(...)` for normal edits
+4. switch to `session.applyEditWithDiff(...)` only when you truly need the structural diff
+
+Start with that mental model. Then come back to the exact signatures, result fields, fallback reasons, and internal heuristics later.
+
+### Even more bluntly: which API should you reach for?
+
+#### You just want the structural cache to stay current
+
+Use:
+
+```ts
+session.applyEdit(...)
+```
+
+#### You want the cache to stay current and you also need “what changed?”
+
+Use:
+
+```ts
+session.applyEditWithDiff(...)
+```
+
+#### You do not trust the current cache anymore, or the config changed a lot
+
+Use:
+
+```ts
+session.rebuild(...)
+```
+
+#### You are just opening the document and need the very first cache
+
+Use:
+
+```ts
+parseIncremental(...)
+```
+
+### The 3 most common misunderstandings
+
+#### Misunderstanding 1: `parseIncremental(...)` will keep tracking future edits for me
+
+It will not. It only creates the first snapshot.
+
+#### Misunderstanding 2: `getDocument()` gives me some historical immutable archive
+
+Not really. It gives you **the current snapshot held by the session right now**.
+
+#### Misunderstanding 3: `applyEditWithDiff(...)` is the more “official” version of `applyEdit(...)`
+
+It is not. It is simply the same state advancement plus an extra diff payload.  
+If you do not consume the diff, `applyEdit(...)` is still the simpler default.
+
+### Easy start: first explain `createIncrementalSession(...)` itself
+
+Before talking about the four returned methods, explain the factory itself:
+
+```ts
+const session = createIncrementalSession(
+  source,
+  options,
+  sessionOptions,
+);
+```
+
+#### When you use it
+
+- you are not parsing once; you want to keep accepting later edits
+- you are building an editor, live preview, IDE integration, or any long-lived document workflow
+- you do not want to manually carry the previous document snapshot around yourself
+
+#### What it does
+
+It does not give you “more parse data right away”. Its real job is:
+
+> **create a long-lived incremental session**
+
+That session keeps remembering the latest state of the document, and every later edit moves that state forward.
+
+#### Why it needs these parameters
+
+##### `source`
+
+Because the session must know what the current full document is before it can track later edits.
+
+##### `options?`
+
+Because the initial parse still needs parse configuration such as handlers or limits.
+
+##### `sessionOptions?`
+
+Because some controls are about session runtime behavior rather than parse tree meaning.
+
+#### What it returns
+
+It returns a session object with four methods:
+
+- `getDocument`
+- `applyEdit`
+- `applyEditWithDiff`
+- `rebuild`
+
+Now explain them one by one, separately.
+
+### `getDocument()`: when to use it, what it does, why it takes nothing, what it returns
+
+```ts
+const doc = session.getDocument();
+```
+
+#### When you use it
+
+- you want the latest `tree`
+- you want the latest `source`
+- you need the old source in order to build `newSource` yourself
+- you want to see which snapshot the session is currently holding
+
+#### What it does
+
+Its job is very simple:
+
+> **return the latest snapshot currently stored in the session**
+
+It does not parse, advance, or diff. It only reads current state.
+
+#### Why it takes no parameters
+
+Because you are not submitting a new edit here. You are only reading the snapshot the session already has.
+
+#### What it returns
+
+The current `IncrementalDocument`.
+
+#### Typical example
+
+```ts
+const previous = session.getDocument();
+const newSource =
+  previous.source.slice(0, startOffset) +
+  newText +
+  previous.source.slice(oldEndOffset);
+```
+
+### `applyEdit(...)`: when to use it, what it does, why it needs those inputs, what it returns
+
+```ts
+const result = session.applyEdit(
+  { startOffset, oldEndOffset, newText },
+  newSource,
+  options,
+);
+```
+
+#### When you use it
+
+- normal editing flow
+- after the user typed, deleted, pasted, or replaced text
+- you want to move the session to the next version
+- you do not need a separate structural diff payload
+
+#### What it does
+
+Its job is:
+
+> **move the session from the old version to the new version described by this edit**
+
+If incremental reuse is safe, it stays incremental.  
+If not, it falls back to a full rebuild — but still updates the session to the latest version.
+
+#### Why it needs `edit`
+
+Because the session needs to know which part of the old text changed, so it can focus incremental work on the affected area.
+
+#### Why it needs `newSource`
+
+Because the session also needs the final truth: what the full document looks like after the edit.
+
+#### Why it optionally needs `options?`
+
+Because sometimes you want this call to use slightly different parse settings without recreating the whole session.
+
+#### What it returns
+
+`IncrementalSessionApplyResult`, usually consumed through:
+
+- `doc`
+- `mode`
+- `fallbackReason`
+
+#### Typical example
+
+```ts
+const result = session.applyEdit(edit, newSource);
+
+render(result.doc.tree);
+updateOutline(result.doc.tree);
+```
+
+### `applyEditWithDiff(...)`: when to use it, what it does, why it needs those inputs, what it returns
+
+```ts
+const result = session.applyEditWithDiff(
+  { startOffset, oldEndOffset, newText },
+  newSource,
+  options,
+);
+```
+
+#### When you use it
+
+- you want the latest `doc`
+- and you also want to know which structures changed
+- for partial refresh, targeted invalidation, patching, or selective downstream updates
+
+#### What it does
+
+Its job is:
+
+> **advance the session to the next version and also return a structural diff**
+
+It is not just an inspection helper. It is still a real edit application.
+
+#### Why the inputs are the same as `applyEdit(...)`
+
+Because it is doing the same base job: turning the old version into the new version.  
+The extra diff is an additional output, not a different kind of edit submission.
+
+#### What it returns
+
+`IncrementalSessionApplyWithDiffResult`.
+
+In practical terms, that means:
+
+- everything you already get from `applyEdit(...)`
+- plus `diff`
+
+#### Typical example
+
+```ts
+const result = session.applyEditWithDiff(edit, newSource);
+
+refreshChangedPanels(result.diff);
+render(result.doc.tree);
+```
+
+#### Most important warning
+
+This is not “preview the diff without committing”.  
+Like `applyEdit(...)`, it really does advance the internal session state.
+
+### `rebuild(...)`: when to use it, what it does, why it needs those inputs, what it returns
+
+```ts
+const doc = session.rebuild(newSource, options);
+```
+
+#### When you use it
+
+- you explicitly want a full rebuild
+- the edit is so large that incremental reuse is not worth trusting
+- external config changed a lot
+- you want a manual reset path
+
+#### What it does
+
+Its job is:
+
+> **stop trying to reuse the old structure and rebuild a fresh snapshot from the new full source**
+
+#### Why it needs `newSource`
+
+Because it is rebuilding the new document, not the old one.
+
+#### Why it optionally needs `options?`
+
+Because rebuild still needs parse configuration, and this is a natural place to change it.
+
+#### What it returns
+
+A rebuilt `IncrementalDocument`.
+
+Unlike `applyEdit(...)`, it returns the snapshot directly rather than an apply-result wrapper.
+
+#### Typical example
+
+```ts
+const doc = session.rebuild(nextSource, { handlers });
+
+render(doc.tree);
+```
+
+### If you only remember one practical call order, remember this
+
+1. `parseIncremental(...)` — build the first snapshot
+2. `createIncrementalSession(...)` — create the long-lived session
+3. use `applyEdit(...)` for normal edits
+4. use `applyEditWithDiff(...)` when you need structural diff
+5. use `rebuild(...)` when you do not want incremental reuse
+
+## Latest Version (1.3.8) — Copy/Paste Usage
 
 Here's the pattern you'll want to copy:
 
@@ -94,6 +566,32 @@ const newSource = applyEdit(previous.source, startOffset, oldEndOffset, newText)
 const result = session.applyEdit({ startOffset, oldEndOffset, newText }, newSource);
 ```
 
+### Smallest usable version (copy this first)
+
+```ts
+const doc = parseIncremental(source, { handlers });
+
+const session = createIncrementalSession(doc.source, { handlers });
+
+const result = session.applyEdit(
+  { startOffset, oldEndOffset, newText },
+  nextSource,
+);
+
+render(result.doc.tree);
+```
+
+If you need partial refresh info, switch to:
+
+```ts
+const result = session.applyEditWithDiff(
+  { startOffset, oldEndOffset, newText },
+  nextSource,
+);
+
+renderIncrementally(result.diff, result.doc.tree);
+```
+
 ## API Overview
 
 ```ts
@@ -103,7 +601,7 @@ import {
 } from "yume-dsl-rich-text";
 ```
 
-### Exact signatures in current release (1.2.4)
+### Exact signatures in current release (1.3.8)
 
 ```ts
 parseIncremental(
@@ -121,19 +619,12 @@ createIncrementalSession(
     edit: IncrementalEdit,
     newSource: string,
     options?: IncrementalParseOptions,
-  ) => {
-    doc: IncrementalDocument;
-    mode: "incremental" | "full-fallback";
-    fallbackReason?:
-      | "INVALID_EDIT_RANGE"
-      | "NEW_SOURCE_LENGTH_MISMATCH"
-      | "EDIT_TEXT_MISMATCH"
-      | "UNKNOWN"
-      | "INTERNAL_FULL_REBUILD"
-      | "FULL_ONLY_STRATEGY"
-      | "AUTO_COOLDOWN"
-      | "AUTO_LARGE_EDIT";
-  };
+  ) => IncrementalSessionApplyResult; // expanded below
+  applyEditWithDiff: (
+    edit: IncrementalEdit,
+    newSource: string,
+    options?: IncrementalParseOptions,
+  ) => IncrementalSessionApplyWithDiffResult; // expanded below
   rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument;
 }
 ```
@@ -142,6 +633,80 @@ createIncrementalSession(
 |-----|-------------|---------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **recommended default** | Safe session API (`applyEdit` auto-fallback + adaptive strategy) |
 | `parseIncremental(source, options?)` | required | Build initial snapshot (`source`/`tree`/`zones`/`parseOptions`) |
+
+If you also need the structural diff for each edit, call:
+
+```ts
+const result = session.applyEditWithDiff({ startOffset, oldEndOffset, newText }, newSource);
+```
+
+`result.diff` contains:
+
+- `patches`: top-level token-index patches (possibly multiple segments)
+- `unchangedRanges`: top-level unchanged islands
+- `ops`: path-aware structural operations for nested `children` / `args` edits and scalar updates
+- `dirtySpanOld` / `dirtySpanNew`: source-coordinate dirty spans in old/new documents
+
+If precise diff refinement cannot be completed internally, `applyEditWithDiff(...)` conservatively falls back to a whole-tree replacement diff instead of leaving the session in a partially updated state.
+
+To keep the important details visible, here is the field-level expansion of those result types:
+
+```ts
+interface IncrementalSessionApplyResult {
+  doc: IncrementalDocument;
+  mode: "incremental" | "full-fallback";
+  fallbackReason?:
+    | "INVALID_EDIT_RANGE"
+    | "NEW_SOURCE_LENGTH_MISMATCH"
+    | "EDIT_TEXT_MISMATCH"
+    | "UNKNOWN"
+    | "INTERNAL_FULL_REBUILD"
+    | "FULL_ONLY_STRATEGY"
+    | "AUTO_COOLDOWN"
+    | "AUTO_LARGE_EDIT";
+}
+
+interface IncrementalSessionApplyWithDiffResult extends IncrementalSessionApplyResult {
+  diff: TokenDiffResult;
+}
+
+interface TokenDiffResult {
+  patches: Array<{
+    kind: "insert" | "remove" | "replace";
+    oldRange: { start: number; end: number };
+    newRange: { start: number; end: number };
+  }>;
+  unchangedRanges: Array<{
+    oldRange: { start: number; end: number };
+    newRange: { start: number; end: number };
+  }>;
+  ops: Array<
+    | {
+        kind: "splice";
+        path: Array<{ field: "root" | "children" | "args"; index: number }>;
+        field: "root" | "children" | "args";
+        oldRange: { start: number; end: number };
+        newRange: { start: number; end: number };
+        oldNodes: StructuralNode[];
+        newNodes: StructuralNode[];
+      }
+    | {
+        kind: "set-text" | "set-escape" | "set-raw-content";
+        path: Array<{ field: "root" | "children" | "args"; index: number }>;
+        oldValue: string;
+        newValue: string;
+      }
+    | {
+        kind: "set-implicit-inline-shorthand";
+        path: Array<{ field: "root" | "children" | "args"; index: number }>;
+        oldValue?: boolean;
+        newValue?: boolean;
+      }
+  >;
+  dirtySpanOld: { startOffset: number; endOffset: number };
+  dirtySpanNew: { startOffset: number; endOffset: number };
+}
+```
 
 A few things to keep in mind here:
 
@@ -189,6 +754,7 @@ The typical workflow looks like this:
 | `1.2.3` | Removed low-level updater exports, trimmed session-only types, moved options fingerprint to internal state | Public integration is session-first; rely on return-value inference |
 | `1.2.4` | Right-side zone reuse switched to lazy delta shifting (O(1) per zone); snapshot clone uses frozen fast-path; signature hashing switched to bounded sampling (first/last 32 chars); zone splitting for pure-inline documents (`softZoneNodeCap`); low-zone guard; internal refactoring | Head-of-file edit performance greatly improved; pure-inline documents now benefit from incremental; new optional session option `softZoneNodeCap` |
 | `1.2.5` | `cloneParseOptions` deferred until incremental path is confirmed; full-rebuild fallback reuses the already-built position tracker; `findDirtyRange` fused into a single pass (overlap detection and insertion-index search combined) | Reduced constant overhead on full-rebuild paths (saves one clone + one tracker build) |
+| `1.3.7` | Added `applyEditWithDiff(...)`; top-level diff now supports multiple unchanged islands; path-aware `ops` added internally; public exports trimmed to result-facing types | Callers can consume structural diffs directly without implementing their own tree diff; fine-grained diff fragment types are inferred from result fields |
 
 If you're on older docs or examples, always match your usage to the version you actually have installed.
 
@@ -401,13 +967,16 @@ import type {
   IncrementalDocument,
   IncrementalEdit,
   IncrementalParseOptions,
+  IncrementalSessionApplyResult,
+  IncrementalSessionApplyWithDiffResult,
   IncrementalSessionOptions,
+  TokenDiffResult,
 } from "yume-dsl-rich-text";
 ```
 
 ## Type Reference
 
-Only a small set of incremental types are exported from the public surface. The rest are designed to be inferred from `createIncrementalSession(...)` return types — this keeps the API surface small while preserving full type safety.
+Only a small set of incremental types are exported from the public surface. Session shapes should usually be inferred from `createIncrementalSession(...)`, and the fine-grained diff fragment types are intentionally not exported individually — infer them from `TokenDiffResult["ops"][number]`, `TokenDiffResult["patches"][number]`, and similar field lookups.
 
 In practice, you'll rarely need to declare any additional named session types because the session return values are inferred automatically.
 
@@ -526,3 +1095,16 @@ These are the knobs used by the `"auto"` strategy; see the defaults table above 
 - `doc`: the updated current snapshot after the call.
 - `mode`: `"incremental"` or `"full-fallback"`.
 - `fallbackReason`: present only when `mode === "full-fallback"`.
+
+### `applyEditWithDiff` result fields
+
+`applyEditWithDiff(...)` returns `IncrementalSessionApplyWithDiffResult`, which expands to:
+
+- `diff: TokenDiffResult`
+
+`TokenDiffResult` contains:
+
+- `patches`: top-level token-index patches, potentially split into multiple segments
+- `unchangedRanges`: top-level unchanged islands
+- `ops`: path-aware structural operations; most consumers can dispatch on `kind` directly without importing extra fragment types
+- `dirtySpanOld` / `dirtySpanNew`: old/new source-coordinate dirty spans

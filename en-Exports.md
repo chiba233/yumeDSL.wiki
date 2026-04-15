@@ -16,15 +16,13 @@ Complete export reference. For detailed documentation of each export, follow the
 
 ## Incremental Parsing
 
-> 🚨 Experimental surface:
-> `parseIncremental` and `createIncrementalSession`
-> may introduce breaking changes in minor releases.
-> Always pin version and follow the versioned usage notes in [Incremental Parsing](en-Incremental-Parsing).
+> `parseIncremental` and `createIncrementalSession` are the supported public incremental surface.
+> Heuristics may continue to evolve; check [Incremental Parsing](en-Incremental-Parsing) for version-specific behavior notes when upgrading.
 
 | Export | Signature | Description | Details |
 |--------|-----------|-------------|---------|
 | parseIncremental | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument` | Build an incremental structural snapshot | [Incremental Parsing](en-Incremental-Parsing) |
-| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions) => { doc: IncrementalDocument; mode: "incremental" \| "full-fallback"; fallbackReason?: "INVALID_EDIT_RANGE" \| "NEW_SOURCE_LENGTH_MISMATCH" \| "EDIT_TEXT_MISMATCH" \| "UNKNOWN" \| "FULL_ONLY_STRATEGY" \| "AUTO_COOLDOWN" \| "AUTO_LARGE_EDIT" }; rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument }` | Session-level incremental API with auto fallback and adaptive strategy | [Incremental Parsing](en-Incremental-Parsing) |
+| createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (...) => IncrementalSessionApplyResult; applyEditWithDiff: (...) => IncrementalSessionApplyWithDiffResult; rebuild: (...) => IncrementalDocument }` | Session-level incremental API with auto fallback, structural diff, and adaptive strategy | [Incremental Parsing](en-Incremental-Parsing) |
 
 ## Configuration
 
@@ -95,6 +93,11 @@ Complete export reference. For detailed documentation of each export, follow the
 | IncrementalEdit | Single edit descriptor for `session.applyEdit(...)` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalParseOptions | `StructuralParseOptions` without `trackPositions` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalSessionOptions | Adaptive strategy options for `createIncrementalSession` | [Incremental Parsing](en-Incremental-Parsing) |
+| IncrementalSessionApplyResult | Result returned by `applyEdit(...)` | [Incremental Parsing](en-Incremental-Parsing) |
+| IncrementalSessionApplyWithDiffResult | Result returned by `applyEditWithDiff(...)` | [Incremental Parsing](en-Incremental-Parsing) |
+| TokenDiffResult | Structured diff payload with top-level patches, unchanged ranges, path-aware `ops`, and dirty spans | [Incremental Parsing](en-Incremental-Parsing) |
+
+> `TokenDiffPatch`, `TokenDiffUnchangedRange`, and the individual diff-op fragment types are intentionally not exported from the root entry point; infer them from `TokenDiffResult` fields when needed.
 
 ### Type Narrowing
 
