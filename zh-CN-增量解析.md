@@ -812,7 +812,7 @@ const doc = parseIncremental(source, options);
 | `1.2.3` | 移除 low-level updater 公开导出，精简 session-only 类型，options 指纹改为内部状态                                                                          | 公共接入改为 session-first，调用方靠返回值推导类型                      |
 | `1.2.4` | 右侧 zone 复用改为惰性 delta 平移（O(1) per zone）；快照克隆引入 frozen 快路径；签名哈希改为有界采样（头尾各 32 字符）；纯 inline 文档 zone 切分（`softZoneNodeCap`）；低 zone 守卫；内部重构压缩 | 头部编辑性能大幅改善；纯 inline 文档增量可用；新增可选会话选项 `softZoneNodeCap` |
 | `1.2.5` | `cloneParseOptions` 延后到增量路径确认后执行；全量重建 fallback 复用已构建的 position tracker；`findDirtyRange` 改为单遍扫描（overlap 检测与插入点搜索合并）                     | full rebuild 路径常数开销减少（省一次 clone + 一次 tracker 构建）      |
-| `1.3.7` | 新增 `applyEditWithDiff(...)`；顶层 diff 支持多段稳定岛；内部加入路径感知 `ops`；公开导出面只保留结果类型                                                                | 调用方可以直接消费结构化 diff，不必手写树比较；细粒度 diff 片段类型改为从结果字段推导      |
+| `1.3.8` | 新增 `applyEditWithDiff(...)`；顶层 diff 支持多段稳定岛；内部加入路径感知 `ops`；公开导出面只保留结果类型                                                                | 调用方可以直接消费结构化 diff，不必手写树比较；细粒度 diff 片段类型改为从结果字段推导      |
 
 如果你手上有旧文档或历史示例，先确认本地装的版本再套用代码，免得对不上。
 
