@@ -699,6 +699,7 @@ const result = session.applyEditWithDiff({startOffset, oldEndOffset, newText}, n
 
 `result.diff` 里包含：
 
+- `isNoop`：当这次编辑没有产生结构 token 变化时为 `true`（`patches` 和 `ops` 都为空）。
 - `patches`：顶层 token-index patch 列表（可多段）。
 - `unchangedRanges`：顶层稳定岛范围。
 - `ops`：路径感知的结构化操作（如 nested `children` / `args` splice、`set-text`、`set-raw-content`）。
@@ -729,6 +730,7 @@ interface IncrementalSessionApplyWithDiffResult extends IncrementalSessionApplyR
 }
 
 interface TokenDiffResult {
+    isNoop: boolean;
     patches: Array<{
         kind: "insert" | "remove" | "replace";
         oldRange: { start: number; end: number };
@@ -939,6 +941,9 @@ if (result.mode === "full-fallback") {
 2. 在编辑器层把多段 patch 合并成一个大的 `(startOffset, oldEndOffset, newText)`，然后只调一次。
 
 建议优先选 1——出了问题定位起来容易得多，哪一步开始对不上一眼就能看出来。
+
+如果你的 UI 会缓存 diff 结果用于展示，尽量避免“按帧合并后只保留最后一条”的覆盖策略。同一帧里如果连发多次编辑，后一次
+`isNoop: true` 可能把前一次有意义的 diff 覆盖掉，表现成“diff 像是随机消失”。
 
 ## 与 `parseSlice`（token-walker）配合
 
@@ -1262,6 +1267,7 @@ inline 文档，这个参数决定了 zone 粒度，直接影响增量复用率�
 
 `TokenDiffResult` 的字段语义：
 
+- `isNoop`：这次编辑是否没有产生结构 token 变化（`patches` 和 `ops` 都为空）。
 - `patches`：顶层 token-index patch 列表，可能有多段。
 - `unchangedRanges`：顶层未变化区间，对应稳定岛。
 - `ops`：路径感知结构化操作。调用方通常只需要按 `kind` 分派即可；真要拿元素类型，优先写

@@ -661,6 +661,7 @@ const result = session.applyEditWithDiff({startOffset, oldEndOffset, newText}, n
 
 `result.diff` contains:
 
+- `isNoop`: `true` when this edit produced no structural token changes (`patches` and `ops` are both empty)
 - `patches`: top-level token-index patches (possibly multiple segments)
 - `unchangedRanges`: top-level unchanged islands
 - `ops`: path-aware structural operations for nested `children` / `args` edits and scalar updates
@@ -691,6 +692,7 @@ interface IncrementalSessionApplyWithDiffResult extends IncrementalSessionApplyR
 }
 
 interface TokenDiffResult {
+    isNoop: boolean;
     patches: Array<{
         kind: "insert" | "remove" | "replace";
         oldRange: { start: number; end: number };
@@ -912,6 +914,10 @@ The API processes one edit per call. If you have a batch of edits, there are two
 2. Merge the patches into a single large edit in the editor layer, then make one call.
 
 In practice, approach 1 is usually easier to debug.
+
+If your UI stores diff payloads for inspection, avoid frame-level overwrite coalescing (for example, "keep only the last
+diff in this animation frame"). In a single frame with multiple edits, that can overwrite a meaningful diff with a later
+`isNoop: true` result and look like "diff randomly disappeared".
 
 ## Pairing With `parseSlice` (Token Walker)
 
@@ -1167,6 +1173,7 @@ determines zone granularity and directly affects incremental reuse. Minimum effe
 
 `TokenDiffResult` contains:
 
+- `isNoop`: whether this edit produced no structural token changes (`patches` and `ops` are both empty)
 - `patches`: top-level token-index patches, potentially split into multiple segments
 - `unchangedRanges`: top-level unchanged islands
 - `ops`: path-aware structural operations; most consumers can dispatch on `kind` directly, and if you do need the element
