@@ -42,6 +42,7 @@ Handler helpers let you **register tags in bulk** — one line per tag.
 | `createSimpleInlineHandlers` | Pass a name array, get bulk inline wrappers                                                   | Simple tags like `["bold", "italic", "underline"]` that don't need params |
 | `createSimpleBlockHandlers`  | Same, but block form                                                                          | Simple block wrappers                                                     |
 | `createSimpleRawHandlers`    | Same, but raw form                                                                            | `["code", "math"]` — content that shouldn't be recursively parsed         |
+| Empty handler objects        | Declare tag names and rely on default materialization / fallback                              | Zero-cost declaration syntax for tags that only need implicit inline output |
 | `declareMultilineTags`       | **Does not create handlers** — just tells the parser which tags need line-break normalization | Only for tags that need special treatment (merges with auto-derivation)   |
 
 ---
@@ -151,6 +152,58 @@ Pass a tag-name array, get bulk inline handlers. Each one auto-unescapes child t
 const handlers = createSimpleInlineHandlers(["bold", "italic", "underline"]);
 // Equivalent to writing three { inline: (tokens, ctx) => ({ type: "bold", value: materializeTextTokens(tokens, ctx) }) }
 ```
+
+---
+
+## Standard implicit syntax: empty handler objects
+
+When you only want to declare that certain tag names exist, the shortest form is:
+
+```ts
+const handlers = {
+    bold: {},
+    italic: {},
+};
+```
+
+This means:
+
+- the tag names are registered
+- final output is delegated to the parser's default materialization / fallback logic
+- you did not explicitly define a fixed output shape
+- in practice, this gives you only the default **inline** output path
+
+Compared with `createSimpleInlineHandlers(...)`:
+
+| Form | Meaning |
+|------|---------|
+| `createSimpleInlineHandlers(["bold"])` | installs an explicit `inline` handler and always returns `{ type: "bold", value: materializedTokens }` |
+| `bold: {}` | only declares the tag name and relies on default materialization / fallback |
+
+Observed output shape:
+
+```ts
+parseRichText("$$bold(world)$$", {
+    handlers: {bold: {}},
+});
+// => [{ type: "bold", value: [{ type: "text", value: "world" }] }]
+
+parseRichText("$$code(js)%\nconst x = 1;\n%end$$", {
+    handlers: {code: {}},
+});
+// => [{ type: "text", value: "$$code(js)%\nconst x = 1;\n%end$$" }]
+
+parseRichText("$$info(note)*\nhello\n*end$$", {
+    handlers: {info: {}},
+});
+// => [{ type: "text", value: "$$info(note)*\nhello\n*end$$" }]
+```
+
+So:
+
+- the empty-object form is a recommended **zero-cost declaration syntax**
+- it does **not** auto-enable raw or block forms
+- if the same tag should support inline plus raw/block, write `inline` + `raw` / `block` explicitly
 
 ---
 
@@ -267,7 +320,7 @@ When auto-derivation doesn't match your needs:
 
 | Scenario                                                                                     | Action                                                                      |
 |----------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------|
-| Tag registered only with `createPassthroughTags`, but you know it will be used in block form | Declare manually                                                            |
+| Tag registered only with empty handler objects, but you know it will be used in block form   | Declare manually                                                            |
 | Tag renders as block-level but only has an inline handler — auto-derivation won't cover it   | Declare with `{ tag, forms: ["inline"] }`                                   |
 | Tag has both raw and block handlers, but you only want normalization in raw form             | Use `{ tag, forms: ["raw"] }` — overrides auto-derivation for that tag only |
 
@@ -310,4 +363,4 @@ Object form without `forms` defaults to `["raw", "block"]` (backward compatible)
 |---------------------------|--------------------------------------------|
 | `createPipeBlockHandlers` | `createPipeHandlers` with a `block` method |
 | `createPipeRawHandlers`   | `createPipeHandlers` with a `raw` method   |
-| `createPassthroughTags`   | Hand-written handlers / local helper (if you intentionally want the implicit fallback) |
+| `createPassthroughTags`   | Empty handler objects / local helper (if you intentionally want the implicit fallback) |

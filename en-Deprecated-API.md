@@ -41,7 +41,7 @@ Old way (implicit state)             New way (explicit)
 | `resetTokenIdSeed` | Yes | `DslContext.createId` | Yes | Module-level ID counter |
 | `createPipeBlockHandlers` | Yes | `createPipeHandlers` + `block` | No | Redundant |
 | `createPipeRawHandlers` | Yes | `createPipeHandlers` + `raw` | No | Redundant |
-| `createPassthroughTags` | Yes | Hand-written handlers / app-local helper | No | The library no longer recommends packaging implicit fallback as a public helper |
+| `createPassthroughTags` | Yes | Empty handler objects / app-local helper | No | The library no longer recommends packaging implicit fallback as a public helper |
 | `ParseOptions.mode` | N/A | Just remove it | No | Only one value |
 
 > **Note:** “Deprecated” here describes the **compatibility-layer semantics**, not whether every symbol is still available from
@@ -107,7 +107,7 @@ const handlers = createPipeHandlers({
 });
 ```
 
-### createPassthroughTags → hand-written handlers / local helper
+### createPassthroughTags → empty handler objects / local helper
 
 ```ts
 // Before
@@ -128,3 +128,10 @@ That means it is not equivalent to `createSimpleInlineHandlers`:
 - `createPassthroughTags` relies on implicit fallback
 
 If older code intentionally depends on that implicit fallback, the recommended migration is to keep that behavior in application code with a tiny local helper, or just write the empty handlers directly, instead of replacing it with a different library helper that carries different semantics.
+
+This is not a vague replacement. The actual behaviour is:
+
+- `bold: {}` gives inline form the default output shape: `{ type: tagName, value: materializedChildren }`
+- it does **not** auto-declare raw or block form
+- without `raw` / `block` methods, those forms still degrade back to source text
+- if the same tag should support inline plus raw/block, write `inline` + `raw` / `block` explicitly

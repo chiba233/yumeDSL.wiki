@@ -18,6 +18,7 @@ import {
     createSimpleInlineHandlers,
     createSimpleBlockHandlers,
     createSimpleRawHandlers,
+    declareMultilineTags,
 } from "yume-dsl-rich-text";
 
 const dsl = createParser({
@@ -26,8 +27,50 @@ const dsl = createParser({
         ...createSimpleBlockHandlers(["info", "warning"]),
         ...createSimpleRawHandlers(["code"]),
     },
+    blockTags: declareMultilineTags(["info", "warning", "code"]),
 });
 ```
+
+如果你只是想**零成本声明几个标签名**，也可以直接写空对象：
+
+```ts
+const dsl = createParser({
+    handlers: {
+        bold: {},
+        italic: {},
+        ...createSimpleBlockHandlers(["info", "warning"]),
+        ...createSimpleRawHandlers(["code"]),
+    },
+    blockTags: declareMultilineTags(["info", "warning", "code"]),
+});
+```
+
+- `bold: {}` / `italic: {}` 表示“注册这个标签名，但交给解析器默认 materialization / fallback 处理”
+- 这是库文档正式推荐的**标准隐式写法**，也是一种很适合入门场景的**零成本声明语法**
+- 如果你想固定产出形状（例如明确得到 `{type, value}`），再用 `createSimpleInlineHandlers(...)`
+
+实际行为可以直接理解成：
+
+```ts
+parseRichText("$$bold(world)$$", {
+    handlers: {bold: {}},
+});
+// => [{ type: "bold", value: [{ type: "text", value: "world" }] }]
+
+parseRichText("$$code(js)%\nconst x = 1;\n%end$$", {
+    handlers: {code: {}},
+});
+// => [{ type: "text", value: "$$code(js)%\nconst x = 1;\n%end$$" }]
+
+parseRichText("$$info(note)*\nhello\n*end$$", {
+    handlers: {info: {}},
+});
+// => [{ type: "text", value: "$$info(note)*\nhello\n*end$$" }]
+```
+
+- **空对象默认只覆盖 inline 这条路**：inline 会 fallback 成 `{ type: tagName, value: materializedChildren }`
+- **raw / block 不会因为写了空对象就自动启用**：没有 `raw` / `block` 方法时，这两种 form 仍然会降级回源码文本
+- **如果同名标签既要 inline，又要 raw/block**，请显式写出 `inline` + `raw` / `block`；不要指望 raw/block handler 会自动保留 inline
 
 用到了什么：
 
@@ -36,6 +79,13 @@ const dsl = createParser({
 | `createSimpleInlineHandlers` | inline handler（透传子 token） | `$$tag(content)$$`       |
 | `createSimpleBlockHandlers`  | block handler（递归解析内容）     | `$$tag(arg)* ... *end$$` |
 | `createSimpleRawHandlers`    | raw handler（原样捕获内容）       | `$$tag(arg)% ... %end$$` |
+| `declareMultilineTags`       | 块级标签的换行规范化                 | raw / block / inline     |
+
+另外一种常用写法：
+
+| 写法                          | 含义                                              | 适合什么场景                      |
+|-----------------------------|-------------------------------------------------|-----------------------------|
+| `bold: {}` / `italic: {}`  | 注册空 handler，交给默认 materialization / fallback | 只想声明标签存在、先零成本跑起来的 inline 标签 |
 
 ### 2. 解析
 

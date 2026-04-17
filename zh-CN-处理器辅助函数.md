@@ -41,6 +41,7 @@
 | `createSimpleInlineHandlers` | 传个名字数组，批量生成 inline 包装器                  | `["bold", "italic", "underline"]` 这种不需要参数的简单标签 |
 | `createSimpleBlockHandlers`  | 同上，但是 block 形式                          | 简单 block 包装器                                   |
 | `createSimpleRawHandlers`    | 同上，但是 raw 形式                            | `["code", "math"]` 这种内容不需要递归解析的                |
+| 空对象 handlers                | 直接声明标签名，交给默认 materialization / fallback | 只想零成本声明标签存在；这是推荐的标准隐式写法                       |
 | `declareMultilineTags`       | **不创建 handler**，只告诉解析器哪些标签要做换行规范化       | 只针对需要特殊处理的标签（和自动推导合并）                          |
 
 ---
@@ -153,6 +154,61 @@ const handlers = createSimpleInlineHandlers(["bold", "italic", "underline"]);
 
 ---
 
+## 标准隐式写法：空对象 handlers
+
+如果你并不需要显式写 `inline` / `block` / `raw` 回调，只是想声明“这些标签名存在”，最短写法就是直接写空对象：
+
+```ts
+const handlers = {
+    bold: {},
+    italic: {},
+};
+```
+
+这表示：
+
+- 标签名已注册
+- 最终产物交给解析器默认的 materialization / fallback 逻辑
+- 你没有显式指定固定输出形状
+- 它实际只给你一条**inline 默认输出路径**
+
+它和 `createSimpleInlineHandlers(...)` 的区别是：
+
+| 写法 | 语义 |
+|------|------|
+| `createSimpleInlineHandlers(["bold"])` | 显式安装 `inline` handler，固定产出 `{ type: "bold", value: materializedTokens }` |
+| `bold: {}` | 只声明标签名存在，依赖默认 materialization / fallback |
+
+这套空对象写法是文档正式推荐的**标准隐式写法**。`createPassthroughTags` 之所以被放进待弃用，是因为库不再想维护一个专门包装这层语义的 helper；
+但**空对象 handler 这种“零成本声明语法”本身仍然是推荐用法**。
+
+实际效果（基于代码和运行结果）：
+
+```ts
+parseRichText("$$bold(world)$$", {
+    handlers: {bold: {}},
+});
+// => [{ type: "bold", value: [{ type: "text", value: "world" }] }]
+
+parseRichText("$$code(js)%\nconst x = 1;\n%end$$", {
+    handlers: {code: {}},
+});
+// => [{ type: "text", value: "$$code(js)%\nconst x = 1;\n%end$$" }]
+
+parseRichText("$$info(note)*\nhello\n*end$$", {
+    handlers: {info: {}},
+});
+// => [{ type: "text", value: "$$info(note)*\nhello\n*end$$" }]
+```
+
+结论：
+
+- 空对象写法的默认输出只覆盖 **inline**
+- **raw / block 不会自动启用**，没有对应 handler 时仍然降级回源码文本
+- 如果同名标签既要支持 inline，又要支持 raw 或 block，请显式写 `inline` + `raw` / `block`
+
+---
+
 ## `createSimpleBlockHandlers(names)`
 
 ```ts
@@ -262,7 +318,7 @@ blockTags: declareMultilineTags([{tag: "center", forms: ["inline"]}])
 
 | 场景                                                 | 做法                                        |
 |----------------------------------------------------|-------------------------------------------|
-| 标签只用 `createPassthroughTags` 注册，但你知道它会以 block 形式使用 | 手动声明                                      |
+| 标签只用空对象 handlers 注册，但你知道它会以 block 形式使用             | 手动声明                                      |
 | 标签渲染为块级元素，但只注册了 inline handler——自动推导不会覆盖到它         | 用 `{ tag, forms: ["inline"] }` 声明         |
 | 标签同时有 raw 和 block handler，但你只想在 raw 形式下规范化         | 用 `{ tag, forms: ["raw"] }` — 只覆盖该标签的自动推导 |
 
@@ -305,4 +361,4 @@ blockTags: declareMultilineTags([
 |---------------------------|-----------------------------------|
 | `createPipeBlockHandlers` | `createPipeHandlers` + `block` 方法 |
 | `createPipeRawHandlers`   | `createPipeHandlers` + `raw` 方法   |
-| `createPassthroughTags`   | 手写 handlers / 本地 helper（如果你就是要保留隐式 fallback） |
+| `createPassthroughTags`   | 空对象 handlers / 本地 helper（如果你就是要保留隐式 fallback） |

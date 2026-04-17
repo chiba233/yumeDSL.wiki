@@ -42,7 +42,7 @@ handler 工厂也被更通用的替代了。
 | `resetTokenIdSeed`        | 是          | `DslContext.createId`                     | 是     | 模块级 ID 计数器 |
 | `createPipeBlockHandlers` | 是          | `createPipeHandlers` + `block`            | 否     | 冗余         |
 | `createPipeRawHandlers`   | 是          | `createPipeHandlers` + `raw`              | 否     | 冗余         |
-| `createPassthroughTags`   | 是          | 手写 handlers / 在应用侧维护本地 helper          | 否     | 不再推荐把隐式 fallback 包装成库级 helper |
+| `createPassthroughTags`   | 是          | 标准空对象 handlers 写法 / 在应用侧维护本地 helper | 否     | 不再推荐把隐式 fallback 包装成库级 helper |
 | `ParseOptions.mode`       | 不适用        | 直接删掉                                      | 否     | 只有一个值      |
 
 > **说明：** 这里的“已弃用”说的是**兼容层语义**，不代表它们都还能从 `import {...} from "yume-dsl-rich-text"` 取到。
@@ -106,7 +106,7 @@ const handlers = createPipeHandlers({
 });
 ```
 
-### createPassthroughTags → 手写 handlers / 本地 helper
+### createPassthroughTags → 标准空对象 handlers 写法 / 本地 helper
 
 ```ts
 // 之前
@@ -127,5 +127,24 @@ materialization / fallback 逻辑处理。
 - `createSimpleInlineHandlers` 会**显式**提供 `inline` handler，固定产出 `{type, value}`
 - `createPassthroughTags` 依赖的是**隐式 fallback**
 
-如果你的旧代码就是想继续保留这种隐式 fallback，推荐做法不是换成另一个库内 helper，而是**在业务侧自己维护一个很小的本地 helper**
-或直接手写这些空 handler。这样更清楚，也能明确表达“这里依赖的是默认 fallback，而不是显式 inline 语义”。
+如果你的旧代码就是想继续保留这种隐式 fallback，推荐做法不是换成另一个库内 helper，而是**直接手写这些空 handler**：
+
+```ts
+const handlers = {
+    bold: {},
+    italic: {},
+};
+```
+
+这不是“临时替代写法”，而是推荐的**标准隐式写法**：一种几乎零成本的声明语法，只表达“这个标签名存在，后续交给默认
+materialization / fallback 处理”。
+
+它的实际行为是：
+
+- `bold: {}` 这类空对象 handler 会让 inline form 走默认输出：`{ type: tagName, value: materializedChildren }`
+- 它**不会**自动声明 raw / block form；没有 `raw` / `block` 方法时，这两种 form 仍然会降级回源码文本
+- 如果同名标签要同时支持 inline 和 raw/block，请显式写出对应方法，不要指望空对象 fallback 自动补齐多形态
+
+换句话说，**待弃用的是 `createPassthroughTags` 这个 helper，不是空对象 handler 这种写法本身。**
+
+如果你更喜欢数组转对象的组织方式，也可以在业务侧维护一个很小的本地 helper；但库文档现在默认把上面的空对象写法视为标准用法。

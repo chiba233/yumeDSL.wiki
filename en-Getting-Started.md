@@ -18,6 +18,7 @@ import {
     createSimpleInlineHandlers,
     createSimpleBlockHandlers,
     createSimpleRawHandlers,
+    declareMultilineTags,
 } from "yume-dsl-rich-text";
 
 const dsl = createParser({
@@ -26,8 +27,50 @@ const dsl = createParser({
         ...createSimpleBlockHandlers(["info", "warning"]),
         ...createSimpleRawHandlers(["code"]),
     },
+    blockTags: declareMultilineTags(["info", "warning", "code"]),
 });
 ```
+
+If you only want to **declare a few tag names at near-zero cost**, empty handler objects are also a standard pattern:
+
+```ts
+const dsl = createParser({
+    handlers: {
+        bold: {},
+        italic: {},
+        ...createSimpleBlockHandlers(["info", "warning"]),
+        ...createSimpleRawHandlers(["code"]),
+    },
+    blockTags: declareMultilineTags(["info", "warning", "code"]),
+});
+```
+
+- `bold: {}` / `italic: {}` mean "register this tag name and leave the final output to the parser's default materialization / fallback"
+- this empty-object form is a **stable zero-cost declaration syntax**
+- if you want a fixed explicit output shape such as `{ type, value }`, use `createSimpleInlineHandlers(...)`
+
+Actual behaviour:
+
+```ts
+parseRichText("$$bold(world)$$", {
+    handlers: {bold: {}},
+});
+// => [{ type: "bold", value: [{ type: "text", value: "world" }] }]
+
+parseRichText("$$code(js)%\nconst x = 1;\n%end$$", {
+    handlers: {code: {}},
+});
+// => [{ type: "text", value: "$$code(js)%\nconst x = 1;\n%end$$" }]
+
+parseRichText("$$info(note)*\nhello\n*end$$", {
+    handlers: {info: {}},
+});
+// => [{ type: "text", value: "$$info(note)*\nhello\n*end$$" }]
+```
+
+- empty-object fallback only gives you the default **inline** output path
+- raw / block are **not** auto-enabled by `{}`; without `raw` / `block` methods they still degrade back to source text
+- if the same tag should support inline plus raw/block, write `inline` + `raw` / `block` explicitly
 
 What each helper does:
 
@@ -36,6 +79,7 @@ What each helper does:
 | `createSimpleInlineHandlers` | Inline handlers (pass through children) | `$$tag(content)$$` |
 | `createSimpleBlockHandlers` | Block handlers (recursively parse content) | `$$tag(arg)* ... *end$$` |
 | `createSimpleRawHandlers` | Raw handlers (capture content verbatim) | `$$tag(arg)% ... %end$$` |
+| `declareMultilineTags` | Block-level newline normalization | raw / block / inline |
 
 ### 2. Parse
 
