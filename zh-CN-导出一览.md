@@ -40,7 +40,10 @@
 
 | 导出                         | 签名                                                                                   | 说明                | 详情                       |
 |----------------------------|--------------------------------------------------------------------------------------|-------------------|--------------------------|
+| createPassthroughTags      | `(names: string[]) => Record<string, TagHandler>`                                    | 旧的直通标签辅助函数（已弃用）   | [处理器辅助函数](zh-CN-处理器辅助函数) |
 | createPipeHandlers         | `(definitions: Record<string, PipeHandlerDefinition>) => Record<string, TagHandler>` | 管道感知的多形式构建器       | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| createPipeBlockHandlers    | `(names: string[]) => Record<string, TagHandler>`                                    | `createPipeHandlers` 的 block 简写（已弃用） | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| createPipeRawHandlers      | `(names: string[]) => Record<string, TagHandler>`                                    | `createPipeHandlers` 的 raw 简写（已弃用）   | [处理器辅助函数](zh-CN-处理器辅助函数) |
 | createSimpleInlineHandlers | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 inline handler | [处理器辅助函数](zh-CN-处理器辅助函数) |
 | createSimpleBlockHandlers  | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 block handler  | [处理器辅助函数](zh-CN-处理器辅助函数) |
 | createSimpleRawHandlers    | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 raw handler    | [处理器辅助函数](zh-CN-处理器辅助函数) |
@@ -61,6 +64,15 @@
 | readEscapedSequence   | `(text: string, i: number, ctx?: DslContext \| SyntaxConfig) => [string \| null, number]` | 转义扫描器            | [处理器工具函数](zh-CN-处理器工具函数)       |
 | createToken           | `(token: TokenDraft, position?: SourceSpan, ctx?: DslContext \| CreateId) => TextToken`   | 从 draft 构建 token | [处理器工具函数](zh-CN-处理器工具函数)       |
 | createTokenGuard      | `<TMap>() => (token, type) => token is NarrowToken`                                       | 类型收窄守卫工厂         | [Token 结构](zh-CN-Token-结构#强类型) |
+| resetTokenIdSeed      | `() => void`                                                                               | 旧的全局 ID 计数器重置（已弃用） | [待弃用 API](zh-CN-待弃用-API)      |
+
+## 兼容上下文（已弃用）
+
+| 导出              | 签名                                             | 说明                     | 详情                       |
+|-----------------|------------------------------------------------|------------------------|--------------------------|
+| withSyntax      | `<T>(syntax, fn, suppressWarning?) => T`       | 旧的 ambient syntax 包装器   | [待弃用 API](zh-CN-待弃用-API) |
+| getSyntax       | `() => SyntaxConfig`                           | 读取 ambient syntax      | [待弃用 API](zh-CN-待弃用-API) |
+| withTagNameConfig | `<T>(tagName, fn, suppressWarning?) => T`    | 旧的 ambient tagName 包装器 | [待弃用 API](zh-CN-待弃用-API) |
 
 ## Token 遍历
 
@@ -108,6 +120,9 @@ root 入口导出**。这是刻意控制公开面：稳定接入面是 `TokenDif
 > type DiffRange = TokenDiffResult["unchangedRanges"][number];
 > type DiffOp = TokenDiffResult["ops"][number];
 > ```
+>
+> 同理，`IncrementalSession`、`IncrementalSessionApplyMode`、`IncrementalSessionFallbackReason` 当前也**不**从 root 入口导出；
+> 如果你需要会话对象类型，推荐直接从 `ReturnType<typeof createIncrementalSession>` 推导。
 
 ### 类型收窄
 

@@ -307,7 +307,7 @@ const session = createIncrementalSession(source, {handlers}, {
 | `switchToFullMultiplier` | `1.1` | If avg incremental time > avg full time × multiplier, switch to full-preferred cooldown |
 | `fullPreferenceCooldownEdits` | `12` | Number of edits to stay in full-preferred cooldown |
 | `softZoneNodeCap` | `64` | Soft zone split cap for pure-inline / low-breaker documents; smaller values create finer zones, larger values widen dirty windows |
-| `diffRefinementDepthCap` | `512` | Maximum nested structural-diff refinement depth used by `applyEditWithDiff` before degrading to coarse splice ops |
+| `diffRefinementDepthCap` | `64` | Maximum nested structural-diff refinement depth used by `applyEditWithDiff` before degrading to coarse splice ops |
 
 ### Diff refinement depth cap
 

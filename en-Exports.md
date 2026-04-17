@@ -39,7 +39,10 @@ Complete export reference. For detailed documentation of each export, follow the
 
 | Export | Signature | Description | Details |
 |--------|-----------|-------------|---------|
+| createPassthroughTags | `(names: string[]) => Record<string, TagHandler>` | Legacy passthrough tag helper (deprecated) | [Handler Helpers](en-Handler-Helpers) |
 | createPipeHandlers | `(definitions: Record<string, PipeHandlerDefinition>) => Record<string, TagHandler>` | Pipe-aware multi-form builder | [Handler Helpers](en-Handler-Helpers) |
+| createPipeBlockHandlers | `(names: string[]) => Record<string, TagHandler>` | Block shorthand over `createPipeHandlers` (deprecated) | [Handler Helpers](en-Handler-Helpers) |
+| createPipeRawHandlers | `(names: string[]) => Record<string, TagHandler>` | Raw shorthand over `createPipeHandlers` (deprecated) | [Handler Helpers](en-Handler-Helpers) |
 | createSimpleInlineHandlers | `(names: string[]) => Record<string, TagHandler>` | Bulk inline handlers | [Handler Helpers](en-Handler-Helpers) |
 | createSimpleBlockHandlers | `(names: string[]) => Record<string, TagHandler>` | Bulk block handlers | [Handler Helpers](en-Handler-Helpers) |
 | createSimpleRawHandlers | `(names: string[]) => Record<string, TagHandler>` | Bulk raw handlers | [Handler Helpers](en-Handler-Helpers) |
@@ -60,6 +63,15 @@ Complete export reference. For detailed documentation of each export, follow the
 | readEscapedSequence | `(text: string, i: number, ctx?: DslContext \| SyntaxConfig) => [string \| null, number]` | Escape scanner | [Handler Utilities](en-Handler-Utilities) |
 | createToken | `(token: TokenDraft, position?: SourceSpan, ctx?: DslContext \| CreateId) => TextToken` | Build token from draft | [Handler Utilities](en-Handler-Utilities) |
 | createTokenGuard | `<TMap>() => (token, type) => token is NarrowToken` | Type-narrowing guard factory | [Token Structure](en-Token-Structure#strong-typing) |
+| resetTokenIdSeed | `() => void` | Legacy global ID counter reset (deprecated) | [Deprecated API](en-Deprecated-API) |
+
+## Legacy Context (deprecated)
+
+| Export | Signature | Description | Details |
+|--------|-----------|-------------|---------|
+| withSyntax | `<T>(syntax, fn, suppressWarning?) => T` | Legacy ambient syntax wrapper | [Deprecated API](en-Deprecated-API) |
+| getSyntax | `() => SyntaxConfig` | Read ambient syntax | [Deprecated API](en-Deprecated-API) |
+| withTagNameConfig | `<T>(tagName, fn, suppressWarning?) => T` | Legacy ambient tagName wrapper | [Deprecated API](en-Deprecated-API) |
 
 ## Token Traversal
 
@@ -108,6 +120,10 @@ Complete export reference. For detailed documentation of each export, follow the
 > type DiffRange = TokenDiffResult["unchangedRanges"][number];
 > type DiffOp = TokenDiffResult["ops"][number];
 > ```
+>
+> Likewise, `IncrementalSession`, `IncrementalSessionApplyMode`, and `IncrementalSessionFallbackReason` are currently **not**
+> exported from the root entry point. When you need the session object type, prefer
+> `ReturnType<typeof createIncrementalSession>`.
 
 ### Type Narrowing
 

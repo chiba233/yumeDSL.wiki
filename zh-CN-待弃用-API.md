@@ -3,6 +3,7 @@
 [Vue 3 渲染](zh-CN-Vue-3-渲染) | [首页](Home)
 
 核心解析 API 是稳定的。下面列的是一些**正在过渡**的工具函数和环境状态 API。
+其中大部分仍然从包主入口导出；`withCreateId` 则只作为兼容辅助存在于深路径模块里，并**不**从 root 入口导出。
 
 ---
 
@@ -32,17 +33,22 @@ handler 工厂也被更通用的替代了。
 
 ## 已弃用列表
 
-| 已弃用                       | 用这个替代                                     | 会发警告？ | 为什么弃用      |
-|---------------------------|-------------------------------------------|-------|------------|
-| `withSyntax`              | `DslContext` / `createParser({ syntax })` | 是     | 模块级隐式状态    |
-| `getSyntax`               | `DslContext`                              | 是     | 同上         |
-| `withTagNameConfig`       | `ParseOptions.tagName`                    | 是     | 同上         |
-| `withCreateId`            | `DslContext`                              | 是     | 同上         |
-| `resetTokenIdSeed`        | `DslContext.createId`                     | 是     | 模块级 ID 计数器 |
-| `createPipeBlockHandlers` | `createPipeHandlers` + `block`            | 否     | 冗余         |
-| `createPipeRawHandlers`   | `createPipeHandlers` + `raw`              | 否     | 冗余         |
-| `createPassthroughTags`   | `createSimpleInlineHandlers`              | 否     | 命名不清晰      |
-| `ParseOptions.mode`       | 直接删掉                                      | 否     | 只有一个值      |
+| 已弃用                       | root 入口导出？ | 用这个替代                                     | 会发警告？ | 为什么弃用      |
+|---------------------------|------------|-------------------------------------------|-------|------------|
+| `withSyntax`              | 是          | `DslContext` / `createParser({ syntax })` | 是     | 模块级隐式状态    |
+| `getSyntax`               | 是          | `DslContext`                              | 是     | 同上         |
+| `withTagNameConfig`       | 是          | `ParseOptions.tagName`                    | 是     | 同上         |
+| `withCreateId`            | 否          | `DslContext`                              | 是     | 同上；仅深路径兼容  |
+| `resetTokenIdSeed`        | 是          | `DslContext.createId`                     | 是     | 模块级 ID 计数器 |
+| `createPipeBlockHandlers` | 是          | `createPipeHandlers` + `block`            | 否     | 冗余         |
+| `createPipeRawHandlers`   | 是          | `createPipeHandlers` + `raw`              | 否     | 冗余         |
+| `createPassthroughTags`   | 是          | `createSimpleInlineHandlers`              | 否     | 命名不清晰      |
+| `ParseOptions.mode`       | 不适用        | 直接删掉                                      | 否     | 只有一个值      |
+
+> **说明：** 这里的“已弃用”说的是**兼容层语义**，不代表它们都还能从 `import {...} from "yume-dsl-rich-text"` 取到。
+> 当前主入口仍导出的兼容 API 是：`withSyntax`、`getSyntax`、`withTagNameConfig`、`resetTokenIdSeed`、
+> `createPipeBlockHandlers`、`createPipeRawHandlers`、`createPassthroughTags`。
+> `withCreateId` 仍存在于实现里并会发弃用警告，但它不是 root 入口公开导出。
 
 ---
 

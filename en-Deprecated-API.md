@@ -3,6 +3,7 @@
 [Vue 3 Rendering](en-Vue-3-Rendering) | [Home](Home)
 
 Core parsing API is stable. The items below are **transitional** utility and ambient-state APIs.
+Most of them are still exported from the package root; `withCreateId` only survives as a compatibility helper in a deep module path and is **not** exported from the root entry point.
 
 ---
 
@@ -31,17 +32,24 @@ Old way (implicit state)             New way (explicit)
 
 ## Deprecated list
 
-| Deprecated | Use instead | Warns? | Why deprecated |
-|-----------|------------|--------|---------------|
-| `withSyntax` | `DslContext` / `createParser({ syntax })` | Yes | Module-level implicit state |
-| `getSyntax` | `DslContext` | Yes | Same |
-| `withTagNameConfig` | `ParseOptions.tagName` | Yes | Same |
-| `withCreateId` | `DslContext` | Yes | Same |
-| `resetTokenIdSeed` | `DslContext.createId` | Yes | Module-level ID counter |
-| `createPipeBlockHandlers` | `createPipeHandlers` + `block` | No | Redundant |
-| `createPipeRawHandlers` | `createPipeHandlers` + `raw` | No | Redundant |
-| `createPassthroughTags` | `createSimpleInlineHandlers` | No | Unclear naming |
-| `ParseOptions.mode` | Just remove it | No | Only one value |
+| Deprecated | Exported from root? | Use instead | Warns? | Why deprecated |
+|-----------|---------------------|------------|--------|---------------|
+| `withSyntax` | Yes | `DslContext` / `createParser({ syntax })` | Yes | Module-level implicit state |
+| `getSyntax` | Yes | `DslContext` | Yes | Same |
+| `withTagNameConfig` | Yes | `ParseOptions.tagName` | Yes | Same |
+| `withCreateId` | No | `DslContext` | Yes | Same; deep-path compatibility only |
+| `resetTokenIdSeed` | Yes | `DslContext.createId` | Yes | Module-level ID counter |
+| `createPipeBlockHandlers` | Yes | `createPipeHandlers` + `block` | No | Redundant |
+| `createPipeRawHandlers` | Yes | `createPipeHandlers` + `raw` | No | Redundant |
+| `createPassthroughTags` | Yes | `createSimpleInlineHandlers` | No | Unclear naming |
+| `ParseOptions.mode` | N/A | Just remove it | No | Only one value |
+
+> **Note:** “Deprecated” here describes the **compatibility-layer semantics**, not whether every symbol is still available from
+> `import {...} from "yume-dsl-rich-text"`.
+> The compatibility APIs still exported from the root entry point are:
+> `withSyntax`, `getSyntax`, `withTagNameConfig`, `resetTokenIdSeed`,
+> `createPipeBlockHandlers`, `createPipeRawHandlers`, and `createPassthroughTags`.
+> `withCreateId` still exists internally and still warns, but it is not part of the root public export surface.
 
 ---
 

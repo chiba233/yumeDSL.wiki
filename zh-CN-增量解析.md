@@ -302,7 +302,7 @@ const session = createIncrementalSession(source, {handlers}, {
 | `switchToFullMultiplier` | `1.1` | 若增量平均耗时 > 全量平均耗时 × 倍率，切入全量优先冷却 |
 | `fullPreferenceCooldownEdits` | `12` | 冷却窗口编辑次数 |
 | `softZoneNodeCap` | `64` | 纯 inline / 低 breaker 文档的软 zone 切分上限；越小 zone 越细，越大脏窗越宽 |
-| `diffRefinementDepthCap` | `512` | `applyEditWithDiff` 的嵌套结构 diff 细化最大深度，超过后降级为较粗粒度 splice |
+| `diffRefinementDepthCap` | `64` | `applyEditWithDiff` 的嵌套结构 diff 细化最大深度，超过后降级为较粗粒度 splice |
 
 ### diff 细化深度上限
 
