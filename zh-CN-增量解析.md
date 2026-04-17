@@ -330,6 +330,7 @@ const withDiff = session.applyEditWithDiff(
 - 非法值会被归一化为默认值。
 - `maxComparedNodes` / `maxAnchorCandidates` / `maxOps` / `maxSubtreeNodes` / `maxMilliseconds`
   共同构成默认 diff 硬预算：目标是“常态尽量细，超限立刻粗化”，而不是在任何输入上继续追求最小 patch。
+- 当 session 这次编辑实际走的是增量路径时，`applyEditWithDiff(...)` 会先复用增量 dirty zone 的源区间，只在这段 root window 内做精细 diff；dirty window 外直接按稳定区处理，不再对整棵 root tree 做细化。
 
 | Diff 选项 | 默认值 | 作用 |
 |-----------|--------|------|
