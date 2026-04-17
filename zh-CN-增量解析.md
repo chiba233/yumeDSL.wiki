@@ -564,7 +564,21 @@ export type IncrementalParseOptions = Omit<
 >;
 ```
 
-`trackPositions` 在增量路径会被内部强制开启。`baseOffset` / `tracker` 是增量切片更新的内部参数。
+它和 `StructuralParseOptions` 几乎一样，只是去掉了增量内部自己管理的三个字段。实际可用的字段：
+
+| 字段 | 来源 | 说明 |
+|------|------|------|
+| `handlers` | `ParserBaseOptions` | 标签处理器映射（保持引用稳定可提升增量命中率） |
+| `allowForms` | `ParserBaseOptions` | 允许的标签形式（`inline` / `raw` / `block`） |
+| `implicitInlineShorthand` | `ParserBaseOptions` | 隐式 inline 简写开关 |
+| `depthLimit` | `ParserBaseOptions` | 最大嵌套深度（默认 50） |
+| `syntax` | `ParserBaseOptions` | 自定义 DSL 语法标记 |
+| `tagName` | `ParserBaseOptions` | 自定义标签名字符规则 |
+| ~~`trackPositions`~~ | 被 Omit | 增量路径内部强制开启，不可覆盖 |
+| ~~`baseOffset`~~ | 被 Omit | 增量切片更新的内部参数 |
+| ~~`tracker`~~ | 被 Omit | 增量切片更新的内部参数 |
+
+也就是说，如果你已经会用 `parseStructural` 的 options，那 `createIncrementalSession` 的 options 参数直接把同一个对象传进去就行——被 Omit 的字段传了也会被忽略（TypeScript 类型层面会报错，但语义上不影响）。
 
 ### `IncrementalSessionOptions`
 

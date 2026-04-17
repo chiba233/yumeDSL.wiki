@@ -571,7 +571,21 @@ export type IncrementalParseOptions = Omit<
 >;
 ```
 
-`trackPositions` is always forced on for incremental paths. `baseOffset` / `tracker` are internal to incremental slicing.
+It is nearly identical to `StructuralParseOptions`, minus three fields managed internally by the incremental engine. Available fields:
+
+| Field | Inherited from | Purpose |
+|-------|---------------|---------|
+| `handlers` | `ParserBaseOptions` | Tag handler map (keep references stable for better incremental reuse) |
+| `allowForms` | `ParserBaseOptions` | Allowed tag forms (`inline` / `raw` / `block`) |
+| `implicitInlineShorthand` | `ParserBaseOptions` | Implicit inline shorthand toggle |
+| `depthLimit` | `ParserBaseOptions` | Maximum nesting depth (default 50) |
+| `syntax` | `ParserBaseOptions` | Custom DSL syntax tokens |
+| `tagName` | `ParserBaseOptions` | Custom tag-name character rules |
+| ~~`trackPositions`~~ | Omitted | Forced on internally, cannot be overridden |
+| ~~`baseOffset`~~ | Omitted | Internal to incremental slice updates |
+| ~~`tracker`~~ | Omitted | Internal to incremental slice updates |
+
+In practice, if you already have an options object for `parseStructural`, you can pass the same object to `createIncrementalSession` — the omitted fields are ignored internally (TypeScript will flag them at the type level, but semantically they have no effect).
 
 ### `IncrementalSessionOptions`
 
