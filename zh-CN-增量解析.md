@@ -32,6 +32,11 @@
 **推荐做法：** 用 `createIncrementalSession(...)` 创建一个会话，之后每次编辑调 `session.applyEdit(...)`
 。它会在保证语义正确的前提下尽量走增量，实在不行就自动降级全量——你不用操心。
 
+先用人话理解：
+
+- `createIncrementalSession(...)`：日常默认入口（推荐）。
+- `parseIncremental(...)`：可选的 low-level 启动工具（只有你要手动持有“初始快照对象”时才需要）。
+
 下面的例子假设你的编辑器已经能提供三元组 `(startOffset, oldEndOffset, newText)` 以及编辑后的完整 `newSource`：
 
 ```ts
@@ -85,7 +90,7 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 
 这套 API 本质上就是在帮你做这四件事，而且只拆成了两个角色。
 
-### 角色 1：`parseIncremental(...)` = “拍一张初始结构快照”
+### 角色 1（可选 low-level）：`parseIncremental(...)` = “拍一张初始结构快照”
 
 它做的事很简单：
 
@@ -107,7 +112,7 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 
 换句话说：
 
-- 你刚打开一篇文档时，先调它一次
+- 当你明确想手动持有“初始快照对象”时再调它
 - 它帮你把“当前全文长什么样”整理成一份结构缓存
 - 后面编辑怎么推进，不归它管
 
@@ -576,8 +581,8 @@ render(doc.tree);
 
 ### 最后只记住这一条实际调用顺序
 
-1. `parseIncremental(...)`：第一次建快照
-2. `createIncrementalSession(...)`：建长期会话
+1. `createIncrementalSession(...)`：建长期会话（默认）
+2. `parseIncremental(...)`：仅 low-level / 手动快照场景
 3. 平时用 `applyEdit(...)`
 4. 需要结构 diff 时改用 `applyEditWithDiff(...)`
 5. 不想走增量时用 `rebuild(...)`
@@ -615,9 +620,7 @@ const result = session.applyEdit({startOffset, oldEndOffset, newText}, newSource
 ### 最短上手版（不想看原理就抄这个）
 
 ```ts
-const doc = parseIncremental(source, {handlers});
-
-const session = createIncrementalSession(doc.source, {handlers});
+const session = createIncrementalSession(source, {handlers});
 
 const result = session.applyEdit(
     {startOffset, oldEndOffset, newText},
@@ -651,21 +654,15 @@ import {
 
 ```ts
 parseIncremental(
-    source
-:
-string,
-    options ? : IncrementalParseOptions,
-):
-IncrementalDocument
+    source: string,
+    options?: IncrementalParseOptions,
+): IncrementalDocument
 
 createIncrementalSession(
-    source
-:
-string,
-    options ? : IncrementalParseOptions,
-    sessionOptions ? : IncrementalSessionOptions,
-):
-{
+    source: string,
+    options?: IncrementalParseOptions,
+    sessionOptions?: IncrementalSessionOptions,
+): {
     getDocument: () => IncrementalDocument;
     applyEdit: (
         edit: IncrementalEdit,
@@ -772,9 +769,10 @@ interface TokenDiffResult {
 - `newSource` 必须是编辑后的整篇文本——这个 API 不会帮你把 edit 应用上去。
 - `sessionOptions.strategy` 支持 `"auto"`（默认）、`"incremental-only"`、`"full-only"`。
 
-## `parseIncremental(...)` 契约（你可以依赖什么）
+## `parseIncremental(...)` 契约（low-level 手动启动）
 
-`parseIncremental(source, options?)` 是整个增量流程的起点——你可以把它理解成"初始快照构建器"。
+`parseIncremental(source, options?)` 是 low-level 的“初始快照构建器”。
+常规编辑器接入请直接用 `createIncrementalSession(...)`。
 
 ```ts
 const doc = parseIncremental(source, options);
@@ -795,11 +793,10 @@ const doc = parseIncremental(source, options);
 - 所以你每次传一个新的 `options` 对象进来，只要行为等价，就不会触发全量回退。
 - 只要在 `applyEdit(...)` 里传了 `options`，会话会捕获并继承这次传入的快照。
 
-推荐的用法：
+推荐分层：
 
-1. 首次加载文档时调一次 `parseIncremental(...)`。
-2. 把返回的 `doc` 当作结构缓存的基线。
-3. 后续每次编辑通过 `createIncrementalSession(...).applyEdit(...)` 安全地推进缓存。
+1. 默认：直接 `createIncrementalSession(...)`，让 session 接管快照生命周期。
+2. low-level：只有你明确要把初始快照作为独立数据对象使用时，再手动调 `parseIncremental(...)`。
 
 ## 版本差异（增量 API）
 

@@ -36,6 +36,11 @@ The recommended approach: create a session with `createIncrementalSession(...)` 
 each edit. The session guarantees correctness — it'll take the incremental fast path when it can, and silently fall back
 to a full rebuild when it can't.
 
+Plain-English version:
+
+- `createIncrementalSession(...)` = default daily API (recommended).
+- `parseIncremental(...)` = optional low-level bootstrap API (only when you intentionally manage the first snapshot yourself).
+
 ```ts
 import {createParser} from "yume-dsl-rich-text";
 import {createIncrementalSession} from "yume-dsl-rich-text";
@@ -78,7 +83,7 @@ about the actual editor problem you're solving:
 
 This API exists to solve exactly that, and it really only splits the job into two roles.
 
-### Role 1: `parseIncremental(...)` = “take an initial structural snapshot”
+### Role 1 (optional low-level): `parseIncremental(...)` = “take an initial structural snapshot”
 
 It does three simple things:
 
@@ -100,7 +105,7 @@ It does **not** manage future edits. It only builds the starting state.
 
 Another way to say it:
 
-- when a document is first opened, call it once
+- call it when you intentionally want to own the initial snapshot as data
 - it turns the current full source into a structural cache
 - it does not keep watching future edits for you
 
@@ -541,8 +546,8 @@ render(doc.tree);
 
 ### If you only remember one practical call order, remember this
 
-1. `parseIncremental(...)` — build the first snapshot
-2. `createIncrementalSession(...)` — create the long-lived session
+1. `createIncrementalSession(...)` — create the long-lived session (default)
+2. `parseIncremental(...)` — only for low-level/manual snapshot workflows
 3. use `applyEdit(...)` for normal edits
 4. use `applyEditWithDiff(...)` when you need structural diff
 5. use `rebuild(...)` when you do not want incremental reuse
@@ -579,9 +584,7 @@ const result = session.applyEdit({startOffset, oldEndOffset, newText}, newSource
 ### Smallest usable version (copy this first)
 
 ```ts
-const doc = parseIncremental(source, {handlers});
-
-const session = createIncrementalSession(doc.source, {handlers});
+const session = createIncrementalSession(source, {handlers});
 
 const result = session.applyEdit(
     {startOffset, oldEndOffset, newText},
@@ -615,21 +618,15 @@ import {
 
 ```ts
 parseIncremental(
-    source
-:
-string,
-    options ? : IncrementalParseOptions,
-):
-IncrementalDocument
+    source: string,
+    options?: IncrementalParseOptions,
+): IncrementalDocument
 
 createIncrementalSession(
-    source
-:
-string,
-    options ? : IncrementalParseOptions,
-    sessionOptions ? : IncrementalSessionOptions,
-):
-{
+    source: string,
+    options?: IncrementalParseOptions,
+    sessionOptions?: IncrementalSessionOptions,
+): {
     getDocument: () => IncrementalDocument;
     applyEdit: (
         edit: IncrementalEdit,
@@ -735,10 +732,10 @@ A few things to keep in mind here:
 - `newSource` must be the full updated text — the API doesn't apply edits for you.
 - `sessionOptions.strategy` supports `"auto"` (default), `"incremental-only"`, and `"full-only"`.
 
-## `parseIncremental(...)` Contract (what you can rely on)
+## `parseIncremental(...)` Contract (low-level manual bootstrap)
 
-`parseIncremental(source, options?)` is your entry point for building the initial snapshot that powers incremental
-workflows.
+`parseIncremental(source, options?)` is the low-level entry point for manually building an initial snapshot.
+For normal editor integration, prefer `createIncrementalSession(...)` directly.
 
 ```ts
 const doc = parseIncremental(source, options);
@@ -760,11 +757,10 @@ How `options` behaves:
 - Re-passing a new `options` object with behavior-equivalent values won't force a full rebuild.
 - When `options` are provided to `applyEdit(...)`, the session still captures and carries that snapshot forward.
 
-The typical workflow looks like this:
+Typical usage split:
 
-1. Call `parseIncremental(...)` once for your initial snapshot.
-2. Keep the returned `doc` as your source-of-truth cache.
-3. Use `createIncrementalSession(...).applyEdit(...)` to advance that cache safely per edit.
+1. Recommended default: start with `createIncrementalSession(...)` and let the session own the snapshot lifecycle.
+2. Low-level/manual path: call `parseIncremental(...)` when you explicitly want the initial snapshot object as standalone data.
 
 ## Version Differences (incremental API)
 
