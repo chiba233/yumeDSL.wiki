@@ -253,6 +253,41 @@ interface TokenDiffResult {
 | `"incremental-only"` | 优先走增量，仅在底层更新失败时回退全量 |
 | `"full-only"` | 始终全量重建，`fallbackReason` 固定为 `FULL_ONLY_STRATEGY` |
 
+策略在 `createIncrementalSession` 的第三个参数 `sessionOptions` 中设置：
+
+```ts
+// 始终全量（调试 / 基线对比）
+const session = createIncrementalSession(source, {handlers}, {
+    strategy: "full-only",
+});
+
+// 始终优先增量，只在底层失败时回退
+const session = createIncrementalSession(source, {handlers}, {
+    strategy: "incremental-only",
+});
+```
+
+`sessionOptions` 的所有字段都是可选的，未传的字段使用默认值。只想调整 auto 策略中的个别参数时，只传你要覆盖的那几个就行，其余保持默认：
+
+```ts
+// auto 策略（默认），但把大编辑阈值放宽到 40%
+const session = createIncrementalSession(source, {handlers}, {
+    maxEditRatioForIncremental: 0.4,
+});
+
+// auto 策略，缩短冷却窗口
+const session = createIncrementalSession(source, {handlers}, {
+    fullPreferenceCooldownEdits: 6,
+});
+
+// 同时调多个
+const session = createIncrementalSession(source, {handlers}, {
+    maxEditRatioForIncremental: 0.4,
+    fullPreferenceCooldownEdits: 6,
+    softZoneNodeCap: 128,
+});
+```
+
 ### Auto 策略默认值
 
 | 选项 | 默认值 | 作用 |

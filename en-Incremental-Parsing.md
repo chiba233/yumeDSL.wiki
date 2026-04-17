@@ -257,6 +257,41 @@ whole-tree replacement diff instead of leaving the session in a partially update
 | `"incremental-only"` | Always attempts incremental update first; falls back to full only on failure |
 | `"full-only"` | Always does a full rebuild; `fallbackReason` is `FULL_ONLY_STRATEGY` |
 
+Strategy is set via the third parameter `sessionOptions` of `createIncrementalSession`:
+
+```ts
+// always full rebuild (debugging / baseline comparison)
+const session = createIncrementalSession(source, {handlers}, {
+    strategy: "full-only",
+});
+
+// always attempt incremental first, fall back only on failure
+const session = createIncrementalSession(source, {handlers}, {
+    strategy: "incremental-only",
+});
+```
+
+All `sessionOptions` fields are optional — unspecified fields use their defaults. To tweak individual auto-strategy parameters, pass only the ones you want to override:
+
+```ts
+// auto strategy (default), but raise the large-edit threshold to 40%
+const session = createIncrementalSession(source, {handlers}, {
+    maxEditRatioForIncremental: 0.4,
+});
+
+// auto strategy, shorter cooldown window
+const session = createIncrementalSession(source, {handlers}, {
+    fullPreferenceCooldownEdits: 6,
+});
+
+// override multiple at once
+const session = createIncrementalSession(source, {handlers}, {
+    maxEditRatioForIncremental: 0.4,
+    fullPreferenceCooldownEdits: 6,
+    softZoneNodeCap: 128,
+});
+```
+
 ### Auto-policy defaults
 
 | Option | Default | Effect |
