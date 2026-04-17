@@ -29,6 +29,7 @@
 - [React Rendering](en-React-Rendering)
 - [Exports](en-Exports)
 - [Deprecated API](en-Deprecated-API)
+- [Version Semantics Notes](en-Version-Semantics)
 - [Contributing](en-Contributing)
 - [Security](en-Security)
 
@@ -58,6 +59,7 @@
 - [Vue 3 渲染](zh-CN-Vue-3-渲染)
 - [React 渲染](zh-CN-React-渲染)
 - [导出一览](zh-CN-导出一览)
+- [版本语义说明](zh-CN-版本语义说明)
 - [待弃用 API](zh-CN-待弃用-API)
 - [贡献指南](zh-CN-贡献指南)
 - [安全策略](zh-CN-安全策略)

@@ -83,14 +83,15 @@ checks, incremental parsing, and type checking. Run `pnpm run test:coverage` to 
 
 ### Integration & Reference
 
-| Page                                  | Description                           |
-|---------------------------------------|---------------------------------------|
-| [Vue 3 Rendering](en-Vue-3-Rendering) | Drop-in recursive Vue 3 component     |
-| [React Rendering](en-React-Rendering) | Drop-in recursive React component     |
-| [Exports](en-Exports)                 | Complete export table with links      |
-| [Deprecated API](en-Deprecated-API)   | Migration guide for transitional APIs |
-| [Contributing](en-Contributing)       | How to contribute                     |
-| [Security](en-Security)               | Security policy                       |
+| Page                                            | Description                                              |
+|-------------------------------------------------|----------------------------------------------------------|
+| [Vue 3 Rendering](en-Vue-3-Rendering)           | Drop-in recursive Vue 3 component                        |
+| [React Rendering](en-React-Rendering)           | Drop-in recursive React component                        |
+| [Exports](en-Exports)                           | Complete export table with links                         |
+| [Deprecated API](en-Deprecated-API)             | Migration guide for transitional APIs                    |
+| [Version Semantics Notes](en-Version-Semantics) | Version-specific semantic or observable behavior changes |
+| [Contributing](en-Contributing)                 | How to contribute                                        |
+| [Security](en-Security)                         | Security policy                                          |
 
 ---
 
