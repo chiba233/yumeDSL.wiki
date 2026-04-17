@@ -3,7 +3,7 @@
 [Handler Utilities](en-Handler-Utilities) | [Source Position Tracking](en-Source-Position-Tracking)
 
 The parser gives you a token tree. Now you need to actually **do things with it**.
-This module provides three tools: a read-only `walkTokens` (look around), an immutable `mapTokens` (build a new tree), and a shorthand `filterTokens` (keep what you want).
+This module provides three tools: a read-only `walkTokens` (look around), an immutable `mapTokens` (build a new tree), and a shorthand `filterTokens` (prune the tree).
 
 ---
 
@@ -28,7 +28,7 @@ This module provides three tools: a read-only `walkTokens` (look around), an imm
 In short:
 - **walkTokens** = walk through a museum with a notebook — look, don't touch
 - **mapTokens** = photocopy a painting and edit the copy — original stays untouched
-- **filterTokens** = pick the paintings you want from the copy
+- **filterTokens** = trim away the parts you don't want while keeping the remaining paintings in their original layout
 
 ---
 
@@ -168,6 +168,8 @@ function filterTokens<T extends TextToken = TextToken>(
 ```
 
 Shorthand for `mapTokens` — keeps nodes where `predicate` returns `true`, removes the rest.
+Its semantics are **tree pruning**, not a flat filter over a flattened token list.
+Kept nodes stay nested in place, and rejected subtrees are removed where they stand.
 
 Equivalent to:
 
@@ -199,6 +201,8 @@ Keep only nodes at depth ≤ 2:
 ```ts
 const shallow = filterTokens(tokens, (_token, ctx) => ctx.depth <= 2);
 ```
+
+If what you actually want is “collect every matching node into a flat list”, use `walkTokens(...)` and push matches yourself instead of using `filterTokens(...)`.
 
 ---
 

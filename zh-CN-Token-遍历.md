@@ -3,7 +3,7 @@
 [处理器工具函数](zh-CN-处理器工具函数) | [源码位置追踪](zh-CN-源码位置追踪)
 
 解析器给你一棵 token 树，但光有树还不够——你得能**逛这棵树**。
-这个模块提供三个工具：只读的 `walkTokens`（看一遍）、不可变的 `mapTokens`（变一棵新的）、以及快捷的 `filterTokens`（留下想要的）。
+这个模块提供三个工具：只读的 `walkTokens`（看一遍）、不可变的 `mapTokens`（变一棵新的）、以及快捷的 `filterTokens`（做树裁剪）。
 
 ---
 
@@ -28,7 +28,7 @@
 
 - **walkTokens** = 带着笔记本逛博物馆，只看不摸
 - **mapTokens** = 复印一份画，想改哪幅改哪幅，原件不动
-- **filterTokens** = 从复印件里挑出想留的画
+- **filterTokens** = 在复印件上把不想要的部分裁掉，剩下的画仍保持原来的挂法
 
 ---
 
@@ -173,6 +173,8 @@ function filterTokens<T extends TextToken = TextToken>(
 ```
 
 `mapTokens` 的快捷写法——只保留 `predicate` 返回 `true` 的节点，删掉其余的。
+注意它的语义是**树裁剪**，不是“先拍平成一列再筛选”。
+保留下来的节点仍然保持原有嵌套结构，被删掉节点的子树会原位一起移除。
 
 等价于：
 
@@ -204,6 +206,8 @@ const visible = filterTokens(tokens, (token) => token.type !== "hidden");
 ```ts
 const shallow = filterTokens(tokens, (_token, ctx) => ctx.depth <= 2);
 ```
+
+如果你想要的是“平铺收集所有匹配节点”，那应该用 `walkTokens(...)` 自己 push 到数组里，而不是用 `filterTokens(...)`。
 
 ---
 
