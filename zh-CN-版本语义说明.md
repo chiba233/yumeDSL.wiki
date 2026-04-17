@@ -28,7 +28,7 @@
 ## `onError` 版本语义（`1.1.x`）
 
 这一组不是性能，而是兼容性补充。下面的结论基于同一套 fixture，对比
-`parseRichText` / `stripRichText` / `parseStructural` 三个 API 在 `onError` 回调里收到的错误码序列。
+`parseRichText` / `stripRichText` 两个 API 在 `onError` 回调里收到的错误码序列。
 
 | 行为组 | 版本                      |
 |-----|-------------------------|
@@ -42,10 +42,14 @@
 主要差异可以直接概括成三段：
 
 - `1.1.0` 和 `1.1.5` 同组：在 `parseRichText` / `stripRichText` 上更容易把 block 退化路径报成
-  `INLINE_NOT_CLOSED`；与此同时，在 `parseStructural` 上又会少报一批未闭合 / 恢复路径错误
+  `INLINE_NOT_CLOSED`
 - `1.1.1` 是单独一组：相比 `1.1.2` 到 `1.1.4`，它少报了
   `[Block/Unknown] 文本混入未知 block` 这一类 `BLOCK_CLOSE_MALFORMED`
 - `1.1.2` / `1.1.3` / `1.1.4` 同组：这三版的 `onError` 语义一致，也是后续兼容性判断采用的基线
+
+补充一组最终镜像版本横向对比（`1.1.10` / `1.2.7` / `1.3.9` / `1.4.1` / 当前工作区）：
+
+- `parseRichText` / `stripRichText` 的 `onError` 错误码序列在这组版本里保持一致
 
 ---
 
@@ -60,8 +64,8 @@
 | `1.2.4` | 右侧 zone 惰性 delta 平移；签名有界采样；纯 inline zone 切分（`softZoneNodeCap`）；低 zone 守卫                      | 头部编辑性能大幅改善；纯 inline 文档增量可用                                              |
 | `1.2.5` | `cloneParseOptions` 延后；全量重建复用 position tracker；`findDirtyRange` 单遍扫描                          | full rebuild 路径常数开销减少                                                   |
 | `1.3.8` | 新增 `applyEditWithDiff(...)`；顶层 diff 支持多段稳定岛；内部加入路径感知 `ops`                                    | 调用方可以直接消费结构化 diff                                                       |
-| `1.3.9` | `TokenDiffResult` 新增 `isNoop`；保守 diff 的空树 no-op 语义明确                                          | 调用方可以明确区分“发生编辑但结构未变”和“普通非空 diff”                                        |
-| `1.4.0` | 增量接入面按 stable 合约描述；session 回退语义与 diff 预期按稳定版本面说明；默认 session diff 带硬预算与局部 dirty-window 细化      | `1.3.x` 集成可直接升级到 `1.4.x`，但应按稳定契约理解 session-first 行为；默认 worst-case 会更早粗化 |
+| `1.3.9` | `TokenDiffResult` 新增 `isNoop`；保守 diff 的空树 no-op 语义明确；紧预算场景下的 diff 仍更偏向细粒度 `set-text` | 调用方可以明确区分“发生编辑但结构未变”和“普通非空 diff”；如果上层强依赖细粒度 diff，这一版更接近旧风格 |
+| `1.4.0` | 增量接入面按 stable 合约描述；session 回退语义与 diff 预期按稳定版本面说明；默认 session diff 带硬预算与局部 dirty-window 细化      | `1.3.x` 集成可直接升级到 `1.4.x`，但应按稳定契约理解 session-first 行为；默认 worst-case 会更早粗化、更容易收敛成保守 `splice` |
 | `1.4.1` | 深层未闭合 inline 的增量编辑不再落入极慢 EOF 恢复路径；full parse / dirty-window reparse / seam probe 的 EOF 恢复语义统一 | 编辑器场景下删除大量尾部 `)$$` 不再容易卡住；整文档路径与增量路径的恢复行为保持一致                           |
 
 ---
@@ -88,7 +92,7 @@
 | `1.3.9`  | `TokenDiffResult` 增加 `isNoop`                                                                                                                                | 下游可以直接区分“发生编辑但结构未变”和普通 diff                                        |
 | `1.4.0`  | `IncrementalSessionOptions` 增加 `diff?`，引入 `IncrementalDiffRefinementOptions`                                                                                 | diff 预算化细化策略进入调用方可见配置层                                             |
 | `1.4.x`  | `IncrementalDocument.zones` / `tree` 改为 `readonly`                                                                                                           | 如果以前会直接修改快照数组，升级后会有类型错误                                            |
-| `1.4.2`  | `createEasySyntax` 参数类型从 `Partial<SyntaxInput>` 扩展为 `Partial<SyntaxInput> & { closeMiddle?: string }`                                                        | 新增可选字段，向后兼容；不传 `closeMiddle` 时行为不变                                 |
+| `1.4.2`  | `createEasySyntax` 参数类型从 `Partial<SyntaxInput>` 扩展为 `Partial<SyntaxInput> & { closeMiddle?: string }`                                                        | 新增可选字段，向后兼容；不传 `closeMiddle` 时行为不变；传入时会参与 `rawClose` / `blockClose` 派生，但不会泄漏到运行时返回对象上 |
 
 ### 新增公开面
 
@@ -107,7 +111,7 @@
 | `1.2.1`           | `createIncrementalSession(...)` 及 session 结果类型/策略配置                                                                                                      | session-first 编辑器接入面首次出现              |
 | `1.3.0`           | `implicitInlineShorthand`、`InlineShorthandOption`、`implicitInlineShorthand?: true`、`SHORTHAND_NOT_CLOSED`                                                | shorthand 配置、节点标记和专属错误码进入公开面          |
 | `1.3.8`           | `applyEditWithDiff(...)`、`IncrementalSessionApplyWithDiffResult`、`TokenDiffResult`、`StructuralDiffOp`、`StructuralDiffPath`、`StructuralDiffPathSegment`   | session diff 从根级 patch 升级为结构化 diff 接口 |
-| `1.4.2`           | `filterTokens(...)`                                                                                                                                      | `mapTokens` 保留/删除的快捷方式，支持类型谓词收窄       |
+| `1.4.2`           | `filterTokens(...)`                                                                                                                                      | `mapTokens` 保留/删除的快捷方式，支持类型谓词收窄；语义是树裁剪，不是 flat filter       |
 
 ### Bug fix（公开可观察行为）
 
@@ -116,6 +120,7 @@
 | `1.0.7` | 同名标签同时支持 inline 与 block/raw 时，inline `$$tag(...)$$` 关闭不再误吞后续换行 | 这是已有能力上的修复，不是首次支持该能力                   |
 | `1.3.1` | 括号不配平时不再让整棵标签树一起退化成纯文本                                         | 非法输入下，恢复结果更局部、更符合用户直觉                  |
 | `1.4.1` | 深层未闭合 inline 的增量编辑不再落入极慢 EOF 恢复路径，且 full / incremental 恢复语义统一  | 编辑器里删除大量尾部 `)$$` 不再容易卡住；整文档与增量路径恢复结果一致 |
+| `1.4.2` | `extractText(singleToken)` 不再返回空字符串；`createEasySyntax({ closeMiddle })` 真正参与 close 派生 | helper / convenience API 的运行时行为与类型说明对齐，且 `closeMiddle` 仍是输入侧字段，不会出现在返回配置对象上 |
 
 ---
 
@@ -144,6 +149,7 @@
 - **合法输入没有变化**：这个差异只发生在 EOF 处存在未闭合 inline 的恢复路径上。
 - **错误恢复粒度更细**：已经成功解析出来的尾部内容不会再被一股脑并回最内层未闭合标签头。
 - **全量 / 增量一致**：`1.4.1` 之前最需要担心的是整文档路径和增量脏区路径可能走不同恢复语义；现在这点被收敛了。
+- **最终镜像版本分组很清楚**：`1.1.10` / `1.2.7` / `1.3.9` 共享旧形状，`1.4.1+` 共享新形状
 
 ### 升级建议
 

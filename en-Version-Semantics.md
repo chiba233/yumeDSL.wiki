@@ -27,7 +27,7 @@ These are upgrade-sensitive notes that are often asked about even when they are 
 
 ## `onError` version semantics (`1.1.x`)
 
-This is a compatibility note, not a performance note. The summary below compares the same fixture set across `parseRichText`, `stripRichText`, and `parseStructural`, looking only at the error-code sequence delivered to the `onError` callback.
+This is a compatibility note, not a performance note. The summary below compares the same fixture set across `parseRichText` and `stripRichText`, looking only at the error-code sequence delivered to the `onError` callback.
 
 | Behavior group | Versions |
 |----------------|----------|
@@ -39,9 +39,13 @@ So `onError` semantics inside `1.1.x` did not evolve monotonically. There were a
 
 The practical differences can be summarized in three lines:
 
-- `1.1.0` and `1.1.5` form one group: on `parseRichText` / `stripRichText` they more readily report block-degrade paths as `INLINE_NOT_CLOSED`, while on `parseStructural` they also miss a set of unclosed-tag / recovery-path errors
+- `1.1.0` and `1.1.5` form one group: on `parseRichText` / `stripRichText` they more readily report block-degrade paths as `INLINE_NOT_CLOSED`
 - `1.1.1` is its own group: compared with `1.1.2` to `1.1.4`, it does not report `BLOCK_CLOSE_MALFORMED` for the "[Block/Unknown] text mixed with unknown block" class
 - `1.1.2` / `1.1.3` / `1.1.4` form one group: those three versions share the same `onError` semantics, and that group is now treated as the compatibility baseline
+
+One more horizontal check across the final mirror baselines (`1.1.10` / `1.2.7` / `1.3.9` / `1.4.1` / current workspace):
+
+- the `onError` code sequences for `parseRichText` / `stripRichText` stay aligned across that set
 
 ---
 
@@ -56,8 +60,8 @@ The practical differences can be summarized in three lines:
 | `1.2.4` | Right-side lazy delta shifting; bounded signature sampling; zone splitting for pure-inline (`softZoneNodeCap`); low-zone guard | Head-of-file edit performance greatly improved; pure-inline documents benefit from incremental |
 | `1.2.5` | `cloneParseOptions` deferred; full-rebuild reuses position tracker; `findDirtyRange` fused into a single pass | Reduced constant overhead on full-rebuild paths |
 | `1.3.8` | Added `applyEditWithDiff(...)`; multi-island diff; path-aware `ops` | Callers can consume structural diffs directly |
-| `1.3.9` | Added `TokenDiffResult.isNoop`; clarified empty-tree no-op semantics for conservative diff | Callers can distinguish "edit happened but structure did not change" from an ordinary non-empty diff |
-| `1.4.0` | Incremental APIs are documented as a stable integration surface; session fallback and diff expectations are versioned as stable behavior; default session diff now uses hard budgets plus dirty-window-localized refinement | Existing `1.3.x` integrations can upgrade directly to `1.4.x`, but should treat session-first behavior as the stable contract; worst-case diff now coarsens earlier by default |
+| `1.3.9` | Added `TokenDiffResult.isNoop`; clarified empty-tree no-op semantics for conservative diff; under tight budgets the diff is still more willing to emit fine-grained `set-text` ops | Callers can distinguish "edit happened but structure did not change" from an ordinary non-empty diff; integrations that depend on fine-grained diff payloads are closest to the older style here |
+| `1.4.0` | Incremental APIs are documented as a stable integration surface; session fallback and diff expectations are versioned as stable behavior; default session diff now uses hard budgets plus dirty-window-localized refinement | Existing `1.3.x` integrations can upgrade directly to `1.4.x`, but should treat session-first behavior as the stable contract; worst-case diff now coarsens earlier and more readily collapses to conservative `splice` output |
 | `1.4.1` | Deep malformed inline edits no longer fall onto an extremely slow EOF-recovery path; EOF recovery semantics are unified across full parse / dirty-window reparse / seam probe | Editor-style deletion of many trailing `)$$` closers no longer tends to stall; whole-document and incremental recovery behavior now stay aligned |
 
 ---
@@ -84,7 +88,7 @@ This section tracks upgrade notes where runtime behavior may be unchanged, but e
 | `1.3.9` | `TokenDiffResult` gained `isNoop` | Downstream code can branch explicitly on "edit happened but structure did not change" |
 | `1.4.0` | `IncrementalSessionOptions` gained `diff?`, introducing `IncrementalDiffRefinementOptions` | Diff-budget refinement moved into the caller-visible config surface |
 | `1.4.x` | `IncrementalDocument.zones` / `tree` became `readonly` | Code that mutates snapshot arrays may now fail to type-check |
-| `1.4.2` | `createEasySyntax` parameter type expanded from `Partial<SyntaxInput>` to `Partial<SyntaxInput> & { closeMiddle?: string }` | New optional field, backward compatible; behavior unchanged when `closeMiddle` is omitted |
+| `1.4.2` | `createEasySyntax` parameter type expanded from `Partial<SyntaxInput>` to `Partial<SyntaxInput> & { closeMiddle?: string }` | New optional field, backward compatible; when present it participates in `rawClose` / `blockClose` derivation, but does not leak onto the returned runtime object |
 
 ### Newly added public surface
 
@@ -103,7 +107,7 @@ This section tracks upgrade notes where runtime behavior may be unchanged, but e
 | `1.2.1` | `createIncrementalSession(...)` plus session result types/strategy knobs | Session-first editor integration first became public |
 | `1.3.0` | `implicitInlineShorthand`, `InlineShorthandOption`, `implicitInlineShorthand?: true`, `SHORTHAND_NOT_CLOSED` | Shorthand config, node markers, and shorthand-specific diagnostics entered the public surface |
 | `1.3.8` | `applyEditWithDiff(...)`, `IncrementalSessionApplyWithDiffResult`, `TokenDiffResult`, `StructuralDiffOp`, `StructuralDiffPath`, `StructuralDiffPathSegment` | Session diff moved from root-level patches to a structured diff contract |
-| `1.4.2` | `filterTokens(tokens, predicate)`, `FilterVisitor<T>` | Shorthand for `mapTokens` keep/drop with type-predicate narrowing support |
+| `1.4.2` | `filterTokens(tokens, predicate)`, `FilterVisitor<T>` | Shorthand for `mapTokens` keep/drop with type-predicate narrowing support; semantics are tree pruning rather than flat filtering |
 
 ### Bug fixes with public observable impact
 
@@ -112,6 +116,7 @@ This section tracks upgrade notes where runtime behavior may be unchanged, but e
 | `1.0.7` | Inline `$$tag(...)$$` no longer consumes the following newline for tags that already supported both inline and block/raw forms | This was a fix on existing behavior, not the first release of the capability |
 | `1.3.1` | Unbalanced parentheses no longer make the whole nested tag tree collapse into plain text | Invalid-input recovery becomes more local and more predictable |
 | `1.4.1` | Deep malformed inline edits no longer fall onto an extremely slow EOF-recovery path, and full / incremental recovery semantics are now aligned | Deleting many trailing `)$$` closers no longer tends to stall in editors, and whole-document vs incremental recovery stays consistent |
+| `1.4.2` | `extractText(singleToken)` no longer returns an empty string; `createEasySyntax({ closeMiddle })` now actually affects close-derivation | Runtime helper behavior now matches the widened type-level story, while `closeMiddle` remains input-only rather than a returned config key |
 
 ---
 
@@ -140,6 +145,7 @@ This section tracks upgrade notes where runtime behavior may be unchanged, but e
 - **No change for valid input**: this only affects EOF recovery when an inline tag is left unclosed.
 - **Finer-grained recovery**: already-parsed tail content is no longer collapsed back into the innermost unclosed tag head.
 - **Full / incremental consistency**: the important `1.4.1` change is that whole-document and incremental recovery now use the same semantics.
+- **The final mirror baselines split cleanly here**: `1.1.10` / `1.2.7` / `1.3.9` share the older shape, while `1.4.1+` share the newer one.
 
 ### Upgrade note
 
