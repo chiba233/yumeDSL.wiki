@@ -2,14 +2,25 @@
 
 [Writing Tag Handlers](en-Writing-Tag-Handlers) | [Token Structure](en-Token-Structure)
 
-Utility functions you reach for when writing handlers. Split into two tiers: **everyday** ones cover most cases, **advanced** ones are the building blocks underneath.
+Lower-level utility functions for writing handlers.
+
+> **Relationship with `createPipeHandlers`:** `createPipeHandlers` (see [Handler Helpers](en-Handler-Helpers)) internally
+> calls `parsePipeArgs` / `parsePipeTextArgs` from this page. If you use `createPipeHandlers`, you typically don't need
+> these functions yourself.
+> Reach for them when `createPipeHandlers`' wrapping isn't enough — e.g., you need to pre-process input before pipe
+> splitting, or you don't use pipe splitting at all.
+
+Split into two tiers: **everyday** ones cover most cases, **advanced** ones are the building blocks underneath.
 
 ---
 
 ## Big picture: who calls who
 
 ```
-Your handler code
+createPipeHandlers (Handler Helpers page)
+    │ internally calls ↓
+    │
+Your handler code (or createPipeHandlers internals)
     │
     ├─ parsePipeArgs(tokens, ctx)      ← split inline tokens by pipe
     │      └─ splitTokensByPipe        ← low-level: char-by-char scan, escape handling
@@ -33,13 +44,13 @@ Your handler code
 
 ### Quick pick
 
-| You want to… | Use |
-|-------------|-----|
-| Split pipe params in an inline handler | `parsePipeArgs(tokens, ctx)` |
-| Split the arg string in a raw/block handler | `parsePipeTextArgs(arg ?? "", ctx)` |
-| Just get a plain string array, no tokens | `parsePipeTextList(text, ctx)` |
-| Extract plain text from a token tree (search/display) | `extractText(tokens)` |
-| Manually create a text token | `createTextToken(value, ctx)` |
+| You want to… | Use | Note |
+|-------------|-----|------|
+| Split pipe params in an inline handler | `parsePipeArgs(tokens, ctx)` | `createPipeHandlers` does this for you |
+| Split the arg string in a raw/block handler | `parsePipeTextArgs(arg ?? "", ctx)` | `createPipeHandlers` does this for you |
+| Just get a plain string array, no tokens | `parsePipeTextList(text, ctx)` | |
+| Extract plain text from a token tree (search/display) | `extractText(tokens)` | |
+| Manually create a text token | `createTextToken(value, ctx)` | |
 
 ---
 
@@ -54,6 +65,9 @@ function parsePipeArgs(tokens: TextToken[], ctx?: DslContext): PipeArgs
 ```
 
 Split inline tokens by the pipe divider and return a `PipeArgs` view. Use `.text(0)` for plain text, `.materializedTokens(0)` for unescaped tokens.
+
+> If you use `createPipeHandlers`, this step is already done for you — your callback receives `PipeArgs` directly.
+> Call `parsePipeArgs` manually when you don't use `createPipeHandlers`, or when you need finer-grained control in a custom handler.
 
 ```ts
 const linkHandler: TagHandler = {
@@ -78,7 +92,10 @@ const linkHandler: TagHandler = {
 function parsePipeTextArgs(text: string, ctx?: DslContext): PipeArgs
 ```
 
-Same as `parsePipeArgs` but takes a string. Use in raw/block handlers.
+Same as `parsePipeArgs` but takes a string instead of a token array. Use in raw/block handlers — because raw/block args are strings, not tokens.
+
+> `createPipeHandlers`' `raw` / `block` callbacks already call `parsePipeTextArgs` for you.
+> The original string arg is passed through as the `rawArg` fourth parameter when you need it.
 
 ```ts
 const codeHandler: TagHandler = {

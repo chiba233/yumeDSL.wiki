@@ -88,6 +88,7 @@
 | `1.3.9`  | `TokenDiffResult` 增加 `isNoop`                                                                                                                                | 下游可以直接区分“发生编辑但结构未变”和普通 diff                                        |
 | `1.4.0`  | `IncrementalSessionOptions` 增加 `diff?`，引入 `IncrementalDiffRefinementOptions`                                                                                 | diff 预算化细化策略进入调用方可见配置层                                             |
 | `1.4.x`  | `IncrementalDocument.zones` / `tree` 改为 `readonly`                                                                                                           | 如果以前会直接修改快照数组，升级后会有类型错误                                            |
+| `1.4.2`  | `createEasySyntax` 参数类型从 `Partial<SyntaxInput>` 扩展为 `Partial<SyntaxInput> & { closeMiddle?: string }`                                                        | 新增可选字段，向后兼容；不传 `closeMiddle` 时行为不变                                 |
 
 ### 新增公开面
 

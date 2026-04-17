@@ -84,6 +84,7 @@ This section tracks upgrade notes where runtime behavior may be unchanged, but e
 | `1.3.9` | `TokenDiffResult` gained `isNoop` | Downstream code can branch explicitly on "edit happened but structure did not change" |
 | `1.4.0` | `IncrementalSessionOptions` gained `diff?`, introducing `IncrementalDiffRefinementOptions` | Diff-budget refinement moved into the caller-visible config surface |
 | `1.4.x` | `IncrementalDocument.zones` / `tree` became `readonly` | Code that mutates snapshot arrays may now fail to type-check |
+| `1.4.2` | `createEasySyntax` parameter type expanded from `Partial<SyntaxInput>` to `Partial<SyntaxInput> & { closeMiddle?: string }` | New optional field, backward compatible; behavior unchanged when `closeMiddle` is omitted |
 
 ### Newly added public surface
 

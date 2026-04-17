@@ -54,9 +54,36 @@ function createPipeHandlers<const T extends Record<string, PipeHandlerDefinition
 ): { [K in keyof T]: TagHandler }
 ```
 
-推荐的 handler 辅助函数。每个回调收到预解析好的 `PipeArgs`，你不用自己调 `parsePipeArgs`。
+推荐的 handler 辅助函数。它做的事很简单：**帮你在回调执行前自动调一次 `parsePipeArgs`**，这样你拿到的第一个参数就已经是拆好管道的 `PipeArgs`，而不是原始的 `tokens` / `arg` 字符串。
 
-### `PipeHandlerDefinition` 接口
+### 它到底帮你省了什么
+
+下面两段代码完全等价。左边是手写 `TagHandler`，右边是用 `createPipeHandlers`：
+
+```ts
+// ── 手写 TagHandler（你自己调 parsePipeArgs）──
+const handlers = {
+    link: {
+        inline: (tokens, ctx) => {
+            const args = parsePipeArgs(tokens, ctx);
+            return { type: "link", url: args.text(0), value: args.materializedTailTokens(1) };
+        },
+    },
+};
+
+// ── createPipeHandlers（它帮你调 parsePipeArgs）──
+const handlers = createPipeHandlers({
+    link: {
+        inline: (args, ctx) => ({
+            type: "link", url: args.text(0), value: args.materializedTailTokens(1),
+        }),
+    },
+});
+```
+
+区别只有一个：**回调的第一个参数从 `tokens: TextToken[]` 变成了 `args: PipeArgs`**。其余参数（`content`、`ctx`）位置和类型都一样。
+
+### `PipeHandlerDefinition` — 你写的回调签名
 
 ```ts
 interface PipeHandlerDefinition {
@@ -66,15 +93,17 @@ interface PipeHandlerDefinition {
 }
 ```
 
-三种形式的回调：
+和底层 `TagHandler` 的签名对照：
 
-- **`inline(args, ctx)`** — `args` 是从 inline 子 token 里按管道拆出来的 `PipeArgs`。没有 `rawArg`，因为 inline 的所有内容都在子
-  token 里。
-- **`raw(args, content, ctx, rawArg)`** — `args` 从参数字符串解析而来；`content` 是 raw 正文（纯字符串，不递归解析）；
-  `rawArg` 是管道解析前的原始参数。
-- **`block(args, content, ctx, rawArg)`** — 和 raw 类似，但 `content` 是 `TextToken[]`（已递归解析的 block 正文）。
+| 形式    | `TagHandler`（底层）               | `PipeHandlerDefinition`（你写的）                  | 差异                                             |
+|-------|---------------------------------|------------------------------------------------|------------------------------------------------|
+| inline | `(tokens, ctx) => TokenDraft`   | `(args, ctx) => TokenDraft`                    | `tokens` → `args`（自动 `parsePipeArgs`）          |
+| raw    | `(arg, content, ctx) => …`      | `(args, content, ctx, rawArg) => …`            | `arg` → `args`（自动 `parsePipeTextArgs`）；原始 `arg` 移到 `rawArg` |
+| block  | `(arg, content, ctx) => …`      | `(args, content, ctx, rawArg) => …`            | 同 raw                                          |
 
-### `PipeArgs` 接口
+`rawArg` 就是底层 `TagHandler` 收到的那个原始 `arg` 字符串（管道分割前的），需要时才用。
+
+### `PipeArgs` — 你拿到的参数对象
 
 ```ts
 interface PipeArgs {

@@ -2,14 +2,23 @@
 
 [编写标签处理器](zh-CN-编写标签处理器) | [Token 结构](zh-CN-Token-结构)
 
-写 handler 时用到的辅助函数。分两层：**日常**的够用了，**高级**的是日常函数的底层积木。
+写 handler 时用到的底层工具函数。
+
+> **和 `createPipeHandlers` 的关系：** `createPipeHandlers`（见 [处理器辅助函数](zh-CN-处理器辅助函数)）内部就是帮你调这里的
+> `parsePipeArgs` / `parsePipeTextArgs`。如果你用了 `createPipeHandlers`，通常不需要自己调这些函数。
+> 当 `createPipeHandlers` 的包装不够用（比如你需要在调 `parsePipeArgs` 之前做预处理，或者你根本不走管道分割），才需要直接用本页的工具。
+
+分两层：**日常**的够用了，**高级**的是日常函数的底层积木。
 
 ---
 
 ## 全景图：谁调谁
 
 ```
-你的 handler 代码
+createPipeHandlers (辅助函数页)
+    │ 内部自动调用 ↓
+    │
+你的 handler 代码（或 createPipeHandlers 内部）
     │
     ├─ parsePipeArgs(tokens, ctx)      ← 把 inline token 按管道拆分
     │      └─ splitTokensByPipe        ← 底层：逐字符扫描、转义处理
@@ -33,13 +42,13 @@
 
 ### 快速选择
 
-| 你想干嘛                              | 用什么                                 |
-|-----------------------------------|-------------------------------------|
-| inline handler 里拆管道参数             | `parsePipeArgs(tokens, ctx)`        |
-| raw/block handler 里拆 arg 字符串的管道参数 | `parsePipeTextArgs(arg ?? "", ctx)` |
-| 只要纯字符串数组，不要 token                 | `parsePipeTextList(text, ctx)`      |
-| 从 token 树提纯文本（搜索/展示用）             | `extractText(tokens)`               |
-| 手动造一个文本 token                     | `createTextToken(value, ctx)`       |
+| 你想干嘛                              | 用什么                                 | 备注                              |
+|-----------------------------------|-------------------------------------|---------------------------------|
+| inline handler 里拆管道参数             | `parsePipeArgs(tokens, ctx)`        | `createPipeHandlers` 自动帮你调了这个   |
+| raw/block handler 里拆 arg 字符串的管道参数 | `parsePipeTextArgs(arg ?? "", ctx)` | `createPipeHandlers` 自动帮你调了这个   |
+| 只要纯字符串数组，不要 token                 | `parsePipeTextList(text, ctx)`      |                                 |
+| 从 token 树提纯文本（搜索/展示用）             | `extractText(tokens)`               |                                 |
+| 手动造一个文本 token                     | `createTextToken(value, ctx)`       |                                 |
 
 ---
 
@@ -55,6 +64,9 @@ function parsePipeArgs(tokens: TextToken[], ctx?: DslContext): PipeArgs
 
 按管道分隔符拆分 inline token，返回 `PipeArgs` 视图。你可以用 `.text(0)` 拿纯文本，用 `.materializedTokens(0)` 拿反转义后的
 token。
+
+> 如果你用了 `createPipeHandlers`，这一步已经自动完成——你的回调直接收到 `PipeArgs`。
+> 手动调 `parsePipeArgs` 的场景是：你没用 `createPipeHandlers`，或者你在自定义 handler 里需要更精细的控制。
 
 ```ts
 const linkHandler: TagHandler = {
@@ -79,7 +91,10 @@ const linkHandler: TagHandler = {
 function parsePipeTextArgs(text: string, ctx?: DslContext): PipeArgs
 ```
 
-和 `parsePipeArgs` 一样，但接受字符串。在 raw/block handler 里用。
+和 `parsePipeArgs` 一样，但接受字符串而不是 token 数组。在 raw/block handler 里用——因为 raw/block 的参数是字符串，不是 token。
+
+> `createPipeHandlers` 的 `raw` / `block` 回调已经自动调了 `parsePipeTextArgs`。
+> 原始字符串参数通过 `rawArg` 第四参数传给你，需要时才用。
 
 ```ts
 const codeHandler: TagHandler = {

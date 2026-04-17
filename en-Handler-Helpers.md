@@ -55,9 +55,36 @@ function createPipeHandlers<const T extends Record<string, PipeHandlerDefinition
 ): { [K in keyof T]: TagHandler }
 ```
 
-The recommended handler helper. Each callback receives pre-parsed `PipeArgs` — you never call `parsePipeArgs` yourself.
+The recommended handler helper. It does one simple thing: **automatically calls `parsePipeArgs` before your callback**, so the first argument you receive is an already-split `PipeArgs` instead of raw `tokens` or `arg`.
 
-### `PipeHandlerDefinition` interface
+### What it actually saves you
+
+The two snippets below are fully equivalent. Left is a hand-written `TagHandler`, right uses `createPipeHandlers`:
+
+```ts
+// ── Hand-written TagHandler (you call parsePipeArgs yourself) ──
+const handlers = {
+    link: {
+        inline: (tokens, ctx) => {
+            const args = parsePipeArgs(tokens, ctx);
+            return { type: "link", url: args.text(0), value: args.materializedTailTokens(1) };
+        },
+    },
+};
+
+// ── createPipeHandlers (it calls parsePipeArgs for you) ──
+const handlers = createPipeHandlers({
+    link: {
+        inline: (args, ctx) => ({
+            type: "link", url: args.text(0), value: args.materializedTailTokens(1),
+        }),
+    },
+});
+```
+
+The only difference: **the first callback parameter changes from `tokens: TextToken[]` to `args: PipeArgs`**. Everything else (`content`, `ctx`) stays in the same position with the same type.
+
+### `PipeHandlerDefinition` — the callback signatures you write
 
 ```ts
 interface PipeHandlerDefinition {
@@ -67,15 +94,17 @@ interface PipeHandlerDefinition {
 }
 ```
 
-The three form callbacks:
+Side-by-side with the underlying `TagHandler`:
 
-- **`inline(args, ctx)`** — `args` is a `PipeArgs` pre-parsed from inline child tokens. No `rawArg` because all content
-  lives in the child tokens.
-- **`raw(args, content, ctx, rawArg)`** — `args` parsed from the arg string; `content` is the raw body (plain string,
-  not recursively parsed); `rawArg` is the original arg before pipe parsing.
-- **`block(args, content, ctx, rawArg)`** — like raw, but `content` is `TextToken[]` (recursively parsed block body).
+| Form   | `TagHandler` (underlying)        | `PipeHandlerDefinition` (what you write)        | What changed                                                     |
+|--------|----------------------------------|------------------------------------------------|------------------------------------------------------------------|
+| inline | `(tokens, ctx) => TokenDraft`    | `(args, ctx) => TokenDraft`                    | `tokens` → `args` (auto `parsePipeArgs`)                         |
+| raw    | `(arg, content, ctx) => …`       | `(args, content, ctx, rawArg) => …`            | `arg` → `args` (auto `parsePipeTextArgs`); original `arg` moved to `rawArg` |
+| block  | `(arg, content, ctx) => …`       | `(args, content, ctx, rawArg) => …`            | Same as raw                                                      |
 
-### `PipeArgs` interface
+`rawArg` is the original `arg` string the underlying `TagHandler` receives (before pipe splitting). Use it only when you need the un-split original.
+
+### `PipeArgs` — the argument object you receive
 
 ```ts
 interface PipeArgs {
