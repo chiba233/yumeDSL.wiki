@@ -16,8 +16,8 @@ Complete export reference. For detailed documentation of each export, follow the
 
 ## Incremental Parsing
 
-> `parseIncremental` and `createIncrementalSession` are the supported public incremental surface.
-> Heuristics may continue to evolve; check [Incremental Parsing](en-Incremental-Parsing) for version-specific behavior notes when upgrading.
+> `parseIncremental` and `createIncrementalSession` are stable public incremental APIs.
+> Runtime heuristics/performance tuning may continue to evolve; check [Incremental Parsing](en-Incremental-Parsing) for version-specific behavior notes when upgrading.
 
 | Export | Signature | Description | Details |
 |--------|-----------|-------------|---------|
@@ -92,7 +92,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | IncrementalDocument | Cached structural snapshot (`source`, `tree`, `zones`) | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalEdit | Single edit descriptor for `session.applyEdit(...)` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalParseOptions | `StructuralParseOptions` without `trackPositions` | [Incremental Parsing](en-Incremental-Parsing) |
-| IncrementalSessionOptions | Adaptive strategy options for `createIncrementalSession` | [Incremental Parsing](en-Incremental-Parsing) |
+| IncrementalSessionOptions | Session strategy options (including `softZoneNodeCap` and `diffRefinementDepthCap`) for `createIncrementalSession` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalSessionApplyResult | Result returned by `applyEdit(...)` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalSessionApplyWithDiffResult | Result returned by `applyEditWithDiff(...)` | [Incremental Parsing](en-Incremental-Parsing) |
 | TokenDiffResult | Structured diff payload with top-level patches, unchanged ranges, path-aware `ops`, and dirty spans | [Incremental Parsing](en-Incremental-Parsing) |

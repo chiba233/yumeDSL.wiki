@@ -17,8 +17,8 @@
 
 ## 增量解析
 
-> `parseIncremental`、`createIncrementalSession` 是正式公开的增量接入面。
-> 启发式策略仍会继续优化；版本升级时请关注 [增量解析](zh-CN-增量解析) 页的版本差异说明。
+> `parseIncremental`、`createIncrementalSession` 是稳定的公开增量 API。
+> 运行时启发式/性能调优仍可能继续演进；版本升级时请关注 [增量解析](zh-CN-增量解析) 页的版本差异说明。
 
 | 导出                       | 签名                                                                                                                                                                                                                                                                                                           | 说明                                 | 详情                 |
 |--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------|--------------------|
@@ -88,15 +88,15 @@
 
 ### 增量解析
 
-| 类型                                    | 说明                                                                  | 详情                 |
-|---------------------------------------|---------------------------------------------------------------------|--------------------|
-| IncrementalDocument                   | structural 增量快照（`source`/`tree`/`zones`）                            | [增量解析](zh-CN-增量解析) |
-| IncrementalEdit                       | `session.applyEdit(...)` 的单次编辑描述符                                   | [增量解析](zh-CN-增量解析) |
-| IncrementalParseOptions               | 不含 `trackPositions` 的 `StructuralParseOptions`                      | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionOptions             | `createIncrementalSession` 的自适应策略配置                                 | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionApplyResult         | `applyEdit(...)` 的返回结果                                              | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionApplyWithDiffResult | `applyEditWithDiff(...)` 的返回结果                                      | [增量解析](zh-CN-增量解析) |
-| TokenDiffResult                       | 顶层 patch / unchangedRanges / 路径感知 `ops` / dirty span 组成的结构化 diff 结果 | [增量解析](zh-CN-增量解析) |
+| 类型                                    | 说明                                                                                 | 详情                 |
+|---------------------------------------|------------------------------------------------------------------------------------|--------------------|
+| IncrementalDocument                   | structural 增量快照（`source`/`tree`/`zones`）                                           | [增量解析](zh-CN-增量解析) |
+| IncrementalEdit                       | `session.applyEdit(...)` 的单次编辑描述符                                                  | [增量解析](zh-CN-增量解析) |
+| IncrementalParseOptions               | 不含 `trackPositions` 的 `StructuralParseOptions`                                     | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionOptions             | `createIncrementalSession` 的会话策略配置（含 `softZoneNodeCap` / `diffRefinementDepthCap`） | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionApplyResult         | `applyEdit(...)` 的返回结果                                                             | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionApplyWithDiffResult | `applyEditWithDiff(...)` 的返回结果                                                     | [增量解析](zh-CN-增量解析) |
+| TokenDiffResult                       | 顶层 patch / unchangedRanges / 路径感知 `ops` / dirty span 组成的结构化 diff 结果                | [增量解析](zh-CN-增量解析) |
 
 > `TokenDiffPatch`、`TokenDiffUnchangedRange`、`StructuralDiffPath`、`StructuralDiffOp` 以及各个具体 op 类型都**不单独从
 root 入口导出**。这是刻意控制公开面：稳定接入面是 `TokenDiffResult` 本身，而不是每个细碎命名类型都单独承诺长期兼容。

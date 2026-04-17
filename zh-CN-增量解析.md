@@ -5,8 +5,8 @@
 `parseStructural(...)` 已经很快，但在编辑器场景里，每敲一个键就跑一遍全量 structural 扫描——这开销你肯定不想要。这一页聊的就是
 `yume-dsl-rich-text` 提供的增量 structural 缓存 API，帮你省掉那些没必要的重复计算。
 
-> `createIncrementalSession(...)` / `parseIncremental(...)` 按正式公开 API 维护。
-> 增量策略和启发式仍会继续优化，但 session-first 合约、结果字段和全量回退语义属于稳定接入面。
+> `createIncrementalSession(...)` / `parseIncremental(...)` 是稳定的公开 API。
+> 增量策略和启发式仍可能继续优化，但 session-first 合约、结果字段和全量回退语义属于稳定接入面。
 > 生产环境依然建议固定版本，并保留一条你自己验证过的全量重建兜底路径。
 
 增量 API 帮你维护两样东西：
@@ -131,7 +131,7 @@ const newSource =
 
 ---
 
-## API 签名（1.3.8）
+## API 签名（1.4.x）
 
 ```ts
 import {
@@ -241,6 +241,8 @@ interface TokenDiffResult {
 
 如果内部无法完成精确 diff 细化，`applyEditWithDiff(...)` 会保守退回成整树替换型 diff，不会中断 session 更新。
 
+另外，对于已经走到 full-fallback 的超大文档，`applyEditWithDiff(...)` 可能会直接选择保守整树 diff，以避免病态深度细化开销。
+
 ---
 
 ## 策略与回退
@@ -285,6 +287,7 @@ const session = createIncrementalSession(source, {handlers}, {
     maxEditRatioForIncremental: 0.4,
     fullPreferenceCooldownEdits: 6,
     softZoneNodeCap: 128,
+    diffRefinementDepthCap: 1024,
 });
 ```
 
@@ -298,6 +301,14 @@ const session = createIncrementalSession(source, {handlers}, {
 | `maxFallbackRate` | `0.35` | 窗口内回退率超过阈值时，切入全量优先冷却 |
 | `switchToFullMultiplier` | `1.1` | 若增量平均耗时 > 全量平均耗时 × 倍率，切入全量优先冷却 |
 | `fullPreferenceCooldownEdits` | `12` | 冷却窗口编辑次数 |
+| `diffRefinementDepthCap` | `512` | `applyEditWithDiff` 的嵌套结构 diff 细化最大深度，超过后降级为较粗粒度 splice |
+
+### diff 细化深度上限
+
+- `diffRefinementDepthCap` 控制 `applyEditWithDiff(...)` 继续做路径感知深层细化的最大深度。
+- 值越大，深树场景下保留的细粒度 `ops` 越多，但极端深度下开销也更高。
+- 值越小，会更早切到粗粒度 splice，通常更有利于最坏延迟。
+- 非法值会被归一化为默认值。
 
 ### `fallbackReason` 对照
 

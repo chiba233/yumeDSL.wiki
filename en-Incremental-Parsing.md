@@ -6,8 +6,8 @@
 document on every keystroke. This page covers the incremental structural cache API in `yume-dsl-rich-text` — it lets you
 reparse only the part that changed and reuse everything else.
 
-> `createIncrementalSession(...)` and `parseIncremental(...)` are now documented as supported public APIs.
-> Incremental heuristics and performance strategies will continue to evolve, but the session-first contract, result
+> `createIncrementalSession(...)` and `parseIncremental(...)` are stable public APIs.
+> Incremental heuristics and performance strategies may continue to evolve, but the session-first contract, result
 > fields, and full-rebuild fallback semantics are part of the stable integration surface.
 > You should still pin versions in production and keep a verified full-rebuild fallback path.
 
@@ -134,7 +134,7 @@ Neither alone is sufficient: without `newSource` the session can't verify the fi
 
 ---
 
-## API Signatures (1.3.8)
+## API Signatures (1.4.x)
 
 ```ts
 import {
@@ -245,6 +245,9 @@ interface TokenDiffResult {
 If precise diff refinement cannot be completed internally, `applyEditWithDiff(...)` conservatively falls back to a
 whole-tree replacement diff instead of leaving the session in a partially updated state.
 
+Additionally, for very large documents that already took the full-fallback path, `applyEditWithDiff(...)` may choose
+the conservative whole-tree diff route directly to avoid pathological deep-refinement cost.
+
 ---
 
 ## Strategy and Fallback
@@ -289,6 +292,7 @@ const session = createIncrementalSession(source, {handlers}, {
     maxEditRatioForIncremental: 0.4,
     fullPreferenceCooldownEdits: 6,
     softZoneNodeCap: 128,
+    diffRefinementDepthCap: 1024,
 });
 ```
 
@@ -302,6 +306,14 @@ const session = createIncrementalSession(source, {handlers}, {
 | `maxFallbackRate` | `0.35` | If fallback rate in window exceeds this, switch to full-preferred cooldown |
 | `switchToFullMultiplier` | `1.1` | If avg incremental time > avg full time × multiplier, switch to full-preferred cooldown |
 | `fullPreferenceCooldownEdits` | `12` | Number of edits to stay in full-preferred cooldown |
+| `diffRefinementDepthCap` | `512` | Maximum nested structural-diff refinement depth used by `applyEditWithDiff` before degrading to coarse splice ops |
+
+### Diff refinement depth cap
+
+- `diffRefinementDepthCap` controls how deep `applyEditWithDiff(...)` continues nested path-aware refinement.
+- Higher values preserve more fine-grained nested `ops` on deep trees, but cost more on pathological depth.
+- Lower values switch earlier to coarse splice ops, usually improving worst-case latency.
+- Invalid values are normalized to the default.
 
 ### Fallback reason reference
 
