@@ -1118,6 +1118,12 @@ Incremental parsing targets a fundamentally different cost model: after a
 document has been parsed once, subsequent _edits_ should cost proportional to
 the **changed region**, not the full document.
 
+> The linear guarantee in this section first covers the **update path itself**
+> (`applyEdit(...)` / `updateIncremental(...)`).
+> Starting in `1.3.8`, `applyEditWithDiff(...)` adds an extra structural-diff phase
+> after the update completes; that diff stage has its own complexity model and
+> should not be conflated with the parser/updater Θ(n) guarantee.
+
 The entry point is `updateIncrementalInternal` (incremental.ts:1032) for a
 single-shot edit, or `createIncrementalSession` (incremental.ts:1228) for a
 stateful editing session that wraps it with adaptive strategy gating.
@@ -1578,7 +1584,7 @@ squarely in the sweet spot.
 
 ### Low-zone guard (1.2.4+)
 
-When `prevZones.length ≤ 1` (incremental.ts:1083), the incremental path has no
+When `prevZones.length ≤ 1` (the entry guard in `updateIncrementalInternal(...)`), the incremental path has no
 reusable zone boundaries — the dirty window is the entire document. In this
 case the `findDirtyRange` + `seam probe` + `assemble` overhead is pure waste.
 
@@ -1590,32 +1596,31 @@ parse.
 
 ### Session adaptive strategy complexity
 
-`createIncrementalSession` (incremental.ts:1228–1399) wraps
+`createIncrementalSession` (`src/incremental/incremental.ts`) wraps
 `tryUpdateIncrementalInternal` with an adaptive strategy layer.
 
-**`applyEdit`** (incremental.ts:1332–1397):
+**`applyEdit`:**
 
-| Step                                                      | Cost      | Code location    |
-|-----------------------------------------------------------|-----------|------------------|
-| Strategy check (`strategy === "full-only"`)               | O(1)      | line 1185        |
-| Edit ratio computation                                    | O(1)      | lines 1190–1192  |
-| Ratio gate (`editRatio > maxEditRatioForIncremental`)     | O(1)      | line 1194        |
-| Cooldown gate (`preferFullMode && cooldownRemaining > 0`) | O(1)      | lines 1200–1204  |
-| `tryUpdateIncrementalInternal` call                       | T_edit    | line 1212        |
-| Timing: `now()` before + after                            | O(1)      | lines 1210, 1215 |
-| `recordBounded(incrementalDurations, …)`                  | O(1)      | line 1216        |
-| `recordBounded(fallbackMarks, …)`                         | O(1)      | line 1221        |
-| `maybeAdaptPolicy()`                                      | see below | line 1222        |
+| Step                                                      | Cost      |
+|-----------------------------------------------------------|-----------|
+| Strategy check (`strategy === "full-only"`)               | O(1)      |
+| Edit ratio computation                                    | O(1)      |
+| Ratio gate (`editRatio > maxEditRatioForIncremental`)     | O(1)      |
+| Cooldown gate (`preferFullMode && cooldownRemaining > 0`) | O(1)      |
+| `tryUpdateIncrementalInternal` call                       | T_edit    |
+| Timing: `now()` before + after                            | O(1)      |
+| `recordBounded(incrementalDurations, …)`                  | O(1)      |
+| `recordBounded(fallbackMarks, …)`                         | O(1)      |
+| `maybeAdaptPolicy()`                                      | see below |
 
-**`maybeAdaptPolicy`** (incremental.ts:1300–1322):
+**`maybeAdaptPolicy`:**
 
 - Early exit if `strategy !== "auto"` → O(1).
 - `average(fallbackMarks)` iterates at most `sampleWindowSize` elements →
   O(sampleWindowSize).
 - `average(incrementalDurations)` and `average(fullDurations)` → same bound.
-- `sampleWindowSize` is bounded by session options (default **24**,
-  incremental.ts:1236); the `recordBounded` helper at line 1264 enforces
-  `bucket.length ≤ sampleWindowSize` by shifting excess entries.
+- `sampleWindowSize` is bounded by session options (default **24**); the
+  `recordBounded` helper enforces `bucket.length ≤ sampleWindowSize` by shifting excess entries.
 
 ```text
 T_adaptPolicy = O(sampleWindowSize) = O(24) = O(1)
@@ -1628,6 +1633,130 @@ of n:
 T_session_edit = T_edit + O(1) = same asymptotic class as raw updateIncremental
 ```
 
+### Incremental diff complexity (1.3.8+)
+
+`applyEditWithDiff(...)` has two parts:
+
+```text
+T_applyEditWithDiff = T_applyEdit + T_diff
+```
+
+`T_applyEdit` has already been proven worst-case O(n). The additional cost comes
+from `T_diff`.
+
+#### 1. Conservative diff path
+
+When fine-grained refinement throws, or when the session has already taken the
+full-fallback route on a large document, the implementation switches to
+`buildConservativeTokenDiff(...)`.
+
+That path does only three meaningful things:
+
+1. reads `previousDoc.tree.length` / `nextDoc.tree.length` → O(1)
+2. builds the whole-tree `patches` / `ops` envelope → O(1)
+3. copies `oldNodes` / `newNodes` once with `slice()` → O(N_old + N_new)
+
+Let:
+
+```text
+N_old  = previousDoc.tree.length
+N_new  = nextDoc.tree.length
+N_root = N_old + N_new
+```
+
+Then:
+
+```text
+T_diff_conservative = O(N_root)
+```
+
+So the conservative route remains linear.
+
+#### 2. Fine-grained diff path: `computeTokenDiff(...)`
+
+The refined route is driven by `diffNodeArrays(...)` plus
+`processNestedNodeArrayDiffs(...)`. It is not a single left-to-right pass: it
+may perform anchor discovery, partition a range, then continue refining the
+remaining subranges and nested containers.
+
+Define:
+
+```text
+M = total old/new nodes actually refined by this diff
+P = total emitted structural diff ops
+```
+
+For any one container-range pair with combined length `m`,
+`diffNodeArrays(...)` performs:
+
+1. **Prefix/suffix trimming** — linear scan from both ends → O(m)
+2. **Anchor search** via `findAnchors(...)`
+   - old/new signature-count maps → O(m)
+   - candidate sorting → O(a log a), `a ≤ m`
+   - LIS extraction → O(a log a)
+   - so the anchor phase is O(m log m)
+3. **If no anchors survive**
+   - equal-length branch: aligned comparison + optional nested-task enqueue → O(m)
+   - non-equal-length branch: splice fallback + node copying → O(m)
+
+Therefore one range satisfies:
+
+```text
+R(m) ≤ O(m log m) + child-range refinement cost
+```
+
+#### 3. Why this is not a linear guarantee
+
+In the worst case, each anchor step isolates only a tiny stable island and
+leaves one large subrange of size `m - 1` for the next iteration. That gives:
+
+```text
+R(m) = R(m - 1) + O(m log m)
+```
+
+Unrolling the recurrence:
+
+```text
+R(m) = O(Σ_{i=1..m} i log i) = O(m² log m)
+```
+
+So **fine-grained structural diff is not Θ(n)** in the worst case.
+Its goal is high-quality local change description, not the same strict linear
+bound the parser itself provides.
+
+#### 4. Depth cap and final sort
+
+- `diffRefinementDepthCap` only limits how far refinement continues into nested
+  `children` / `args`.
+- Once the depth cap is exceeded, the algorithm degrades to a container-level
+  `splice`.
+- This bounds deep-chain refinement cost, but it does **not** remove the
+  worst-case O(m² log m) behaviour caused by repeated anchor partitioning on
+  wide ranges.
+- After refinement, the final `ops` array is sorted once:
+
+```text
+T_sort_ops = O(P log P)
+```
+
+#### 5. Closed-form bound
+
+So for `applyEditWithDiff(...)`:
+
+```text
+T_applyEditWithDiff
+    = T_applyEdit + T_diff
+    ≤ O(n) + min(
+          O(N_root),                 // conservative diff
+          O(M² log M + P log P)      // refined diff
+      )
+```
+
+In the common local-edit case, `M` is usually limited to a small root slice plus
+a small number of nested containers, so real cost is far below this upper
+bound. But the **strict linear-time guarantee belongs to the parser / updater,
+not to fine-grained diff refinement**.
+
 ### Comparison with full parse
 
 | Operation                    | Worst case | Typical (local edit) | Notes                                          |
@@ -1635,6 +1764,7 @@ T_session_edit = T_edit + O(1) = same asymptotic class as raw updateIncremental
 | `parseIncremental` (initial) | Θ(n)       | Θ(n)                 | Equivalent to `parseStructural` + `buildZones` |
 | `updateIncremental` (edit)   | O(n)       | O(W_dirty)           | Worst case degrades to full rebuild            |
 | `session.applyEdit`          | O(n)       | O(W_dirty)           | Plus O(1) strategy overhead                    |
+| `session.applyEditWithDiff`  | O(n + M² log M + P log P) | O(W_dirty + T_diff_local) | Update path stays O(n)-bounded, but refined diff is not linear-time guaranteed |
 | Materializing `doc.zones`    | O(n)       | O(n)                 | Lazy delta applied in single pass              |
 
 In the common editor scenario (keystroke-level edits, W_dirty ≪ n):
@@ -1656,12 +1786,12 @@ path.
 
 **Construction.**  A document where every zone's last node is a partial tag that
 can absorb content from the next zone. Each expansion step adds one zone, and
-the right-boundary stability check (incremental.ts:925) fails every time.
+the right-boundary stability check fails every time.
 
 **Analysis.**  Expansion proceeds until either:
 
 - The boundary stabilises (loop terminates), or
-- `cumulativeReparsedBytes > cumulativeBudget = max(2n, 1024)` (line 774).
+- `cumulativeReparsedBytes > cumulativeBudget = max(2n, 1024)`.
 
 Window widths form an increasing sequence W_1 < W_2 < … < W_k. Even without
 overlap, Σ W_i ≤ 2n before the budget fires. The subsequent `fullRebuild()` is
@@ -1680,14 +1810,14 @@ prevents the sum from exceeding 2n.
 An edit touches zone 1; zones 2–3 are right candidates. The probe window spans
 min(3, 2) = 2 zones of width ≈ 2n/3.
 
-> **1.2.4 note:** The low-zone guard (incremental.ts:1083) diverts
+> **1.2.4 note:** The low-zone guard (`prevZones.length ≤ 1` in `updateIncrementalInternal(...)`) diverts
 > `prevZones.length ≤ 1` to full rebuild before the probe is reached.
 > Therefore the degenerate case of a _single_ giant zone never hits the seam
 > probe in practice. However, Z = 2–3 still reaches the probe with large
 > windows.
 
 **Analysis.**  Probe reparse: O(2n/3) = O(n). Signature comparison: bounded by
-`RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096` nodes (line 332), each costing
+`RIGHT_REUSE_PROBE_SIGNATURE_NODE_BUDGET = 4096` nodes, each costing
 O(1) via `fnvFeedStringBounded` (hash.ts:36–49, bounded to 64 characters).
 Signature cost = O(4096) = O(1).
 

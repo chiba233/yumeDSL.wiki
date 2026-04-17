@@ -301,6 +301,7 @@ const session = createIncrementalSession(source, {handlers}, {
 | `maxFallbackRate` | `0.35` | 窗口内回退率超过阈值时，切入全量优先冷却 |
 | `switchToFullMultiplier` | `1.1` | 若增量平均耗时 > 全量平均耗时 × 倍率，切入全量优先冷却 |
 | `fullPreferenceCooldownEdits` | `12` | 冷却窗口编辑次数 |
+| `softZoneNodeCap` | `64` | 纯 inline / 低 breaker 文档的软 zone 切分上限；越小 zone 越细，越大脏窗越宽 |
 | `diffRefinementDepthCap` | `512` | `applyEditWithDiff` 的嵌套结构 diff 细化最大深度，超过后降级为较粗粒度 splice |
 
 ### diff 细化深度上限
@@ -416,7 +417,7 @@ if (result.mode === "full-fallback") {
 
 **问题：** 在 1.2.4 之前，`buildZones(...)` 只在 `raw` / `block` 节点处切分。纯 inline 文档只会产出 1 个 zone，等于跟全量一样。
 
-**解决方案：** 1.2.4 的增量路径内部引入了 `softNodeCap`（默认 64）——连续非 breaker 节点超过此数量时自动切分。切分点始终落在节点边界上，不影响 seam probe 不变量。公开 API `buildZones(...)` 不受影响。
+**解决方案：** 1.2.4 的增量路径内部引入了 `softZoneNodeCap`（默认 64）——连续非 breaker 节点超过此数量时自动切分。切分点始终落在节点边界上，不影响 seam probe 不变量。公开 API `buildZones(...)` 不受影响。
 
 ```ts
 const session = createIncrementalSession(source, {handlers}, {
@@ -453,7 +454,7 @@ flowchart TD
     FH --> HB["硬边界：独占 zone"]
     HB --> IS
     IS -->|否| ACC["累积到当前软 zone"]
-    ACC --> CAP{"累积节点数<br/>≥ softNodeCap?"}
+    ACC --> CAP{"累积节点数<br/>≥ softZoneNodeCap?"}
     CAP -->|是| FS["flush 当前软 zone"]
     FS --> IS
     CAP -->|否| IS
@@ -538,6 +539,8 @@ const doc = parseIncremental(source, options);
 | `1.2.4` | 右侧 zone 惰性 delta 平移；签名有界采样；纯 inline zone 切分（`softZoneNodeCap`）；低 zone 守卫 | 头部编辑性能大幅改善；纯 inline 文档增量可用 |
 | `1.2.5` | `cloneParseOptions` 延后；全量重建复用 position tracker；`findDirtyRange` 单遍扫描 | full rebuild 路径常数开销减少 |
 | `1.3.8` | 新增 `applyEditWithDiff(...)`；顶层 diff 支持多段稳定岛；内部加入路径感知 `ops` | 调用方可以直接消费结构化 diff |
+| `1.3.9` | `TokenDiffResult` 新增 `isNoop`；保守 diff 的空树 no-op 语义明确 | 调用方可以明确区分“发生编辑但结构未变”与“普通非空 diff” |
+| `1.4.0` | 增量接入面按 stable 合约描述；session 回退语义与 diff 预期按稳定版本面说明 | `1.3.x` 集成可直接升级到 `1.4.x`，但应按稳定契约理解 session-first 行为 |
 
 ---
 

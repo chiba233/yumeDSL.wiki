@@ -306,6 +306,7 @@ const session = createIncrementalSession(source, {handlers}, {
 | `maxFallbackRate` | `0.35` | If fallback rate in window exceeds this, switch to full-preferred cooldown |
 | `switchToFullMultiplier` | `1.1` | If avg incremental time > avg full time × multiplier, switch to full-preferred cooldown |
 | `fullPreferenceCooldownEdits` | `12` | Number of edits to stay in full-preferred cooldown |
+| `softZoneNodeCap` | `64` | Soft zone split cap for pure-inline / low-breaker documents; smaller values create finer zones, larger values widen dirty windows |
 | `diffRefinementDepthCap` | `512` | Maximum nested structural-diff refinement depth used by `applyEditWithDiff` before degrading to coarse splice ops |
 
 ### Diff refinement depth cap
@@ -424,7 +425,7 @@ Incremental performance depends on zone count — more zones mean a smaller dirt
 
 **Problem:** Before 1.2.4, `buildZones(...)` only split at `raw` / `block` nodes. Pure-inline documents produced just 1 zone, equivalent to a full rebuild.
 
-**Solution:** 1.2.4 introduced `softNodeCap` (default 64) in the internal incremental zone builder — consecutive non-breaker nodes exceeding this count are automatically split. Split points always land on node boundaries, preserving the seam probe invariant. The public `buildZones(...)` API is unaffected.
+**Solution:** 1.2.4 introduced `softZoneNodeCap` (default 64) in the internal incremental zone builder — consecutive non-breaker nodes exceeding this count are automatically split. Split points always land on node boundaries, preserving the seam probe invariant. The public `buildZones(...)` API is unaffected.
 
 ```ts
 const session = createIncrementalSession(source, {handlers}, {
@@ -461,7 +462,7 @@ flowchart TD
     FH --> HB["hard boundary: own zone"]
     HB --> IS
     IS -->|no| ACC["accumulate into current soft zone"]
-    ACC --> CAP{"accumulated count<br/>≥ softNodeCap?"}
+    ACC --> CAP{"accumulated count<br/>≥ softZoneNodeCap?"}
     CAP -->|yes| FS["flush current soft zone"]
     FS --> IS
     CAP -->|no| IS
@@ -546,6 +547,8 @@ The update is zone-bounded, not an arbitrary window reparse. Understanding these
 | `1.2.4` | Right-side lazy delta shifting; bounded signature sampling; zone splitting for pure-inline (`softZoneNodeCap`); low-zone guard | Head-of-file edit performance greatly improved; pure-inline documents benefit from incremental |
 | `1.2.5` | `cloneParseOptions` deferred; full-rebuild reuses position tracker; `findDirtyRange` fused into single pass | Reduced constant overhead on full-rebuild paths |
 | `1.3.8` | Added `applyEditWithDiff(...)`; multi-island diff; path-aware `ops` | Callers can consume structural diffs directly |
+| `1.3.9` | Added `TokenDiffResult.isNoop`; clarified empty-tree no-op semantics for conservative diff | Callers can distinguish "edit happened but structure did not change" from an ordinary non-empty diff |
+| `1.4.0` | Incremental APIs are documented as a stable integration surface; session fallback and diff expectations are described as stable versioned behavior | Existing `1.3.x` integrations can upgrade directly to `1.4.x`, but should treat session-first behavior as the stable contract |
 
 ---
 

@@ -1070,6 +1070,10 @@ T ≈ α · n_chars + β · n_tags + γ · n_nodes + δ · depth_max
 `parseStructural` 完全不同的成本模型。全量解析每次调用都是 Θ(n)；增量解析的目标是让
 单次编辑的代价**正比于变更区域**而非整个文档。本节给出形式化推导。
 
+> 这里的线性保证先只覆盖 **增量更新本身**（`applyEdit(...)` / `updateIncremental(...)`）。
+> `applyEditWithDiff(...)` 在更新完成后还会额外跑结构化 diff；那部分从 `1.3.8` 起属于
+> 单独的复杂度模型，不应和 parser / updater 的 Θ(n) 保证混为一谈。
+
 **变量约定**
 
 ```text
@@ -1370,7 +1374,7 @@ Z ≈ N_breaker + ⌈N_nonbreaker / softNodeCap⌉
 
 ### 低 zone 守卫（1.2.4+）
 
-当 `prevZones.length ≤ 1`（`incremental.ts:1083`）时，增量路径没有可复用的
+当 `prevZones.length ≤ 1`（`updateIncrementalInternal(...)` 入口守卫）时，增量路径没有可复用的
 zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyRange` + `seam probe` +
 `assemble` 开销纯属浪费。
 
@@ -1380,10 +1384,10 @@ zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyR
 
 ### Session 自适应策略的复杂度
 
-`createIncrementalSession`（`incremental.ts:1228–1399`）在
+`createIncrementalSession`（`src/incremental/incremental.ts`）在
 `updateIncrementalInternal` 之上增加自适应策略层。
 
-**`applyEdit`（`incremental.ts:1332–1397`）的策略门控：**
+**`applyEdit` 的策略门控：**
 
 ```text
 1. strategy === "full-only"                         → runRebuild   O(1) 判断
@@ -1394,14 +1398,14 @@ zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyR
 
 每条分支内部的额外操作：
 
-- `editRatio` 计算（`incremental.ts:1344`）：2 次减法 + 1 次除法 = O(1)。
-  `maxEditRatioForIncremental` 默认 0.2（`incremental.ts:1241–1243`）。
+- `editRatio` 计算：2 次减法 + 1 次除法 = O(1)。
+  `maxEditRatioForIncremental` 默认 0.2。
 - 计时：2 次 `now()` 调用 = O(1)。
-- `recordBounded`（`incremental.ts:1264–1268`）：向有界数组 push + 可能的 shift。
-  数组长度 ≤ `sampleWindowSize`（默认 24，`incremental.ts:1236`）。
+- `recordBounded`：向有界数组 push + 可能的 shift。
+  数组长度 ≤ `sampleWindowSize`（默认 24）。
   push = O(1)；shift = O(sampleWindowSize) = O(24) = O(1)。
 
-**`maybeAdaptPolicy`（`incremental.ts:1300–1322`）：**
+**`maybeAdaptPolicy`：**
 
 - `average(fallbackMarks)`：遍历 ≤ sampleWindowSize 元素 → O(24) = O(1)。
 - `average(incrementalDurations)` 和 `average(fullDurations)` 同理。
@@ -1414,6 +1418,118 @@ T_session_overhead = O(sampleWindowSize) = O(1)   （常数，独立于 n）
 T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
 ```
 
+### 增量 diff 的复杂度（1.3.8+）
+
+`applyEditWithDiff(...)` 的总成本分成两段：
+
+```text
+T_applyEditWithDiff = T_applyEdit + T_diff
+```
+
+其中 `T_applyEdit` 已在上文证明最坏 O(n)。真正新增的是 `T_diff`。
+
+#### 1. 保守 diff 路径
+
+当 diff 精化抛错，或已经走到 full-fallback 且文档过大时，session 会直接走
+`buildConservativeTokenDiff(...)`。
+
+这条路径只做三件事：
+
+1. 读取 `previousDoc.tree.length` / `nextDoc.tree.length` → O(1)
+2. 构造整树级 `patches` / `ops` 外壳 → O(1)
+3. 对 `oldNodes` / `newNodes` 做一次 `slice()` → O(N_old + N_new)
+
+设：
+
+```text
+N_old = previousDoc.tree.length
+N_new = nextDoc.tree.length
+N_root = N_old + N_new
+```
+
+则：
+
+```text
+T_diff_conservative = O(N_root)
+```
+
+也就是说，保守 diff 仍是线性的。
+
+#### 2. 细粒度 diff 路径：`computeTokenDiff(...)`
+
+细粒度 diff 由 `diffNodeArrays(...)` + `processNestedNodeArrayDiffs(...)` 组成。
+它不是简单的"从左到右扫一遍"；会在容器数组上做 anchor 检测、分段、再递归/迭代细化。
+
+记：
+
+```text
+M = 本次 diff 真正参与细化比较的 old/new 节点总数
+P = 最终产出的 structural diff ops 数量
+```
+
+对任意一个容器范围（combined length = m），`diffNodeArrays(...)` 的单轮工作包括：
+
+1. **前后缀裁剪**：prefix + suffix trim，各自线性推进，总计 O(m)
+2. **anchor 搜索**：`findAnchors(...)`
+   - 建 old/new 两张 signature 计数表：O(m)
+   - 候选排序：O(a log a)，其中 `a ≤ m`
+   - LIS 稳定岛提取：O(a log a)
+   - 故单次 anchor 阶段上界 O(m log m)
+3. **无 anchor 时**
+   - 等长分支：逐项比对 + 可能排入 nested task，O(m)
+   - 非等长分支：直接 splice，复制该段 old/new nodes，O(m)
+
+因此，单个范围的上界可写成：
+
+```text
+R(m) ≤ O(m log m) + 子范围递归/迭代成本
+```
+
+#### 3. 为什么它不是线性保证
+
+最坏情况下，anchor 每轮只能切出一个很小的稳定岛，剩下一个规模 `m-1` 的大区间继续进入下一轮。
+此时满足递推：
+
+```text
+R(m) = R(m - 1) + O(m log m)
+```
+
+展开可得：
+
+```text
+R(m) = O(Σ_{i=1..m} i log i) = O(m² log m)
+```
+
+这说明 **细粒度 diff 的最坏情况不是 Θ(n)**。  
+它的设计目标是"局部编辑时尽量给出高质量结构 diff"，而不是像 parser 那样提供严格线性上界。
+
+#### 4. 深度上限与最终排序
+
+- `diffRefinementDepthCap` 只限制**向更深 children/args 继续细化**的深度；
+  深度超限后会退化为当前容器上的 `splice`。
+- 这能限制深链场景下的 refinement 成本，但**不消除**宽范围 anchor 分段带来的最坏 O(m² log m)。
+- 最终 `ops` 还会执行一次排序：
+
+```text
+T_sort_ops = O(P log P)
+```
+
+#### 5. 闭合公式
+
+因此，对 `applyEditWithDiff(...)`：
+
+```text
+T_applyEditWithDiff
+    = T_applyEdit + T_diff
+    ≤ O(n) + min(
+          O(N_root),                 // conservative diff
+          O(M² log M + P log P)      // refined diff
+      )
+```
+
+在典型局部编辑下，M 往往只覆盖少量 root 范围和少量嵌套容器，所以实际远好于这个上界；
+但**文档层面的严格线性保证只能归属于 parser / incremental updater，不包括细粒度 diff**。
+
 ### 与全量解析的对比
 
 | 操作                      | 最坏   | 典型（局部编辑）   | 说明                                   |
@@ -1421,6 +1537,7 @@ T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
 | `parseIncremental`（首次）  | Θ(n) | Θ(n)       | 等价于 `parseStructural` + `buildZones` |
 | `updateIncremental`（增量） | O(n) | O(W_dirty) | 最坏退化到 full rebuild                   |
 | `session.applyEdit`     | O(n) | O(W_dirty) | 加 O(1) 策略开销                          |
+| `session.applyEditWithDiff` | O(n + M² log M + P log P) | O(W_dirty + T_diff_local) | 更新路径仍受 O(n) 约束，但细粒度 diff 不是线性保证 |
 | 物化 `doc.tree`           | O(n) | O(n)       | lazy delta 一次性应用                     |
 
 关键区分：
@@ -1439,12 +1556,12 @@ T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
 **1. 最坏脏窗扩展：每次扩展都刚好不稳定**
 
 构造方式：每个 zone 的右边界在编辑后恰好与下一个 zone 的解析结果不一致，
-导致 `reparsedEnd ≠ dirtyEndNew`（`incremental.ts:925`），每轮扩展 1 个 zone。
+导致 `reparsedEnd ≠ dirtyEndNew`，每轮扩展 1 个 zone。
 
 设 Z 个 zone 全部被纳入脏窗，第 i 轮窗口宽度 W_i 单调递增。
 若无 budget 守卫，总成本 = Σ W_i = O(Z · W_max) → 可达 O(n²)。
 
-但 `cumulativeBudget = max(2n, 1024)`（`incremental.ts:1096`）保证
+但 `cumulativeBudget = max(2n, 1024)` 保证
 Σ W_i ≤ 2n 后立即 bail out：
 
 ```text
@@ -1459,15 +1576,15 @@ T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
 构造方式：文档只有 1–3 个 zone（如一段超长纯文本），probe 窗口
 `probeEndOld − probeStartOld` 接近 n。
 
-> **1.2.4 注：** 低 zone 守卫（`prevZones.length ≤ 1`，`incremental.ts:1083`）
+> **1.2.4 注：** 低 zone 守卫（`prevZones.length ≤ 1`，`updateIncrementalInternal(...)`）
 > 会在 zone 数 ≤ 1 时直接走全量重建，跳过增量路径。因此"仅 1 个巨型 zone"
 > 的极端情况在实践中不再命中 seam probe——而是在守卫处就被截断。但若 zone 数 = 2–3，
 > probe 窗口仍可能很大。
 
 probe 重解析开销 = O(n)，签名比对 ≤ O(4096) = O(1)。
 
-即使 probe 重解析了整个文档，`probeSliceBytes` 仅是信息上报
-（`incremental.ts:1137`），不累加到 `cumulativeReparsedBytes`——但 probe
+即使 probe 重解析了整个文档，`probeSliceBytes` 仅是信息上报，
+不累加到 `cumulativeReparsedBytes`——但 probe
 重解析本身就是对 newSource 子串的全量 parse，开销 Θ(W_probe)。
 在 W_probe → n 时，probe 开销 = O(n)，与 full rebuild 同量级。
 
