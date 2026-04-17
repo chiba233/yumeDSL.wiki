@@ -65,6 +65,73 @@ The practical differences can be summarized in three lines:
 
 This section tracks upgrade notes where runtime behavior may be unchanged, but the exported TypeScript surface becomes stricter or more explicit.
 
+### `1.2.3`: low-level updater exports are no longer part of the root public type surface
+
+Starting in `1.2.3`, the public integration surface is intentionally session-first:
+
+- `parseIncremental(...)`
+- `createIncrementalSession(...)`
+- the session result types around them
+
+So if older code depended on root-level low-level updater helpers or their companion types, upgrading to `1.2.3+` means moving to the session API model instead of continuing to type against manual low-level update flows.
+
+### `1.3.8`: `applyEditWithDiff(...)` upgraded to a structured diff payload
+
+Starting in `1.3.8`, the public type surface gained a full set of diff types instead of only root-level patch ideas:
+
+- `IncrementalSessionApplyWithDiffResult`
+- `TokenDiffResult`
+- `StructuralDiffOp`
+- `StructuralDiffPath`
+- `StructuralDiffPathSegment`
+
+The most visible consequence is:
+
+- `applyEditWithDiff(...)` no longer returns only `patches` / `unchangedRanges`
+- it also returns `ops` for nested `args` / `children` / text / raw-content updates
+
+### `1.3.9`: `TokenDiffResult` added `isNoop`
+
+Starting in `1.3.9`:
+
+```ts
+interface TokenDiffResult {
+    isNoop: boolean;
+}
+```
+
+That directly affects downstream typing:
+
+- older code had to infer the no-op case from `patches.length === 0 && ops.length === 0`
+- newer code can branch explicitly on `diff.isNoop`
+
+If your integration wraps diff payloads in its own types, serialized protocol, or UI state machine, this field should be accounted for.
+
+### `1.4.0`: session diff configuration entered the public type surface
+
+Starting in `1.4.0`, `IncrementalSessionOptions` gained:
+
+```ts
+interface IncrementalSessionOptions {
+    diff?: IncrementalDiffRefinementOptions;
+}
+```
+
+and the public type surface added:
+
+```ts
+interface IncrementalDiffRefinementOptions {
+    refinementDepthCap?: number;
+    maxComparedNodes?: number;
+    maxAnchorCandidates?: number;
+    maxOps?: number;
+    maxSubtreeNodes?: number;
+    maxMilliseconds?: number;
+}
+```
+
+This means the budgeted refinement behavior of `applyEditWithDiff(...)` is no longer just an internal implementation detail; it is now part of the caller-visible configurable type surface.
+
 ### `1.4.x`: `IncrementalDocument.zones` / `tree` are now `readonly`
 
 In the current `1.4.x` line, these fields are typed as:
@@ -81,6 +148,16 @@ interface IncrementalDocument {
 - **No runtime semantic change**: this does not newly forbid mutation at runtime; it makes the intended snapshot semantics explicit in the public type surface.
 - **Stricter compile-time contract**: TypeScript code that directly mutates `doc.zones` / `doc.tree` may now fail to compile.
 - **Recommended usage**: treat them as read-only snapshots; if you need local transformation, copy them into your own array first.
+
+### Highest-priority type checks during upgrade
+
+When upgrading, these are the most important type-surface checks:
+
+1. whether you still depend on pre-`1.2.3` low-level updater exports/types
+2. whether your code accepts `1.3.8+` `diff.ops`
+3. whether your code accepts `1.3.9+` `diff.isNoop`
+4. whether `1.4.0+` `sessionOptions.diff` / per-call `diffOptions` should be exposed in your own config layer
+5. whether any code still mutates `IncrementalDocument.tree` / `zones` directly
 
 ---
 

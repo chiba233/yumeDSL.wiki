@@ -69,6 +69,73 @@
 
 这一节专门记录“**运行时行为可能没变，但 TypeScript 可见类型变了**”的升级注意点。
 
+### `1.2.3`：low-level updater 不再作为 root 入口公开类型面
+
+从 `1.2.3` 起，公开接入面收敛到 session-first：
+
+- `parseIncremental(...)`
+- `createIncrementalSession(...)`
+- 与其配套的 session 结果类型
+
+这意味着如果旧代码直接依赖 root 入口上的 low-level updater 辅助类型 / 导出，升级到 `1.2.3+` 时需要改成 session API 心智模型，而不是继续围绕手动 low-level 更新写类型。
+
+### `1.3.8`：`applyEditWithDiff(...)` 的返回类型升级为结构化 diff 负载
+
+从 `1.3.8` 起，公开类型面不再只有根级 patch 概念，而是新增了成体系的 diff 类型：
+
+- `IncrementalSessionApplyWithDiffResult`
+- `TokenDiffResult`
+- `StructuralDiffOp`
+- `StructuralDiffPath`
+- `StructuralDiffPathSegment`
+
+其中最重要的可观察变化是：
+
+- `applyEditWithDiff(...)` 返回的 `diff` 不再只有 `patches` / `unchangedRanges`
+- 还会额外带 `ops`，用于表达嵌套 `args` / `children` / text / raw-content 更新
+
+### `1.3.9`：`TokenDiffResult` 新增 `isNoop`
+
+从 `1.3.9` 起：
+
+```ts
+interface TokenDiffResult {
+    isNoop: boolean;
+}
+```
+
+这会直接影响下游类型分支：
+
+- 以前只能靠 `patches.length === 0 && ops.length === 0` 自己推断
+- 现在可以直接按 `diff.isNoop` 做显式分支
+
+如果你的上层对 diff 结果做了包装类型、序列化协议或 UI 状态机，升级时应该把这个字段一起纳入。
+
+### `1.4.0`：session diff 配置进入公开类型面
+
+从 `1.4.0` 起，`IncrementalSessionOptions` 新增了：
+
+```ts
+interface IncrementalSessionOptions {
+    diff?: IncrementalDiffRefinementOptions;
+}
+```
+
+同时新增公开类型：
+
+```ts
+interface IncrementalDiffRefinementOptions {
+    refinementDepthCap?: number;
+    maxComparedNodes?: number;
+    maxAnchorCandidates?: number;
+    maxOps?: number;
+    maxSubtreeNodes?: number;
+    maxMilliseconds?: number;
+}
+```
+
+这意味着 `applyEditWithDiff(...)` 的“预算化细化策略”不再只是内部行为，而是进入了调用方可见、可配置的类型面。
+
 ### `1.4.x`：`IncrementalDocument.zones` / `tree` 改为 `readonly`
 
 当前 `1.4.x` 线里，`IncrementalDocument` 的这两个字段已经是：
@@ -85,6 +152,16 @@ interface IncrementalDocument {
 - **运行时语义不变**：这不是“现在才不能改”，而是把原本就不该被外部随意 `push` / `splice` 的快照语义显式写进类型面。
 - **编译期约束更严格**：如果你的 TypeScript 代码以前会直接修改 `doc.zones` / `doc.tree`，升级后会开始报类型错误。
 - **推荐做法**：把它们当成只读快照使用；如果你确实要做本地变换，先复制到自己的数组里再改。
+
+### 当前最值得升级时检查的类型点
+
+如果你在做版本升级排查，优先检查这些地方：
+
+1. 是否还依赖 `1.2.3` 之前的 low-level updater 导出/类型
+2. 是否已经接受 `1.3.8+` 的 `diff.ops`
+3. 是否已经接受 `1.3.9+` 的 `diff.isNoop`
+4. 是否需要把 `1.4.0+` 的 `sessionOptions.diff` / `diffOptions` 接到你自己的配置层
+5. 是否还有代码直接修改 `IncrementalDocument.tree` / `zones`
 
 ---
 
