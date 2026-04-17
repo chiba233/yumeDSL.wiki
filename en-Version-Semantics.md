@@ -103,6 +103,7 @@ This section tracks upgrade notes where runtime behavior may be unchanged, but e
 | `1.2.1` | `createIncrementalSession(...)` plus session result types/strategy knobs | Session-first editor integration first became public |
 | `1.3.0` | `implicitInlineShorthand`, `InlineShorthandOption`, `implicitInlineShorthand?: true`, `SHORTHAND_NOT_CLOSED` | Shorthand config, node markers, and shorthand-specific diagnostics entered the public surface |
 | `1.3.8` | `applyEditWithDiff(...)`, `IncrementalSessionApplyWithDiffResult`, `TokenDiffResult`, `StructuralDiffOp`, `StructuralDiffPath`, `StructuralDiffPathSegment` | Session diff moved from root-level patches to a structured diff contract |
+| `1.4.2` | `filterTokens(tokens, predicate)`, `FilterVisitor<T>` | Shorthand for `mapTokens` keep/drop with type-predicate narrowing support |
 
 ### Bug fixes with public observable impact
 

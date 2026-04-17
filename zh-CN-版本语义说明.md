@@ -107,6 +107,7 @@
 | `1.2.1`           | `createIncrementalSession(...)` 及 session 结果类型/策略配置                                                                                                      | session-first 编辑器接入面首次出现              |
 | `1.3.0`           | `implicitInlineShorthand`、`InlineShorthandOption`、`implicitInlineShorthand?: true`、`SHORTHAND_NOT_CLOSED`                                                | shorthand 配置、节点标记和专属错误码进入公开面          |
 | `1.3.8`           | `applyEditWithDiff(...)`、`IncrementalSessionApplyWithDiffResult`、`TokenDiffResult`、`StructuralDiffOp`、`StructuralDiffPath`、`StructuralDiffPathSegment`   | session diff 从根级 patch 升级为结构化 diff 接口 |
+| `1.4.2`           | `filterTokens(...)`                                                                                                                                      | `mapTokens` 保留/删除的快捷方式，支持类型谓词收窄       |
 
 ### Bug fix（公开可观察行为）
 

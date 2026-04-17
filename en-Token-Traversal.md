@@ -3,7 +3,7 @@
 [Handler Utilities](en-Handler-Utilities) | [Source Position Tracking](en-Source-Position-Tracking)
 
 The parser gives you a token tree. Now you need to actually **do things with it**.
-This module provides two tools: a read-only `walkTokens` (look around) and an immutable `mapTokens` (build a new tree).
+This module provides three tools: a read-only `walkTokens` (look around), an immutable `mapTokens` (build a new tree), and a shorthand `filterTokens` (keep what you want).
 
 ---
 
@@ -12,22 +12,23 @@ This module provides two tools: a read-only `walkTokens` (look around) and an im
 ```
                     TextToken[]
                         │
-           ┌────────────┴────────────┐
-           ▼                         ▼
-      walkTokens                mapTokens
-   (read-only visit)       (immutable transform)
-           │                         │
-      pre-order DFS            post-order DFS
-   parent → child → sibling   children first → then parent
-           │                         │
-           ▼                         ▼
-    side-effect callbacks      new TextToken[]
-  (count, collect, log)      (remove/replace/expand nodes)
+           ┌────────────┼────────────┐
+           ▼            ▼            ▼
+      walkTokens   mapTokens   filterTokens
+   (read-only)   (transform)  (based on mapTokens)
+           │            │            │
+      pre-order    post-order   post-order
+      DFS          DFS          keep / drop
+           │       children
+           ▼       first → parent   ▼
+    side-effect         ▼       filtered tree
+     callbacks    new TextToken[]
 ```
 
 In short:
 - **walkTokens** = walk through a museum with a notebook — look, don't touch
 - **mapTokens** = photocopy a painting and edit the copy — original stays untouched
+- **filterTokens** = pick the paintings you want from the copy
 
 ---
 
@@ -153,6 +154,50 @@ Unwrap a wrapper — promote children to siblings:
 const unwrapped = mapTokens(tokens, (token) =>
     token.type === "wrapper" ? (token.value as TextToken[]) : token,
 );
+```
+
+---
+
+## filterTokens(tokens, predicate)
+
+```ts
+function filterTokens<T extends TextToken = TextToken>(
+    tokens: TextToken[],
+    predicate: (token: TextToken, ctx: TokenVisitContext) => boolean,
+): T[]
+```
+
+Shorthand for `mapTokens` — keeps nodes where `predicate` returns `true`, removes the rest.
+
+Equivalent to:
+
+```ts
+mapTokens(tokens, (token, ctx) => predicate(token, ctx) ? token : null)
+```
+
+### Type-predicate narrowing
+
+When the predicate is a type guard, the return type narrows automatically:
+
+```ts
+interface LinkToken extends TextToken { type: "link"; url: string }
+
+const links = filterTokens(tokens, (t): t is LinkToken => t.type === "link");
+// links: LinkToken[]
+```
+
+### Real-world examples
+
+Remove all `hidden` nodes (equivalent to `mapTokens` returning `null`, but more readable):
+
+```ts
+const visible = filterTokens(tokens, (token) => token.type !== "hidden");
+```
+
+Keep only nodes at depth ≤ 2:
+
+```ts
+const shallow = filterTokens(tokens, (_token, ctx) => ctx.depth <= 2);
 ```
 
 ---

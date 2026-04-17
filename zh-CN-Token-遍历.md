@@ -3,7 +3,7 @@
 [处理器工具函数](zh-CN-处理器工具函数) | [源码位置追踪](zh-CN-源码位置追踪)
 
 解析器给你一棵 token 树，但光有树还不够——你得能**逛这棵树**。
-这个模块提供两个工具：一个只读的 `walkTokens`（看一遍），一个不可变的 `mapTokens`（变一棵新的）。
+这个模块提供三个工具：只读的 `walkTokens`（看一遍）、不可变的 `mapTokens`（变一棵新的）、以及快捷的 `filterTokens`（留下想要的）。
 
 ---
 
@@ -12,23 +12,23 @@
 ```
                     TextToken[]
                         │
-           ┌────────────┴────────────┐
-           ▼                         ▼
-      walkTokens                mapTokens
-    （只读遍历）             （不可变变换）
-           │                         │
-      前序 DFS                  后序 DFS
-   父 → 子 → 兄弟          子先映射 → 再到父
-           │                         │
-           ▼                         ▼
-     副作用回调               全新 TextToken[]
-  （统计、收集、打日志）     （删除/替换/展开节点）
+           ┌────────────┼────────────┐
+           ▼            ▼            ▼
+      walkTokens   mapTokens   filterTokens
+    （只读遍历）  （不可变变换）（基于 mapTokens）
+           │            │            │
+      前序 DFS     后序 DFS     后序 DFS
+   父 → 子 → 兄弟  子先映射     保留 / 删除
+           │       → 再到父
+           ▼            ▼            ▼
+     副作用回调    全新 TextToken[]  过滤后的树
 ```
 
 一句话总结：
 
 - **walkTokens** = 带着笔记本逛博物馆，只看不摸
 - **mapTokens** = 复印一份画，想改哪幅改哪幅，原件不动
+- **filterTokens** = 从复印件里挑出想留的画
 
 ---
 
@@ -159,6 +159,50 @@ const shouted = mapTokens(tokens, (token) =>
 const unwrapped = mapTokens(tokens, (token) =>
     token.type === "wrapper" ? (token.value as TextToken[]) : token,
 );
+```
+
+---
+
+## filterTokens(tokens, predicate)
+
+```ts
+function filterTokens<T extends TextToken = TextToken>(
+    tokens: TextToken[],
+    predicate: (token: TextToken, ctx: TokenVisitContext) => boolean,
+): T[]
+```
+
+`mapTokens` 的快捷写法——只保留 `predicate` 返回 `true` 的节点，删掉其余的。
+
+等价于：
+
+```ts
+mapTokens(tokens, (token, ctx) => predicate(token, ctx) ? token : null)
+```
+
+### 类型谓词收窄
+
+如果 predicate 是类型谓词函数，返回值会自动收窄：
+
+```ts
+interface LinkToken extends TextToken { type: "link"; url: string }
+
+const links = filterTokens(tokens, (t): t is LinkToken => t.type === "link");
+// links: LinkToken[]
+```
+
+### 实战例子
+
+删除所有 `hidden` 节点（和 `mapTokens` 返回 `null` 等价，但更直观）：
+
+```ts
+const visible = filterTokens(tokens, (token) => token.type !== "hidden");
+```
+
+只保留深度不超过 2 的节点：
+
+```ts
+const shallow = filterTokens(tokens, (_token, ctx) => ctx.depth <= 2);
 ```
 
 ---

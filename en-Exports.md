@@ -55,7 +55,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | parsePipeArgs | `(tokens: TextToken[], ctx?: DslContext) => PipeArgs` | Split tokens by pipe | [Handler Utilities](en-Handler-Utilities) |
 | parsePipeTextArgs | `(text: string, ctx?: DslContext) => PipeArgs` | Split text by pipe | [Handler Utilities](en-Handler-Utilities) |
 | parsePipeTextList | `(text: string, ctx?: DslContext) => string[]` | Split text to string array | [Handler Utilities](en-Handler-Utilities) |
-| extractText | `(tokens?: TextToken[]) => string` | Recursive plain text extraction | [Handler Utilities](en-Handler-Utilities) |
+| extractText | `(input?: TextToken \| TextToken[]) => string` | Recursive plain text extraction | [Handler Utilities](en-Handler-Utilities) |
 | createTextToken | `(value: string, ctx?: DslContext) => TextToken` | Create text leaf token | [Handler Utilities](en-Handler-Utilities) |
 | splitTokensByPipe | `(tokens: TextToken[], ctx?: DslContext) => TextToken[][]` | Raw pipe split | [Handler Utilities](en-Handler-Utilities) |
 | materializeTextTokens | `(tokens: TextToken[], ctx?: DslContext) => TextToken[]` | Unescape text leaves | [Handler Utilities](en-Handler-Utilities) |
@@ -79,6 +79,7 @@ Complete export reference. For detailed documentation of each export, follow the
 |--------|-----------|-------------|---------|
 | walkTokens | `(tokens: TextToken[], visitor: WalkVisitor) => void` | Pre-order read-only visitor | [Token Traversal](en-Token-Traversal) |
 | mapTokens | `(tokens: TextToken[], visitor: MapVisitor) => TextToken[]` | Post-order immutable transform | [Token Traversal](en-Token-Traversal) |
+| filterTokens | `<T>(tokens: TextToken[], predicate: FilterVisitor<T>) => T[]` | Shorthand for mapTokens keep/drop | [Token Traversal](en-Token-Traversal) |
 
 ## Position Tracking
 

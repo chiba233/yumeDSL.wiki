@@ -56,7 +56,7 @@
 | parsePipeArgs         | `(tokens: TextToken[], ctx?: DslContext) => PipeArgs`                                     | 按管道分割 token        | [处理器工具函数](zh-CN-处理器工具函数)       |
 | parsePipeTextArgs     | `(text: string, ctx?: DslContext) => PipeArgs`                                            | 按管道分割文本            | [处理器工具函数](zh-CN-处理器工具函数)       |
 | parsePipeTextList     | `(text: string, ctx?: DslContext) => string[]`                                            | 分割文本为字符串数组         | [处理器工具函数](zh-CN-处理器工具函数)       |
-| extractText           | `(tokens?: TextToken[]) => string`                                                        | 递归纯文本提取            | [处理器工具函数](zh-CN-处理器工具函数)       |
+| extractText           | `(input?: TextToken \| TextToken[]) => string`                                            | 递归纯文本提取            | [处理器工具函数](zh-CN-处理器工具函数)       |
 | createTextToken       | `(value: string, ctx?: DslContext) => TextToken`                                          | 创建文本叶 token        | [处理器工具函数](zh-CN-处理器工具函数)       |
 | splitTokensByPipe     | `(tokens: TextToken[], ctx?: DslContext) => TextToken[][]`                                | 原始管道分割             | [处理器工具函数](zh-CN-处理器工具函数)       |
 | materializeTextTokens | `(tokens: TextToken[], ctx?: DslContext) => TextToken[]`                                  | 反转义文本叶节点           | [处理器工具函数](zh-CN-处理器工具函数)       |
@@ -78,8 +78,9 @@
 
 | 导出         | 签名                                                          | 说明      | 详情                         |
 |------------|-------------------------------------------------------------|---------|----------------------------|
-| walkTokens | `(tokens: TextToken[], visitor: WalkVisitor) => void`       | 前序只读访问器 | [Token 遍历](zh-CN-Token-遍历) |
-| mapTokens  | `(tokens: TextToken[], visitor: MapVisitor) => TextToken[]` | 后序不可变变换 | [Token 遍历](zh-CN-Token-遍历) |
+| walkTokens   | `(tokens: TextToken[], visitor: WalkVisitor) => void`              | 前序只读访问器        | [Token 遍历](zh-CN-Token-遍历) |
+| mapTokens    | `(tokens: TextToken[], visitor: MapVisitor) => TextToken[]`        | 后序不可变变换        | [Token 遍历](zh-CN-Token-遍历) |
+| filterTokens | `<T>(tokens: TextToken[], predicate: FilterVisitor<T>) => T[]`     | mapTokens 保留/删除快捷方式 | [Token 遍历](zh-CN-Token-遍历) |
 
 ## 位置追踪
 
