@@ -21,6 +21,7 @@ These are upgrade-sensitive notes that are often asked about even when they are 
 | Same tag name supports both inline + block/raw | `1.0.7+` | See [DSL Syntax](en-DSL-Syntax) / [Writing Tag Handlers](en-Writing-Tag-Handlers) |
 | `createParser` partial-override deep merge | `1.0.11+` | See [API Reference](en-API-Reference) / [DslContext](en-DslContext) |
 | `declareMultilineTags` supports inline form (`MultilineForm: "inline"`) | `1.0.14+` | See [Handler Helpers](en-Handler-Helpers) |
+| Implicit inline shorthand `name(...)` | `1.3.0+` | See [DSL Syntax](en-DSL-Syntax) / [Error Handling](en-Error-Handling) |
 
 ---
 
@@ -64,6 +65,56 @@ The practical differences can be summarized in three lines:
 ## Public type-surface changes
 
 This section tracks upgrade notes where runtime behavior may be unchanged, but the exported TypeScript surface becomes stricter or more explicit.
+
+### `1.3.0`: shorthand-related public types entered the surface
+
+Starting in `1.3.0`, the public type surface gained shorthand-related entry points:
+
+```ts
+type InlineShorthandOption = boolean | readonly string[];
+
+interface ParseOptions {
+    implicitInlineShorthand?: InlineShorthandOption;
+}
+```
+
+Structural nodes also expose shorthand origin explicitly:
+
+```ts
+interface InlineNode {
+    implicitInlineShorthand?: boolean;
+}
+```
+
+### Integration impact
+
+- `name(...)` is no longer just an internal parser detail; it becomes caller-visible and configurable
+- if you consume `StructuralNode`, your code should accept `implicitInlineShorthand: true` on inline nodes starting from `1.3+`
+- if you wrap `ParseOptions` in your own types, `implicitInlineShorthand` should be included
+
+### `1.3.0`: shorthand-specific error code entered the public error surface
+
+Starting in `1.3.0`, the exported error-code set also gained:
+
+```ts
+type ErrorCode =
+    | "SHORTHAND_NOT_CLOSED"
+    | /* ...existing codes */;
+```
+
+Its semantics are:
+
+- it is specific to implicit inline shorthand (`name(...)`) being left unclosed
+- it does not replace `INLINE_NOT_CLOSED` for the full inline form
+- so `name(unclosed` and `$$name(unclosed` now surface as **different error codes**
+
+If your integration:
+
+- exhaustively matches `ErrorCode`
+- records / serializes parse errors
+- pattern-matches `onError`
+
+then upgrading to `1.3+` should include `SHORTHAND_NOT_CLOSED` in that handling.
 
 ### `1.2.3`: low-level updater exports are no longer part of the root public type surface
 

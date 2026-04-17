@@ -21,6 +21,7 @@
 | 同名标签同时支持 inline + block/raw | `1.0.7+` | 见 [DSL 语法](zh-CN-DSL-语法) / [编写标签处理器](zh-CN-编写标签处理器) |
 | `createParser` 的 partial override 深合并 | `1.0.11+` | 见 [API 参考](zh-CN-API-参考) / [DslContext](zh-CN-DslContext) |
 | `declareMultilineTags` 支持 inline form（`MultilineForm: "inline"`） | `1.0.14+` | 见 [处理器辅助函数](zh-CN-处理器辅助函数) |
+| 隐式 inline shorthand `name(...)` | `1.3.0+` | 见 [DSL 语法](zh-CN-DSL-语法) / [错误处理](zh-CN-错误处理) |
 
 ---
 
@@ -68,6 +69,56 @@
 ## 公开类型面变化
 
 这一节专门记录“**运行时行为可能没变，但 TypeScript 可见类型变了**”的升级注意点。
+
+### `1.3.0`：shorthand 相关公开类型进入接入面
+
+从 `1.3.0` 起，公开类型面新增了 shorthand 相关入口：
+
+```ts
+type InlineShorthandOption = boolean | readonly string[];
+
+interface ParseOptions {
+    implicitInlineShorthand?: InlineShorthandOption;
+}
+```
+
+同时 structural 节点也会显式标记 shorthand 来源：
+
+```ts
+interface InlineNode {
+    implicitInlineShorthand?: boolean;
+}
+```
+
+### 接入影响
+
+- `name(...)` 不再只是“解析器内部行为”，而是进入了调用方可配置、可观察的公开类型面
+- 如果你会消费 `StructuralNode`，升级到 `1.3+` 后需要接受 inline 节点上可能出现 `implicitInlineShorthand: true`
+- 如果你自己包装 `ParseOptions` 类型，也要把 `implicitInlineShorthand` 纳入
+
+### `1.3.0`：shorthand 专属错误码进入公开错误类型
+
+从 `1.3.0` 起，公开错误码集合里新增：
+
+```ts
+type ErrorCode =
+    | "SHORTHAND_NOT_CLOSED"
+    | /* ...existing codes */;
+```
+
+它的语义是：
+
+- 只针对隐式 inline shorthand（`name(...)`）未闭合
+- 不替代完整 inline form 的 `INLINE_NOT_CLOSED`
+- 也就是说，`name(unclosed` 与 `$$name(unclosed` 在 `onError` 里现在是**不同错误码**
+
+如果你的上层会：
+
+- 穷举 `ErrorCode`
+- 统计 / 序列化错误码
+- 对 `onError` 做模式匹配
+
+那么升级到 `1.3+` 时应把 `SHORTHAND_NOT_CLOSED` 一并纳入。
 
 ### `1.2.3`：low-level updater 不再作为 root 入口公开类型面
 
