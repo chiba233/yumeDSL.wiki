@@ -1547,9 +1547,10 @@ T_applyEditWithDiff
   → 实际开销远低于 n。
 - **物化**是 lazy 的：多次编辑只在消费者读 tree/zones 时一次性付 O(n)，
 
-从 `1.4.0` 起，默认 session diff 路径额外带有硬预算：root 层一旦超限会直接 whole-tree conservative fallback；nested 细化阶段超限则保留 root patch 形状并退化成 root splice ops。也就是说，**最坏情况不再继续为“更小 patch”支付无界代价**。
+默认 session diff 路径额外带有硬预算：root 层一旦超限会直接 whole-tree conservative fallback；nested 细化阶段超限则保留 root patch 形状并退化成 root splice ops。也就是说，**最坏情况不再继续为“更小 patch”支付无界代价**。
 这些预算由内部 `DiffBudgetState` 显式累计；超限不是异常，而是正常控制流上的“立即粗化”分支。
 另外，当本次编辑命中增量路径时，root 级精细 diff 也会先限缩到增量 dirty zone 对应的 source window，再在这个局部窗口内做 anchor / nested refinement；因此默认常态成本更接近 `O(W_dirty + T_diff_local)`，而不是对整棵 root tree 继续细化。
+如果你关心这是从哪个版本开始成为默认行为，见 [版本语义说明](zh-CN-版本语义说明)。
   不读则不付。
 - **Session 开销**是纯常数——不论文档多长，策略门控和采样都在 O(1) 内完成。
 

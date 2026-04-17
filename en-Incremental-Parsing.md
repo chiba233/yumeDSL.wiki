@@ -567,19 +567,11 @@ The update is zone-bounded, not an arbitrary window reparse. Understanding these
 
 ---
 
-## Version Differences
+## Version semantics notes
 
-| Version | What changed | Integration impact |
-|---------|--------------|--------------------|
-| `1.2.0` | Introduced `parseIncremental` plus low-level update helpers | Incremental structural cache first appeared |
-| `1.2.1` | Added `createIncrementalSession(...)` + adaptive auto strategy | Session-first integration became recommended |
-| `1.2.2` | Added right-reuse seam probe, option fingerprint checks, internal rebuild accounting | Behavior became safer but more conservative |
-| `1.2.3` | Removed low-level updater exports, trimmed session-only types | Public integration is session-first |
-| `1.2.4` | Right-side lazy delta shifting; bounded signature sampling; zone splitting for pure-inline (`softZoneNodeCap`); low-zone guard | Head-of-file edit performance greatly improved; pure-inline documents benefit from incremental |
-| `1.2.5` | `cloneParseOptions` deferred; full-rebuild reuses position tracker; `findDirtyRange` fused into single pass | Reduced constant overhead on full-rebuild paths |
-| `1.3.8` | Added `applyEditWithDiff(...)`; multi-island diff; path-aware `ops` | Callers can consume structural diffs directly |
-| `1.3.9` | Added `TokenDiffResult.isNoop`; clarified empty-tree no-op semantics for conservative diff | Callers can distinguish "edit happened but structure did not change" from an ordinary non-empty diff |
-| `1.4.0` | Incremental APIs are documented as a stable integration surface; session fallback and diff expectations are described as stable versioned behavior | Existing `1.3.x` integrations can upgrade directly to `1.4.x`, but should treat session-first behavior as the stable contract |
+Incremental API version differences, upgrade impact, and recovery-shape changes such as the `1.4.1` EOF unclosed-inline behavior now live on:
+
+- [Version Semantics Notes](en-Version-Semantics)
 
 ---
 

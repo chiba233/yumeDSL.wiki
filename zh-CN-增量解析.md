@@ -575,19 +575,11 @@ const doc = parseIncremental(source, options);
 
 ---
 
-## 版本差异
+## 版本语义说明
 
-| 版本      | 变化点                                                                      | 接入影响                                                |
-|---------|--------------------------------------------------------------------------|-----------------------------------------------------|
-| `1.2.0` | 首次引入 `parseIncremental` 与 low-level 更新辅助能力                               | 增量 structural 缓存能力首次可用                              |
-| `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略                          | 推荐从手动 low-level 切到 session-first                    |
-| `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                      | 内部正确性更稳但可能更保守                                       |
-| `1.2.3` | 移除 low-level updater 公开导出，精简 session-only 类型                             | 公共接入改为 session-first                                |
-| `1.2.4` | 右侧 zone 惰性 delta 平移；签名有界采样；纯 inline zone 切分（`softZoneNodeCap`）；低 zone 守卫 | 头部编辑性能大幅改善；纯 inline 文档增量可用                          |
-| `1.2.5` | `cloneParseOptions` 延后；全量重建复用 position tracker；`findDirtyRange` 单遍扫描     | full rebuild 路径常数开销减少                               |
-| `1.3.8` | 新增 `applyEditWithDiff(...)`；顶层 diff 支持多段稳定岛；内部加入路径感知 `ops`               | 调用方可以直接消费结构化 diff                                   |
-| `1.3.9` | `TokenDiffResult` 新增 `isNoop`；保守 diff 的空树 no-op 语义明确                     | 调用方可以明确区分“发生编辑但结构未变”与“普通非空 diff”                    |
-| `1.4.0` | 增量接入面按 stable 合约描述；session 回退语义与 diff 预期按稳定版本面说明                         | `1.3.x` 集成可直接升级到 `1.4.x`，但应按稳定契约理解 session-first 行为 |
+增量 API 的版本差异、升级影响，以及像 `1.4.1` 这类 EOF 未闭合 inline 恢复语义变化，现在统一收在：
+
+- [版本语义说明](zh-CN-版本语义说明)
 
 ---
 

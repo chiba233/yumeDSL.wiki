@@ -1773,9 +1773,10 @@ In the common editor scenario (keystroke-level edits, W_dirty ≪ n):
 Full parse per keystroke:    Θ(n) × k keystrokes = Θ(k·n)
 Incremental per keystroke:   O(W_dirty) × k       = O(k·W_dirty)     (+ one O(n) materialization)
 
-Starting in `1.4.0`, the default session diff path also carries hard refinement budgets: if the root pass exceeds budget it immediately falls back to a whole-tree conservative diff; if nested refinement exceeds budget it keeps the root patch shape but degrades to root-level splice ops. In other words, **the worst case no longer keeps paying unbounded cost just to chase a smaller patch**.
+The default session diff path also carries hard refinement budgets: if the root pass exceeds budget it immediately falls back to a whole-tree conservative diff; if nested refinement exceeds budget it keeps the root patch shape but degrades to root-level splice ops. In other words, **the worst case no longer keeps paying unbounded cost just to chase a smaller patch**.
 Those budgets are accumulated through an internal `DiffBudgetState`; exhaustion is not treated as an exception, but as an ordinary control-flow branch that immediately coarsens the diff.
 In addition, when an edit stays on the incremental update path, root-level fine diff is now constrained to the source window of the incremental dirty zone before anchor / nested refinement begins. That keeps the normal-case cost closer to `O(W_dirty + T_diff_local)` instead of refining the entire root tree.
+If you care which version introduced this as the default behavior, see [Version Semantics Notes](en-Version-Semantics).
 ```
 
 The incremental path wins whenever `k · W_dirty + n < k · n`, which holds for

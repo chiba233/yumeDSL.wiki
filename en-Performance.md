@@ -33,28 +33,9 @@ Three immediate reads:
 
 ### `onError` version differences (`1.1.x`)
 
-This section is about compatibility, not speed. The summary below compares the same fixture set
-across `parseRichText`, `stripRichText`, and `parseStructural`, looking only at the error-code
-sequence delivered to the `onError` callback.
+This section now lives on [Version Semantics Notes](en-Version-Semantics):
 
-| Behavior group | Versions                  |
-|----------------|---------------------------|
-| A              | `1.1.0`, `1.1.5`          |
-| B              | `1.1.1`                   |
-| C              | `1.1.2`, `1.1.3`, `1.1.4` |
-
-So `onError` semantics inside `1.1.x` did not evolve monotonically. There were at least two
-behavior drifts. From this point on, compatibility checks use `1.1.2` / `1.1.3` / `1.1.4` as the
-`onError` baseline.
-
-The practical differences can be summarized in three lines:
-
-- `1.1.0` and `1.1.5` form one group: on `parseRichText` / `stripRichText` they more readily report
-  block-degrade paths as `INLINE_NOT_CLOSED`, while on `parseStructural` they also miss a set of
-  unclosed-tag / recovery-path errors
-- `1.1.1` is its own group: compared with `1.1.2` to `1.1.4`, it does not report
-  `BLOCK_CLOSE_MALFORMED` for the "[Block/Unknown] text mixed with unknown block" class
-- `1.1.2` / `1.1.3` / `1.1.4` match each other exactly and are now the compatibility baseline
+- [`onError` version semantics (`1.1.x`)](en-Version-Semantics#onerror-version-semantics-11x)
 
 ### Version memory profile (`parseStructural`)
 

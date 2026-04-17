@@ -18,7 +18,7 @@
 ## 增量解析
 
 > `parseIncremental`、`createIncrementalSession` 是稳定的公开增量 API。
-> 运行时启发式/性能调优仍可能继续演进；版本升级时请关注 [增量解析](zh-CN-增量解析) 页的版本差异说明。
+> 运行时启发式/性能调优仍可能继续演进；版本升级时请关注 [版本语义说明](zh-CN-版本语义说明)。
 
 | 导出                       | 签名                                                                                                                                                                                                                                                                                                           | 说明                                 | 详情                 |
 |--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------|--------------------|
@@ -38,41 +38,41 @@
 
 ## Handler 辅助函数
 
-| 导出                         | 签名                                                                                   | 说明                | 详情                       |
-|----------------------------|--------------------------------------------------------------------------------------|-------------------|--------------------------|
-| createPassthroughTags      | `(names: string[]) => Record<string, TagHandler>`                                    | 旧的直通标签辅助函数（已弃用）   | [处理器辅助函数](zh-CN-处理器辅助函数) |
-| createPipeHandlers         | `(definitions: Record<string, PipeHandlerDefinition>) => Record<string, TagHandler>` | 管道感知的多形式构建器       | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| 导出                         | 签名                                                                                   | 说明                                   | 详情                       |
+|----------------------------|--------------------------------------------------------------------------------------|--------------------------------------|--------------------------|
+| createPassthroughTags      | `(names: string[]) => Record<string, TagHandler>`                                    | 旧的直通标签辅助函数（已弃用）                      | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| createPipeHandlers         | `(definitions: Record<string, PipeHandlerDefinition>) => Record<string, TagHandler>` | 管道感知的多形式构建器                          | [处理器辅助函数](zh-CN-处理器辅助函数) |
 | createPipeBlockHandlers    | `(names: string[]) => Record<string, TagHandler>`                                    | `createPipeHandlers` 的 block 简写（已弃用） | [处理器辅助函数](zh-CN-处理器辅助函数) |
 | createPipeRawHandlers      | `(names: string[]) => Record<string, TagHandler>`                                    | `createPipeHandlers` 的 raw 简写（已弃用）   | [处理器辅助函数](zh-CN-处理器辅助函数) |
-| createSimpleInlineHandlers | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 inline handler | [处理器辅助函数](zh-CN-处理器辅助函数) |
-| createSimpleBlockHandlers  | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 block handler  | [处理器辅助函数](zh-CN-处理器辅助函数) |
-| createSimpleRawHandlers    | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 raw handler    | [处理器辅助函数](zh-CN-处理器辅助函数) |
-| declareMultilineTags       | `(names: BlockTagInput[]) => BlockTagInput[]`                                        | 声明多行规范化           | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| createSimpleInlineHandlers | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 inline handler                    | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| createSimpleBlockHandlers  | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 block handler                     | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| createSimpleRawHandlers    | `(names: string[]) => Record<string, TagHandler>`                                    | 批量 raw handler                       | [处理器辅助函数](zh-CN-处理器辅助函数) |
+| declareMultilineTags       | `(names: BlockTagInput[]) => BlockTagInput[]`                                        | 声明多行规范化                              | [处理器辅助函数](zh-CN-处理器辅助函数) |
 
 ## Handler 工具函数
 
-| 导出                    | 签名                                                                                        | 说明               | 详情                             |
-|-----------------------|-------------------------------------------------------------------------------------------|------------------|--------------------------------|
-| parsePipeArgs         | `(tokens: TextToken[], ctx?: DslContext) => PipeArgs`                                     | 按管道分割 token      | [处理器工具函数](zh-CN-处理器工具函数)       |
-| parsePipeTextArgs     | `(text: string, ctx?: DslContext) => PipeArgs`                                            | 按管道分割文本          | [处理器工具函数](zh-CN-处理器工具函数)       |
-| parsePipeTextList     | `(text: string, ctx?: DslContext) => string[]`                                            | 分割文本为字符串数组       | [处理器工具函数](zh-CN-处理器工具函数)       |
-| extractText           | `(tokens?: TextToken[]) => string`                                                        | 递归纯文本提取          | [处理器工具函数](zh-CN-处理器工具函数)       |
-| createTextToken       | `(value: string, ctx?: DslContext) => TextToken`                                          | 创建文本叶 token      | [处理器工具函数](zh-CN-处理器工具函数)       |
-| splitTokensByPipe     | `(tokens: TextToken[], ctx?: DslContext) => TextToken[][]`                                | 原始管道分割           | [处理器工具函数](zh-CN-处理器工具函数)       |
-| materializeTextTokens | `(tokens: TextToken[], ctx?: DslContext) => TextToken[]`                                  | 反转义文本叶节点         | [处理器工具函数](zh-CN-处理器工具函数)       |
-| unescapeInline        | `(str: string, ctx?: DslContext \| SyntaxConfig) => string`                               | 反转义字符串           | [处理器工具函数](zh-CN-处理器工具函数)       |
-| readEscapedSequence   | `(text: string, i: number, ctx?: DslContext \| SyntaxConfig) => [string \| null, number]` | 转义扫描器            | [处理器工具函数](zh-CN-处理器工具函数)       |
-| createToken           | `(token: TokenDraft, position?: SourceSpan, ctx?: DslContext \| CreateId) => TextToken`   | 从 draft 构建 token | [处理器工具函数](zh-CN-处理器工具函数)       |
-| createTokenGuard      | `<TMap>() => (token, type) => token is NarrowToken`                                       | 类型收窄守卫工厂         | [Token 结构](zh-CN-Token-结构#强类型) |
-| resetTokenIdSeed      | `() => void`                                                                               | 旧的全局 ID 计数器重置（已弃用） | [待弃用 API](zh-CN-待弃用-API)      |
+| 导出                    | 签名                                                                                        | 说明                 | 详情                             |
+|-----------------------|-------------------------------------------------------------------------------------------|--------------------|--------------------------------|
+| parsePipeArgs         | `(tokens: TextToken[], ctx?: DslContext) => PipeArgs`                                     | 按管道分割 token        | [处理器工具函数](zh-CN-处理器工具函数)       |
+| parsePipeTextArgs     | `(text: string, ctx?: DslContext) => PipeArgs`                                            | 按管道分割文本            | [处理器工具函数](zh-CN-处理器工具函数)       |
+| parsePipeTextList     | `(text: string, ctx?: DslContext) => string[]`                                            | 分割文本为字符串数组         | [处理器工具函数](zh-CN-处理器工具函数)       |
+| extractText           | `(tokens?: TextToken[]) => string`                                                        | 递归纯文本提取            | [处理器工具函数](zh-CN-处理器工具函数)       |
+| createTextToken       | `(value: string, ctx?: DslContext) => TextToken`                                          | 创建文本叶 token        | [处理器工具函数](zh-CN-处理器工具函数)       |
+| splitTokensByPipe     | `(tokens: TextToken[], ctx?: DslContext) => TextToken[][]`                                | 原始管道分割             | [处理器工具函数](zh-CN-处理器工具函数)       |
+| materializeTextTokens | `(tokens: TextToken[], ctx?: DslContext) => TextToken[]`                                  | 反转义文本叶节点           | [处理器工具函数](zh-CN-处理器工具函数)       |
+| unescapeInline        | `(str: string, ctx?: DslContext \| SyntaxConfig) => string`                               | 反转义字符串             | [处理器工具函数](zh-CN-处理器工具函数)       |
+| readEscapedSequence   | `(text: string, i: number, ctx?: DslContext \| SyntaxConfig) => [string \| null, number]` | 转义扫描器              | [处理器工具函数](zh-CN-处理器工具函数)       |
+| createToken           | `(token: TokenDraft, position?: SourceSpan, ctx?: DslContext \| CreateId) => TextToken`   | 从 draft 构建 token   | [处理器工具函数](zh-CN-处理器工具函数)       |
+| createTokenGuard      | `<TMap>() => (token, type) => token is NarrowToken`                                       | 类型收窄守卫工厂           | [Token 结构](zh-CN-Token-结构#强类型) |
+| resetTokenIdSeed      | `() => void`                                                                              | 旧的全局 ID 计数器重置（已弃用） | [待弃用 API](zh-CN-待弃用-API)       |
 
 ## 兼容上下文（已弃用）
 
-| 导出              | 签名                                             | 说明                     | 详情                       |
-|-----------------|------------------------------------------------|------------------------|--------------------------|
-| withSyntax      | `<T>(syntax, fn, suppressWarning?) => T`       | 旧的 ambient syntax 包装器   | [待弃用 API](zh-CN-待弃用-API) |
-| getSyntax       | `() => SyntaxConfig`                           | 读取 ambient syntax      | [待弃用 API](zh-CN-待弃用-API) |
-| withTagNameConfig | `<T>(tagName, fn, suppressWarning?) => T`    | 旧的 ambient tagName 包装器 | [待弃用 API](zh-CN-待弃用-API) |
+| 导出                | 签名                                        | 说明                     | 详情                       |
+|-------------------|-------------------------------------------|------------------------|--------------------------|
+| withSyntax        | `<T>(syntax, fn, suppressWarning?) => T`  | 旧的 ambient syntax 包装器  | [待弃用 API](zh-CN-待弃用-API) |
+| getSyntax         | `() => SyntaxConfig`                      | 读取 ambient syntax      | [待弃用 API](zh-CN-待弃用-API) |
+| withTagNameConfig | `<T>(tagName, fn, suppressWarning?) => T` | 旧的 ambient tagName 包装器 | [待弃用 API](zh-CN-待弃用-API) |
 
 ## Token 遍历
 
@@ -100,16 +100,16 @@
 
 ### 增量解析
 
-| 类型                                    | 说明                                                                                 | 详情                 |
-|---------------------------------------|------------------------------------------------------------------------------------|--------------------|
-| IncrementalDocument                   | structural 增量快照（`source`/`tree`/`zones`）                                           | [增量解析](zh-CN-增量解析) |
-| IncrementalEdit                       | `session.applyEdit(...)` 的单次编辑描述符                                                  | [增量解析](zh-CN-增量解析) |
-| IncrementalParseOptions               | 不含 `trackPositions` 的 `StructuralParseOptions`                                     | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionOptions             | `createIncrementalSession` 的会话策略配置（含 `softZoneNodeCap` 与可选 `diff` 默认配置）        | [增量解析](zh-CN-增量解析) |
-| IncrementalDiffRefinementOptions      | `applyEditWithDiff(...)` 的 diff 细化预算配置类型（可放 session 默认或按次覆盖）                 | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionApplyResult         | `applyEdit(...)` 的返回结果                                                             | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionApplyWithDiffResult | `applyEditWithDiff(...)` 的返回结果                                                     | [增量解析](zh-CN-增量解析) |
-| TokenDiffResult                       | 顶层 patch / unchangedRanges / 路径感知 `ops` / dirty span 组成的结构化 diff 结果                | [增量解析](zh-CN-增量解析) |
+| 类型                                    | 说明                                                                      | 详情                 |
+|---------------------------------------|-------------------------------------------------------------------------|--------------------|
+| IncrementalDocument                   | structural 增量快照（`source`/`tree`/`zones`）                                | [增量解析](zh-CN-增量解析) |
+| IncrementalEdit                       | `session.applyEdit(...)` 的单次编辑描述符                                       | [增量解析](zh-CN-增量解析) |
+| IncrementalParseOptions               | 不含 `trackPositions` 的 `StructuralParseOptions`                          | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionOptions             | `createIncrementalSession` 的会话策略配置（含 `softZoneNodeCap` 与可选 `diff` 默认配置） | [增量解析](zh-CN-增量解析) |
+| IncrementalDiffRefinementOptions      | `applyEditWithDiff(...)` 的 diff 细化预算配置类型（可放 session 默认或按次覆盖）            | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionApplyResult         | `applyEdit(...)` 的返回结果                                                  | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionApplyWithDiffResult | `applyEditWithDiff(...)` 的返回结果                                          | [增量解析](zh-CN-增量解析) |
+| TokenDiffResult                       | 顶层 patch / unchangedRanges / 路径感知 `ops` / dirty span 组成的结构化 diff 结果     | [增量解析](zh-CN-增量解析) |
 
 > `TokenDiffPatch`、`TokenDiffUnchangedRange`、`StructuralDiffPath`、`StructuralDiffOp` 以及各个具体 op 类型都**不单独从
 root 入口导出**。这是刻意控制公开面：稳定接入面是 `TokenDiffResult` 本身，而不是每个细碎命名类型都单独承诺长期兼容。

@@ -17,7 +17,7 @@ Complete export reference. For detailed documentation of each export, follow the
 ## Incremental Parsing
 
 > `parseIncremental` and `createIncrementalSession` are stable public incremental APIs.
-> Runtime heuristics/performance tuning may continue to evolve; check [Incremental Parsing](en-Incremental-Parsing) for version-specific behavior notes when upgrading.
+> Runtime heuristics/performance tuning may continue to evolve; check [Version Semantics Notes](en-Version-Semantics) for upgrade-sensitive behavior changes.
 
 | Export | Signature | Description | Details |
 |--------|-----------|-------------|---------|

@@ -3,10 +3,12 @@
 Zero-dependency, O(n) rich-text DSL parser. 10 million nested layers, still finishes.
 Text in, token tree out — tag semantics, rendering, framework: all yours to define.
 
-**[Live demo](https://chiba233.github.io/richTextDemo/)** — Vue 3 + CodeMirror editor with real-time `parseStructural` + `parseSlice`
+**[Live demo](https://chiba233.github.io/richTextDemo/)** — Vue 3 + CodeMirror editor with real-time `parseStructural` +
+`parseSlice`
 visualization, handler registry toggle, and syntax highlighting.
 
-**[在线演示](https://chiba233.github.io/richTextDemo/)** — Vue 3 + CodeMirror 编辑器，实时展示 `parseStructural` + `parseSlice`
+**[在线演示](https://chiba233.github.io/richTextDemo/)** — Vue 3 + CodeMirror 编辑器，实时展示 `parseStructural` +
+`parseSlice`
 局部重解析、handler 开关、语法高亮。
 
 Thanks to Claude and Codex for their tireless patience in iterating on the design and implementation with me.
@@ -15,7 +17,10 @@ Thanks to Claude and Codex for their tireless patience in iterating on the desig
 
 ### Test Coverage (v1.2.6)
 
-Overall: 98.35% statements, 92.38% branches, 96.66% functions across runtime source files (lines: 98.35%). Coverage includes parsing, position tracking, traversal, serialization, stable IDs, zones, deprecations, deep nesting, dist smoke checks, incremental parsing, and type checking. Run `pnpm run test:coverage` to regenerate; HTML report at `coverage/index.html`.
+Overall: 98.35% statements, 92.38% branches, 96.66% functions across runtime source files (lines: 98.35%). Coverage
+includes parsing, position tracking, traversal, serialization, stable IDs, zones, deprecations, deep nesting, dist smoke
+checks, incremental parsing, and type checking. Run `pnpm run test:coverage` to regenerate; HTML report at
+`coverage/index.html`.
 
 ## English
 
@@ -58,14 +63,15 @@ Overall: 98.35% statements, 92.38% branches, 96.66% functions across runtime sou
 | [Source Position Tracking](en-Source-Position-Tracking) | Offset/line/column tracking and substring position mapping |
 | [DslContext](en-DslContext)                             | The context object that ties everything together           |
 | [Error Handling](en-Error-Handling)                     | Error codes, graceful degradation scenarios                |
+| [Version Semantics Notes](en-Version-Semantics)         | Upgrade-sensitive behavior changes across versions         |
 
 ### Performance Notes
 
-| Page                                                          | Description                                                                                           |
-|---------------------------------------------------------------|-------------------------------------------------------------------------------------------------------|
-| [Performance](en-Performance)                                 | Main benchmark page: 200 KB full-document parse, tracking overhead, `parseSlice`, deep-nesting stress |
-| [Incremental Parsing](en-Incremental-Parsing)                 | Zone-based incremental structural cache for editor workflows                                           |
-| [Linear-Time Complexity](en-Linear-Time-Complexity)           | Why Θ(n), what _n_ means, empirical constants, and what controls the hidden constant factor           |
+| Page                                                | Description                                                                                           |
+|-----------------------------------------------------|-------------------------------------------------------------------------------------------------------|
+| [Performance](en-Performance)                       | Main benchmark page: 200 KB full-document parse, tracking overhead, `parseSlice`, deep-nesting stress |
+| [Incremental Parsing](en-Incremental-Parsing)       | Zone-based incremental structural cache for editor workflows                                          |
+| [Linear-Time Complexity](en-Linear-Time-Complexity) | Why Θ(n), what _n_ means, empirical constants, and what controls the hidden constant factor           |
 
 ### Tutorials
 
@@ -132,11 +138,11 @@ Overall: 98.35% statements, 92.38% branches, 96.66% functions across runtime sou
 
 ### 性能说明
 
-| 页面                              | 说明                                                  |
-|---------------------------------|-----------------------------------------------------|
-| [性能](zh-CN-性能)                  | 性能主页面：200 KB 全量基准、位置追踪开销、`parseSlice` 增量解析、深层嵌套压力测试 |
-| [增量解析](zh-CN-增量解析)            | 基于 zone 的 structural 增量缓存，用于编辑器按键级更新                     |
-| [线性时间复杂度](zh-CN-线性时间复杂度)        | 为什么是 Θ(n)、n 的定义、经验常数、以及常数倍率由什么决定                    |
+| 页面                       | 说明                                                  |
+|--------------------------|-----------------------------------------------------|
+| [性能](zh-CN-性能)           | 性能主页面：200 KB 全量基准、位置追踪开销、`parseSlice` 增量解析、深层嵌套压力测试 |
+| [增量解析](zh-CN-增量解析)       | 基于 zone 的 structural 增量缓存，用于编辑器按键级更新                |
+| [线性时间复杂度](zh-CN-线性时间复杂度) | 为什么是 Θ(n)、n 的定义、经验常数、以及常数倍率由什么决定                    |
 
 ### 实战教程
 
@@ -148,11 +154,12 @@ Overall: 98.35% statements, 92.38% branches, 96.66% functions across runtime sou
 
 ### 集成与参考
 
-| 页面                         | 说明               |
-|----------------------------|------------------|
-| [Vue 3 渲染](zh-CN-Vue-3-渲染) | 即插即用的递归 Vue 3 组件 |
-| [React 渲染](zh-CN-React-渲染) | 即插即用的递归 React 组件 |
-| [导出一览](zh-CN-导出一览)         | 完整导出表与链接         |
-| [待弃用 API](zh-CN-待弃用-API)   | 过渡 API 迁移指南      |
-| [贡献指南](zh-CN-贡献指南)         | 如何贡献             |
-| [安全策略](zh-CN-安全策略)         | 安全策略             |
+| 页面                         | 说明                |
+|----------------------------|-------------------|
+| [Vue 3 渲染](zh-CN-Vue-3-渲染) | 即插即用的递归 Vue 3 组件  |
+| [React 渲染](zh-CN-React-渲染) | 即插即用的递归 React 组件  |
+| [导出一览](zh-CN-导出一览)         | 完整导出表与链接          |
+| [版本语义说明](zh-CN-版本语义说明)     | 版本升级时需要关注的语义/行为差异 |
+| [待弃用 API](zh-CN-待弃用-API)   | 过渡 API 迁移指南       |
+| [贡献指南](zh-CN-贡献指南)         | 如何贡献              |
+| [安全策略](zh-CN-安全策略)         | 安全策略              |
