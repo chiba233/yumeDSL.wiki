@@ -80,20 +80,22 @@ const newSource =
 
 吃进一整篇 `source`，跑一遍 structural parse，返回一个快照对象 `doc`（含 `source` / `tree` / `zones`）。
 
-它**不负责后续编辑**，只建立增量系统的初始状态。大多数情况下你不需要直接调它——`createIncrementalSession` 内部会帮你做这件事。只有你明确想手动持有初始快照对象时才需要。
+它**不负责后续编辑**，只建立增量系统的初始状态。大多数情况下你不需要直接调它——`createIncrementalSession`
+内部会帮你做这件事。只有你明确想手动持有初始快照对象时才需要。
 
 ### `createIncrementalSession(...)` — 持续接收编辑的会话
 
 返回一个基于闭包的状态容器，内部维护着一份 `currentDoc`（最新的 `source` / `tree` / `zones`），对外暴露四个方法：
 
-| 方法 | 作用 |
-|------|------|
-| `getDocument()` | 读取当前快照（不推进状态） |
-| `applyEdit(edit, newSource, options?)` | 推进到下一版，自动选择增量或全量 |
+| 方法                                                           | 作用                                     |
+|--------------------------------------------------------------|----------------------------------------|
+| `getDocument()`                                              | 读取当前快照（不推进状态）                          |
+| `applyEdit(edit, newSource, options?)`                       | 推进到下一版，自动选择增量或全量                       |
 | `applyEditWithDiff(edit, newSource, options?, diffOptions?)` | 同上，但额外返回一份结构化 `diff`（支持按次覆盖 diff 细化预算） |
-| `rebuild(newSource, options?)` | 放弃增量，直接全量重建 |
+| `rebuild(newSource, options?)`                               | 放弃增量，直接全量重建                            |
 
-`applyEdit` 和 `applyEditWithDiff` 都会**真正推进** session 状态。后者不是"只看看 diff"的观察接口。如果你想试探 diff 而不影响真实状态，在副本 session 上操作。
+`applyEdit` 和 `applyEditWithDiff` 都会**真正推进** session 状态。后者不是"只看看 diff"的观察接口。如果你想试探 diff
+而不影响真实状态，在副本 session 上操作。
 
 ### 什么时候用哪个
 
@@ -115,14 +117,14 @@ const newSource =
                         (...)
 ```
 
-| 你想做的 | 用这个 |
-|---------|--------|
-| 首次加载，建立会话 | `createIncrementalSession(...)` |
-| 每次编辑，推进缓存 | `session.applyEdit(...)` |
-| 推进缓存 + 拿结构 diff | `session.applyEditWithDiff(...)` |
-| 强制全量重建 | `session.rebuild(...)` |
-| 读当前快照（不推进） | `session.getDocument()` |
-| 手动持有初始快照（low-level） | `parseIncremental(...)` |
+| 你想做的                | 用这个                              |
+|---------------------|----------------------------------|
+| 首次加载，建立会话           | `createIncrementalSession(...)`  |
+| 每次编辑，推进缓存           | `session.applyEdit(...)`         |
+| 推进缓存 + 拿结构 diff     | `session.applyEditWithDiff(...)` |
+| 强制全量重建              | `session.rebuild(...)`           |
+| 读当前快照（不推进）          | `session.getDocument()`          |
+| 手动持有初始快照（low-level） | `parseIncremental(...)`          |
 
 #### 为什么 `applyEdit` 要同时传 `edit` 和 `newSource`？
 
@@ -144,15 +146,21 @@ import {
 
 ```ts
 parseIncremental(
-    source: string,
-    options?: IncrementalParseOptions,
-): IncrementalDocument
+    source
+:
+string,
+    options ? : IncrementalParseOptions,
+):
+IncrementalDocument
 
 createIncrementalSession(
-    source: string,
-    options?: IncrementalParseOptions,
-    sessionOptions?: IncrementalSessionOptions,
-): {
+    source
+:
+string,
+    options ? : IncrementalParseOptions,
+    sessionOptions ? : IncrementalSessionOptions,
+):
+{
     getDocument: () => IncrementalDocument;
     applyEdit: (
         edit: IncrementalEdit,
@@ -169,10 +177,10 @@ createIncrementalSession(
 }
 ```
 
-| API | 推荐程度 | 干嘛的 |
-|-----|---------|-------|
-| `createIncrementalSession(source, options?, sessionOptions?)` | **默认推荐** | 会话级安全入口（`applyEdit` 自动回退 + 自适应策略） |
-| `parseIncremental(source, options?)` | 可选（low-level） | 手动构建初始快照 |
+| API                                                           | 推荐程度          | 干嘛的                               |
+|---------------------------------------------------------------|---------------|-----------------------------------|
+| `createIncrementalSession(source, options?, sessionOptions?)` | **默认推荐**      | 会话级安全入口（`applyEdit` 自动回退 + 自适应策略） |
+| `parseIncremental(source, options?)`                          | 可选（low-level） | 手动构建初始快照                          |
 
 ### 返回类型展开
 
@@ -252,11 +260,11 @@ interface TokenDiffResult {
 
 ### 策略选择
 
-| 策略 | 行为 |
-|------|------|
-| `"auto"`（默认） | 大编辑直接全量；可能进入临时全量优先冷却窗口；非冷却期优先增量 |
-| `"incremental-only"` | 优先走增量，仅在底层更新失败时回退全量 |
-| `"full-only"` | 始终全量重建，`fallbackReason` 固定为 `FULL_ONLY_STRATEGY` |
+| 策略                   | 行为                                               |
+|----------------------|--------------------------------------------------|
+| `"auto"`（默认）         | 大编辑直接全量；可能进入临时全量优先冷却窗口；非冷却期优先增量                  |
+| `"incremental-only"` | 优先走增量，仅在底层更新失败时回退全量                              |
+| `"full-only"`        | 始终全量重建，`fallbackReason` 固定为 `FULL_ONLY_STRATEGY` |
 
 策略在 `createIncrementalSession` 的第三个参数 `sessionOptions` 中设置：
 
@@ -311,16 +319,16 @@ const withDiff = session.applyEditWithDiff(
 
 ### Auto 策略默认值
 
-| 选项 | 默认值 | 作用 |
-|------|--------|------|
-| `maxEditRatioForIncremental` | `0.2` | 若 `max(替换长度, 插入长度) / 旧文档长度` 超过阈值，直接全量 |
-| `sampleWindowSize` | `24` | 自适应统计的滑动窗口大小 |
-| `minSamplesForAdaptation` | `6` | 启动自适应判断所需最小样本数 |
-| `maxFallbackRate` | `0.35` | 窗口内回退率超过阈值时，切入全量优先冷却 |
-| `switchToFullMultiplier` | `1.1` | 若增量平均耗时 > 全量平均耗时 × 倍率，切入全量优先冷却 |
-| `fullPreferenceCooldownEdits` | `12` | 冷却窗口编辑次数 |
-| `softZoneNodeCap` | `64` | 纯 inline / 低 breaker 文档的软 zone 切分上限；越小 zone 越细，越大脏窗越宽 |
-| `diff` | `undefined` | session 级默认 diff 细化配置；不传时使用内部默认预算 |
+| 选项                            | 默认值         | 作用                                                    |
+|-------------------------------|-------------|-------------------------------------------------------|
+| `maxEditRatioForIncremental`  | `0.2`       | 若 `max(替换长度, 插入长度) / 旧文档长度` 超过阈值，直接全量                 |
+| `sampleWindowSize`            | `24`        | 自适应统计的滑动窗口大小                                          |
+| `minSamplesForAdaptation`     | `6`         | 启动自适应判断所需最小样本数                                        |
+| `maxFallbackRate`             | `0.35`      | 窗口内回退率超过阈值时，切入全量优先冷却                                  |
+| `switchToFullMultiplier`      | `1.1`       | 若增量平均耗时 > 全量平均耗时 × 倍率，切入全量优先冷却                        |
+| `fullPreferenceCooldownEdits` | `12`        | 冷却窗口编辑次数                                              |
+| `softZoneNodeCap`             | `64`        | 纯 inline / 低 breaker 文档的软 zone 切分上限；越小 zone 越细，越大脏窗越宽 |
+| `diff`                        | `undefined` | session 级默认 diff 细化配置；不传时使用内部默认预算                     |
 
 ### diff 细化默认值（`sessionOptions.diff` / `diffOptions`）
 
@@ -330,16 +338,19 @@ const withDiff = session.applyEditWithDiff(
 - 非法值会被归一化为默认值。
 - `maxComparedNodes` / `maxAnchorCandidates` / `maxOps` / `maxSubtreeNodes` / `maxMilliseconds`
   共同构成默认 diff 硬预算：目标是“常态尽量细，超限立刻粗化”，而不是在任何输入上继续追求最小 patch。
-- 当 session 这次编辑实际走的是增量路径时，`applyEditWithDiff(...)` 会先复用增量 dirty zone 的源区间，只在这段 root window 内做精细 diff；dirty window 外直接按稳定区处理，不再对整棵 root tree 做细化。
+- 这些预算在内部由一个显式的 `DiffBudgetState` 累积和传播；预算超限属于预期内退化条件，不走 throw/catch 异常流，而是直接切到
+  coarse splice / conservative diff。
+- 当 session 这次编辑实际走的是增量路径时，`applyEditWithDiff(...)` 会先复用增量 dirty zone 的源区间，只在这段 root window
+  内做精细 diff；dirty window 外直接按稳定区处理，不再对整棵 root tree 做细化。
 
-| Diff 选项 | 默认值 | 作用 |
-|-----------|--------|------|
-| `refinementDepthCap` | `64` | `applyEditWithDiff` 的嵌套结构 diff 细化最大深度，超过后降级为较粗粒度 splice |
-| `maxComparedNodes` | `20000` | 单次 diff refinement 允许的节点比较总预算；超限后立刻退化到更粗粒度 diff |
-| `maxAnchorCandidates` | `128` | 单次 diff refinement 允许尝试的唯一锚点候选上限；超限后放弃锚点细化 |
-| `maxOps` | `512` | 单次 diff refinement 允许产出的 structural diff op 上限；超限后回退到 root splice 级别 |
-| `maxSubtreeNodes` | `256` | 仍允许做嵌套细化的子树规模上限；过大的子树直接 coarse splice |
-| `maxMilliseconds` | `8` | 单次 diff refinement 的软 wall-clock 预算；超时后退化到更粗粒度 diff |
+| Diff 选项               | 默认值     | 作用                                                                   |
+|-----------------------|---------|----------------------------------------------------------------------|
+| `refinementDepthCap`  | `64`    | `applyEditWithDiff` 的嵌套结构 diff 细化最大深度，超过后降级为较粗粒度 splice              |
+| `maxComparedNodes`    | `20000` | 单次 diff refinement 允许的节点比较总预算；超限后立刻退化到更粗粒度 diff                      |
+| `maxAnchorCandidates` | `128`   | 单次 diff refinement 允许尝试的唯一锚点候选上限；超限后放弃锚点细化                           |
+| `maxOps`              | `512`   | 单次 diff refinement 允许产出的 structural diff op 上限；超限后回退到 root splice 级别 |
+| `maxSubtreeNodes`     | `256`   | 仍允许做嵌套细化的子树规模上限；过大的子树直接 coarse splice                                |
+| `maxMilliseconds`     | `8`     | 单次 diff refinement 的软 wall-clock 预算；超时后退化到更粗粒度 diff                  |
 
 ### `fallbackReason` 对照
 
@@ -447,7 +458,8 @@ if (result.mode === "full-fallback") {
 
 **问题：** 在 1.2.4 之前，`buildZones(...)` 只在 `raw` / `block` 节点处切分。纯 inline 文档只会产出 1 个 zone，等于跟全量一样。
 
-**解决方案：** 1.2.4 的增量路径内部引入了 `softZoneNodeCap`（默认 64）——连续非 breaker 节点超过此数量时自动切分。切分点始终落在节点边界上，不影响 seam probe 不变量。公开 API `buildZones(...)` 不受影响。
+**解决方案：** 1.2.4 的增量路径内部引入了 `softZoneNodeCap`（默认 64）——连续非 breaker 节点超过此数量时自动切分。切分点始终落在节点边界上，不影响
+seam probe 不变量。公开 API `buildZones(...)` 不受影响。
 
 ```ts
 const session = createIncrementalSession(source, {handlers}, {
@@ -457,21 +469,23 @@ const session = createIncrementalSession(source, {handlers}, {
 
 #### 低 zone 守卫
 
-当上一快照的 zone 数量 ≤ 1 时，增量路径直接跳到全量重建——1 个 zone 没有任何左/右可复用结构，增量路径的全部开销都是浪费。触发时返回 `INTERNAL_FULL_REBUILD`。
+当上一快照的 zone 数量 ≤ 1 时，增量路径直接跳到全量重建——1 个 zone 没有任何左/右可复用结构，增量路径的全部开销都是浪费。触发时返回
+`INTERNAL_FULL_REBUILD`。
 
 #### 实测数据（1 MB 文档，鲲鹏 920 aarch64，Node v24.14.0）
 
-| 场景 | zone 数 | 增量 median | 全量 | 加速比 | GC 稳定性 |
-|------|--------|-----------|------|--------|----------|
-| 纯 inline（softCap=64） | 264 | ~12 ms | ~127 ms | **~10×** | 50 次连续编辑无退化，median ~9 ms |
-| 稀疏 raw（每 50 行 1 个 breaker） | 1571 | ~12 ms | ~130 ms | **~10×** | — |
-| 中等 raw（每 20 行 1 个 breaker） | 3757 | ~15 ms | ~130 ms | **~9×** | — |
-| 密集 raw（每 10 行 1 个 breaker） | 7015 | ~19 ms | ~130 ms | **~7×** | — |
-| 超密集 raw（每 3 行 1 个 breaker） | 17871 | ~38 ms | ~136 ms | **~3.5×** | — |
+| 场景                         | zone 数 | 增量 median | 全量      | 加速比       | GC 稳定性                   |
+|----------------------------|--------|-----------|---------|-----------|--------------------------|
+| 纯 inline（softCap=64）       | 264    | ~12 ms    | ~127 ms | **~10×**  | 50 次连续编辑无退化，median ~9 ms |
+| 稀疏 raw（每 50 行 1 个 breaker） | 1571   | ~12 ms    | ~130 ms | **~10×**  | —                        |
+| 中等 raw（每 20 行 1 个 breaker） | 3757   | ~15 ms    | ~130 ms | **~9×**   | —                        |
+| 密集 raw（每 10 行 1 个 breaker） | 7015   | ~19 ms    | ~130 ms | **~7×**   | —                        |
+| 超密集 raw（每 3 行 1 个 breaker） | 17871  | ~38 ms    | ~136 ms | **~3.5×** | —                        |
 
 > 测试环境与[性能](zh-CN-性能)页同机同口径。编辑位置固定在头部区域（最坏方向），单字符替换。
 
-zone 不是越多越好——每个 zone 都有签名计算、assembly 拼接、delta shift 的固定常数开销。几百到几千 zone 是甜区，超过万级后 zone 开销反而占主导。
+zone 不是越多越好——每个 zone 都有签名计算、assembly 拼接、delta shift 的固定常数开销。几百到几千 zone 是甜区，超过万级后
+zone 开销反而占主导。
 
 经验法则：**只要文档长到全量重建开始让你感觉到延迟（比如 > 10 ms），zone 切分就能把增量拉到可用范围。**
 
@@ -494,7 +508,8 @@ flowchart TD
 
 - 文档很大且编辑频率高：用 session，让惰性平移帮你攒着，等到渲染帧再去读 `doc.tree`。
 - 文档很大但只需要局部 token：组合 `parseSlice(...)` 收益最大。
-- 把 options 当作不可变配置：`parseIncremental` 会把 options 做快照存进 `doc.parseOptions`（handlers 里 plain object/array 字段会递归克隆）。
+- 把 options 当作不可变配置：`parseIncremental` 会把 options 做快照存进 `doc.parseOptions`（handlers 里 plain object/array
+  字段会递归克隆）。
 - 保持 `handlers` 引用稳定：handler 函数引用不变 = fingerprint 不变 = 不会触发全量。
 
 ---
@@ -538,10 +553,12 @@ const doc = parseIncremental(source, options);
 
 1. **初始脏区（zone 级）：**
     - `findDirtyRange` 用单遍线性扫描同时完成 overlap 检测和插入点定位（1.2.5 起合并为一次遍历）。
-    - 如果 edit 和已有 zone 有交集：初始脏区范围是"相交区间 + 左边 1 个 zone + 右边 1 个 zone"。多扩一个 zone 是为了确保编辑边界处的上下文不丢失。
+    - 如果 edit 和已有 zone 有交集：初始脏区范围是"相交区间 + 左边 1 个 zone + 右边 1 个 zone"。多扩一个 zone
+      是为了确保编辑边界处的上下文不丢失。
     - 如果 edit 是纯插入且没有和任何 zone 相交：初始范围取插入点两侧的相邻 zone。
 2. **右边界稳定扩展：**
-    - 重解析当前脏区之后，如果重解析末端 offset 和当前脏区右端 offset 不一致，说明结构还没稳定，继续向右扩 1 个 zone。一直扩到右边界稳定或到了文档末尾。
+    - 重解析当前脏区之后，如果重解析末端 offset 和当前脏区右端 offset 不一致，说明结构还没稳定，继续向右扩 1 个
+      zone。一直扩到右边界稳定或到了文档末尾。
 3. **右接缝 seam probe 复用校验：**
     - 右侧 zone 要复用，必须先过 seam probe：在拼接边界重新解析一小段，比较产出的 zone 签名和旧的右侧 zone 签名。
     - 签名用有界采样哈希（头尾各 32 字符），O(1) 完成单节点比对。
@@ -560,17 +577,17 @@ const doc = parseIncremental(source, options);
 
 ## 版本差异
 
-| 版本 | 变化点 | 接入影响 |
-|------|--------|---------|
-| `1.2.0` | 首次引入 `parseIncremental` 与 low-level 更新辅助能力 | 增量 structural 缓存能力首次可用 |
-| `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略 | 推荐从手动 low-level 切到 session-first |
-| `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径 | 内部正确性更稳但可能更保守 |
-| `1.2.3` | 移除 low-level updater 公开导出，精简 session-only 类型 | 公共接入改为 session-first |
-| `1.2.4` | 右侧 zone 惰性 delta 平移；签名有界采样；纯 inline zone 切分（`softZoneNodeCap`）；低 zone 守卫 | 头部编辑性能大幅改善；纯 inline 文档增量可用 |
-| `1.2.5` | `cloneParseOptions` 延后；全量重建复用 position tracker；`findDirtyRange` 单遍扫描 | full rebuild 路径常数开销减少 |
-| `1.3.8` | 新增 `applyEditWithDiff(...)`；顶层 diff 支持多段稳定岛；内部加入路径感知 `ops` | 调用方可以直接消费结构化 diff |
-| `1.3.9` | `TokenDiffResult` 新增 `isNoop`；保守 diff 的空树 no-op 语义明确 | 调用方可以明确区分“发生编辑但结构未变”与“普通非空 diff” |
-| `1.4.0` | 增量接入面按 stable 合约描述；session 回退语义与 diff 预期按稳定版本面说明 | `1.3.x` 集成可直接升级到 `1.4.x`，但应按稳定契约理解 session-first 行为 |
+| 版本      | 变化点                                                                      | 接入影响                                                |
+|---------|--------------------------------------------------------------------------|-----------------------------------------------------|
+| `1.2.0` | 首次引入 `parseIncremental` 与 low-level 更新辅助能力                               | 增量 structural 缓存能力首次可用                              |
+| `1.2.1` | 新增 `createIncrementalSession(...)` 与 auto 自适应策略                          | 推荐从手动 low-level 切到 session-first                    |
+| `1.2.2` | 新增右侧复用 seam probe、安全指纹校验、内部全量重建统计路径                                      | 内部正确性更稳但可能更保守                                       |
+| `1.2.3` | 移除 low-level updater 公开导出，精简 session-only 类型                             | 公共接入改为 session-first                                |
+| `1.2.4` | 右侧 zone 惰性 delta 平移；签名有界采样；纯 inline zone 切分（`softZoneNodeCap`）；低 zone 守卫 | 头部编辑性能大幅改善；纯 inline 文档增量可用                          |
+| `1.2.5` | `cloneParseOptions` 延后；全量重建复用 position tracker；`findDirtyRange` 单遍扫描     | full rebuild 路径常数开销减少                               |
+| `1.3.8` | 新增 `applyEditWithDiff(...)`；顶层 diff 支持多段稳定岛；内部加入路径感知 `ops`               | 调用方可以直接消费结构化 diff                                   |
+| `1.3.9` | `TokenDiffResult` 新增 `isNoop`；保守 diff 的空树 no-op 语义明确                     | 调用方可以明确区分“发生编辑但结构未变”与“普通非空 diff”                    |
+| `1.4.0` | 增量接入面按 stable 合约描述；session 回退语义与 diff 预期按稳定版本面说明                         | `1.3.x` 集成可直接升级到 `1.4.x`，但应按稳定契约理解 session-first 行为 |
 
 ---
 
@@ -586,7 +603,8 @@ export interface IncrementalEdit {
 }
 ```
 
-`startOffset` / `oldEndOffset` 基于旧文本（`session.getDocument().source`）。`newText` 必须与 `newSource.slice(startOffset, startOffset + newText.length)` 一致。
+`startOffset` / `oldEndOffset` 基于旧文本（`session.getDocument().source`）。`newText` 必须与
+`newSource.slice(startOffset, startOffset + newText.length)` 一致。
 
 ### `IncrementalDocument`
 
@@ -610,19 +628,20 @@ export type IncrementalParseOptions = Omit<
 
 它和 `StructuralParseOptions` 几乎一样，只是去掉了增量内部自己管理的三个字段。实际可用的字段：
 
-| 字段 | 来源 | 说明 |
-|------|------|------|
-| `handlers` | `ParserBaseOptions` | 标签处理器映射（保持引用稳定可提升增量命中率） |
-| `allowForms` | `ParserBaseOptions` | 允许的标签形式（`inline` / `raw` / `block`） |
-| `implicitInlineShorthand` | `ParserBaseOptions` | 隐式 inline 简写开关 |
-| `depthLimit` | `ParserBaseOptions` | 最大嵌套深度（默认 50） |
-| `syntax` | `ParserBaseOptions` | 自定义 DSL 语法标记 |
-| `tagName` | `ParserBaseOptions` | 自定义标签名字符规则 |
-| ~~`trackPositions`~~ | 被 Omit | 增量路径内部强制开启，不可覆盖 |
-| ~~`baseOffset`~~ | 被 Omit | 增量切片更新的内部参数 |
-| ~~`tracker`~~ | 被 Omit | 增量切片更新的内部参数 |
+| 字段                        | 来源                  | 说明                                  |
+|---------------------------|---------------------|-------------------------------------|
+| `handlers`                | `ParserBaseOptions` | 标签处理器映射（保持引用稳定可提升增量命中率）             |
+| `allowForms`              | `ParserBaseOptions` | 允许的标签形式（`inline` / `raw` / `block`） |
+| `implicitInlineShorthand` | `ParserBaseOptions` | 隐式 inline 简写开关                      |
+| `depthLimit`              | `ParserBaseOptions` | 最大嵌套深度（默认 50）                       |
+| `syntax`                  | `ParserBaseOptions` | 自定义 DSL 语法标记                        |
+| `tagName`                 | `ParserBaseOptions` | 自定义标签名字符规则                          |
+| ~~`trackPositions`~~      | 被 Omit              | 增量路径内部强制开启，不可覆盖                     |
+| ~~`baseOffset`~~          | 被 Omit              | 增量切片更新的内部参数                         |
+| ~~`tracker`~~             | 被 Omit              | 增量切片更新的内部参数                         |
 
-也就是说，如果你已经会用 `parseStructural` 的 options，那 `createIncrementalSession` 的 options 参数直接把同一个对象传进去就行——被 Omit 的字段传了也会被忽略（TypeScript 类型层面会报错，但语义上不影响）。
+也就是说，如果你已经会用 `parseStructural` 的 options，那 `createIncrementalSession` 的 options 参数直接把同一个对象传进去就行——被
+Omit 的字段传了也会被忽略（TypeScript 类型层面会报错，但语义上不影响）。
 
 ### `IncrementalSessionOptions`
 
@@ -653,7 +672,8 @@ export interface IncrementalDiffRefinementOptions {
 
 ### 类型派生
 
-增量类型的公开导出面刻意保持小而稳。diff 的细粒度片段类型故意不从 root 单独导出——稳定主契约是 `TokenDiffResult`，需要更细类型时从字段派生：
+增量类型的公开导出面刻意保持小而稳。diff 的细粒度片段类型故意不从 root 单独导出——稳定主契约是 `TokenDiffResult`
+，需要更细类型时从字段派生：
 
 ```ts
 type DiffPatch = TokenDiffResult["patches"][number];

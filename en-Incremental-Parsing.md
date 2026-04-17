@@ -335,6 +335,7 @@ const withDiff = session.applyEditWithDiff(
 - Invalid values are normalized to the default.
 - `maxComparedNodes` / `maxAnchorCandidates` / `maxOps` / `maxSubtreeNodes` / `maxMilliseconds`
   together define the default hard diff budget: the goal is “be fine-grained in normal cases, degrade immediately once cost escapes”, not “force a minimal patch for every input”.
+- Internally these budgets are accumulated and propagated through an explicit `DiffBudgetState`; budget exhaustion is treated as an expected degradation condition, not as a throw/catch exception path, and the diff directly falls back to coarse splice / conservative output.
 - When the edit actually stays on the incremental update path, `applyEditWithDiff(...)` first reuses the incremental dirty-zone source window and only refines diff inside that root window; outside the dirty window it treats the root ranges as stable instead of refining the whole root tree.
 
 | Diff Option | Default | Effect |
