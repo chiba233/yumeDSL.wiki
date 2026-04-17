@@ -55,10 +55,12 @@ Block:    $$tag(arg)*
 ## createEasySyntax（推荐）
 
 ```ts
-function createEasySyntax(overrides?: Partial<SyntaxInput>): SyntaxConfig
+function createEasySyntax(
+  overrides?: Partial<SyntaxInput> & { closeMiddle?: string }
+): SyntaxConfig
 ```
 
-你只需要改**基础 token**，复合 token 会自动派生：
+你只需要改 easy 层的**基础输入**，复合 token 会自动派生：
 
 | 基础 token     | 默认值  | 你能改的  |
 |--------------|------|-------|
@@ -67,6 +69,7 @@ function createEasySyntax(overrides?: Partial<SyntaxInput>): SyntaxConfig
 | `tagClose`   | `)`  | 参数结尾  |
 | `tagDivider` | `\|` | 管道分隔符 |
 | `escapeChar` | `\`  | 转义字符  |
+| `closeMiddle` | `end` | `rawClose` / `blockClose` 中间共享字面 |
 
 > **`escapeChar` 易混淆点：** 默认值在 JavaScript 源码里写作 `"\\"`——但它实际上是单个 `\` 字符。
 > **字符串的长度**决定了用户在 DSL 文本里要打几个字符才能触发转义。
@@ -96,6 +99,13 @@ createEasySyntax({tagPrefix: "@@"});
 ```ts
 createEasySyntax({tagPrefix: "@@", tagClose: "]"});
 // endTag → "]@@"    rawOpen → "]%"    blockOpen → "]*"
+```
+
+**改共享闭合字面：**
+
+```ts
+createEasySyntax({tagPrefix: "@@", closeMiddle: "fin"});
+// rawClose → "%fin@@"    blockClose → "*fin@@"
 ```
 
 **只改分隔符：**
@@ -162,7 +172,7 @@ const syntax = createSyntax({
 | `tagOpen`/`tagClose` | 必须成对              |
 | 其他                   | 独立，随便改            |
 
-用 `createEasySyntax` 就不用操心这些——它自动保证约束。
+用 `createEasySyntax` 就不用操心这些——它自动保证约束。`closeMiddle` 只影响 easy 派生，不改变这些依赖关系本身。
 
 ---
 

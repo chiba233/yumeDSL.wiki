@@ -597,9 +597,16 @@ from the new prefix:
 The `tagOpen`, `tagClose`, `tagDivider`, `rawOpen`, `blockOpen`, and `escapeChar` tokens remain at their defaults: `(`,
 `)`, `|`, `)%`, `)*`, `\`.
 
+If you also want to change the shared `"end"` part inside `*end@@` / `%end@@`, you can stay in easy mode:
+
+```ts
+const syntax = createEasySyntax({ tagPrefix: "@@", closeMiddle: "fin" });
+// rawClose -> "%fin@@"   blockClose -> "*fin@@"
+```
+
 ### When to use `createEasySyntax` vs `createSyntax`
 
-- **`createEasySyntax`** -- change one or two base tokens and let compound tokens auto-derive. Recommended for most
+- **`createEasySyntax`** -- change one or two base tokens, or add `closeMiddle`, and let compound tokens auto-derive. Recommended for most
   cases.
 - **`createSyntax`** -- full manual control. Use when your syntax is irregular (e.g., different open/close bracket
   types, non-standard raw/block markers).

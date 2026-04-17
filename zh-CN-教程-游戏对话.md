@@ -580,9 +580,16 @@ Have you seen the @@shake(strange creature)@@ in the forest?
 
 `tagOpen`、`tagClose`、`tagDivider`、`rawOpen`、`blockOpen` 和 `escapeChar` 保持默认值：`(`、`)`、`|`、`)%`、`)*`、`\`。
 
+如果你还想把 `*end@@` / `%end@@` 里的共享 `"end"` 一起改掉，也可以继续用 easy 模式：
+
+```ts
+const syntax = createEasySyntax({ tagPrefix: "@@", closeMiddle: "fin" });
+// rawClose -> "%fin@@"   blockClose -> "*fin@@"
+```
+
 ### 何时使用 `createEasySyntax` vs `createSyntax`
 
-- **`createEasySyntax`** -- 改一两个基础 token，让复合 token 自动派生。推荐用于大多数场景。
+- **`createEasySyntax`** -- 改一两个基础 token，或补一个 `closeMiddle`，让复合 token 自动派生。推荐用于大多数场景。
 - **`createSyntax`** -- 完全手动控制。当你的语法不规则时使用（例如不同的开/闭括号类型、非标准 raw/block 标记）。
 
 ---

@@ -30,7 +30,7 @@
 | 导出                  | 签名                                                      | 说明         | 详情                               |
 |---------------------|---------------------------------------------------------|------------|----------------------------------|
 | DEFAULT_SYNTAX      | `SyntaxInput`                                           | 内置语法 token | [自定义语法](zh-CN-自定义语法)             |
-| createEasySyntax    | `(overrides?: Partial<SyntaxInput>) => SyntaxConfig`    | 自动派生构建器    | [自定义语法](zh-CN-自定义语法)             |
+| createEasySyntax    | `(overrides?: Partial<SyntaxInput> & { closeMiddle?: string }) => SyntaxConfig`    | 自动派生构建器    | [自定义语法](zh-CN-自定义语法)             |
 | createSyntax        | `(overrides?: Partial<SyntaxInput>) => SyntaxConfig`    | 纯合并构建器     | [自定义语法](zh-CN-自定义语法)             |
 | DEFAULT_TAG_NAME    | `TagNameConfig`                                         | 内置标签名规则    | [自定义标签名字符](zh-CN-自定义标签名字符)       |
 | createTagNameConfig | `(overrides?: Partial<TagNameConfig>) => TagNameConfig` | 标签名配置构建器   | [自定义标签名字符](zh-CN-自定义标签名字符)       |
@@ -161,7 +161,7 @@ root 入口导出**。这是刻意控制公开面：稳定接入面是 `TokenDif
 
 | 类型                  | 说明                                         | 详情                               |
 |---------------------|--------------------------------------------|----------------------------------|
-| SyntaxInput         | `createSyntax` / `createEasySyntax` 的输入形状  | [自定义语法](zh-CN-自定义语法)             |
+| SyntaxInput         | `createSyntax` 的输入形状；`createEasySyntax` 额外接受 `closeMiddle?: string` | [自定义语法](zh-CN-自定义语法)             |
 | SyntaxConfig        | 完全解析的语法配置（只读）                              | [自定义语法](zh-CN-自定义语法)             |
 | TagNameConfig       | 有效标签名字符规则                                  | [自定义标签名字符](zh-CN-自定义标签名字符)       |
 | CreateId            | `(draft: TokenDraft) => string` —— ID 工厂函数 | [稳定 Token ID](zh-CN-稳定-Token-ID) |

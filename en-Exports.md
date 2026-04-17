@@ -29,7 +29,7 @@ Complete export reference. For detailed documentation of each export, follow the
 | Export | Signature | Description | Details |
 |--------|-----------|-------------|---------|
 | DEFAULT_SYNTAX | `SyntaxInput` | Built-in syntax tokens | [Custom Syntax](en-Custom-Syntax) |
-| createEasySyntax | `(overrides?: Partial<SyntaxInput>) => SyntaxConfig` | Auto-derivation builder | [Custom Syntax](en-Custom-Syntax) |
+| createEasySyntax | `(overrides?: Partial<SyntaxInput> & { closeMiddle?: string }) => SyntaxConfig` | Auto-derivation builder | [Custom Syntax](en-Custom-Syntax) |
 | createSyntax | `(overrides?: Partial<SyntaxInput>) => SyntaxConfig` | Plain merge builder | [Custom Syntax](en-Custom-Syntax) |
 | DEFAULT_TAG_NAME | `TagNameConfig` | Built-in tag name rules | [Custom Tag Name Characters](en-Custom-Tag-Name-Characters) |
 | createTagNameConfig | `(overrides?: Partial<TagNameConfig>) => TagNameConfig` | Tag name config builder | [Custom Tag Name Characters](en-Custom-Tag-Name-Characters) |
@@ -162,7 +162,7 @@ Complete export reference. For detailed documentation of each export, follow the
 
 | Type | Description | Details |
 |------|-------------|---------|
-| SyntaxInput | Input shape for `createSyntax` / `createEasySyntax` | [Custom Syntax](en-Custom-Syntax) |
+| SyntaxInput | Input shape for `createSyntax`; `createEasySyntax` additionally accepts `closeMiddle?: string` | [Custom Syntax](en-Custom-Syntax) |
 | SyntaxConfig | Fully resolved syntax configuration (read-only) | [Custom Syntax](en-Custom-Syntax) |
 | TagNameConfig | Rules for valid tag name characters | [Custom Tag Name Characters](en-Custom-Tag-Name-Characters) |
 | CreateId | `(draft: TokenDraft) => string` — ID factory function | [Stable Token IDs](en-Stable-Token-IDs) |

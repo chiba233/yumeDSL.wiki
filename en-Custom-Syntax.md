@@ -55,10 +55,12 @@ Want to customize syntax?
 ## createEasySyntax (recommended)
 
 ```ts
-function createEasySyntax(overrides?: Partial<SyntaxInput>): SyntaxConfig
+function createEasySyntax(
+  overrides?: Partial<SyntaxInput> & { closeMiddle?: string }
+): SyntaxConfig
 ```
 
-You only change **base tokens**, compound tokens derive automatically:
+You only change the easy-layer **base inputs**, compound tokens derive automatically:
 
 | Base token | Default | What you change |
 |-----------|---------|----------------|
@@ -67,6 +69,7 @@ You only change **base tokens**, compound tokens derive automatically:
 | `tagClose` | `)` | Argument closer |
 | `tagDivider` | `\|` | Pipe separator |
 | `escapeChar` | `\` | Escape character |
+| `closeMiddle` | `end` | Shared middle literal inside `rawClose` / `blockClose` |
 
 > **`escapeChar` gotcha:** The default is `"\\"` in JavaScript source — but that is a single `\` character.
 > The **length of the string** is what the user types in the DSL text.
@@ -96,6 +99,13 @@ createEasySyntax({ tagPrefix: "@@" });
 ```ts
 createEasySyntax({ tagPrefix: "@@", tagClose: "]" });
 // endTag → "]@@"    rawOpen → "]%"    blockOpen → "]*"
+```
+
+**Change the shared close middle:**
+
+```ts
+createEasySyntax({ tagPrefix: "@@", closeMiddle: "fin" });
+// rawClose → "%fin@@"    blockClose → "*fin@@"
 ```
 
 **Just the divider:**
@@ -161,7 +171,7 @@ Why? The parser balances `tagOpen`/`tagClose` nesting in the argument section, l
 | `tagOpen`/`tagClose` | Must pair |
 | Others | Independent, change freely |
 
-Using `createEasySyntax` guarantees these constraints automatically.
+Using `createEasySyntax` guarantees these constraints automatically. `closeMiddle` only affects easy derivation; it does not relax these parser requirements.
 
 ---
 
