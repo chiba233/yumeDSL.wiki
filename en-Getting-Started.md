@@ -97,6 +97,94 @@ const tokens = dsl.parse("$$bold(Hello italic(world))$$");
 
 See [DSL Syntax — Implicit inline shorthand](en-DSL-Syntax#implicit-inline-shorthand) and [ParseOptions — `implicitInlineShorthand`](en-ParseOptions#implicitinlineshorthand).
 
+### 5. Incremental parsing for large documents
+
+When your document is large (tens of KB+) and you need per-keystroke structural parsing, use an incremental session to avoid re-scanning from scratch every time.
+
+The incremental session maintains the **structural layer** (`StructuralNode[]` + `Zone[]`), not `TextToken[]`. Its value is that after each edit you immediately get an updated structural tree for highlighting, outline, lint, and other structure-level features — without rebuilding from zero. If you also need `TextToken[]` for final rendering, call `dsl.parse()` on the updated text.
+
+```ts
+import {
+    createParser,
+    createIncrementalSession,
+    createSimpleInlineHandlers,
+    createSimpleBlockHandlers,
+    createSimpleRawHandlers,
+} from "yume-dsl-rich-text";
+
+// ── 1. Prepare handlers and parser ──
+
+const handlers = {
+    ...createSimpleInlineHandlers(["bold", "italic", "underline"]),
+    ...createSimpleBlockHandlers(["info", "warning"]),
+    ...createSimpleRawHandlers(["code"]),
+};
+
+const dsl = createParser({handlers});
+
+// ── 2. Initial document text (e.g. when the editor loads) ──
+
+let currentSource = "Hello $$bold(world)$$!\n$$code()%console.log('hi')%end$$";
+
+// ── 3. Create incremental session + first render ──
+
+const session = createIncrementalSession(currentSource, {handlers});
+
+// Structural tree: for highlighting / outline / lint
+let tree = session.getDocument().tree;
+updateHighlighting(tree);
+updateOutline(tree);
+
+// TextToken[]: for final rendering
+let tokens = dsl.parse(currentSource);
+render(tokens);
+
+// ── 4. User edits: change "world" to "everyone" ──
+//    Old text: "Hello $$bold(world)$$!..."
+//                          ^^^^^
+//    startOffset = 14, oldEndOffset = 19, newText = "everyone"
+
+const startOffset = 14;
+const oldEndOffset = 19;
+const newText = "everyone";
+
+// Build the full updated text
+currentSource =
+    currentSource.slice(0, startOffset) +
+    newText +
+    currentSource.slice(oldEndOffset);
+
+// ── 5. Advance incremental session + re-render ──
+
+const result = session.applyEdit(
+    {startOffset, oldEndOffset, newText},
+    currentSource,
+);
+
+// result.mode: "incremental" | "full-fallback"
+
+// Structural tree is incrementally updated (several to 10× faster on large docs)
+tree = result.doc.tree;
+updateHighlighting(tree);
+updateOutline(tree);
+
+// TextToken[] still uses dsl.parse() (it's fast on its own)
+tokens = dsl.parse(currentSource);
+render(tokens);
+// [
+//   { type: "text", value: "Hello " },
+//   { type: "bold", value: [{ type: "text", value: "everyone" }] },
+//   { type: "text", value: "!\n" },
+//   { type: "code", value: "console.log('hi')" },
+// ]
+```
+
+- The session automatically chooses incremental or full rebuild — incremental when safe, silent fallback to full otherwise.
+- If you also need to know exactly which structures changed, use `session.applyEditWithDiff(...)` instead — its return value includes a `diff` field.
+- Call `session.rebuild(newSource)` any time you want to force a full rebuild.
+
+See [Incremental Parsing](en-Incremental-Parsing) for details.
+
 ---
 
 ## What to read next
