@@ -42,7 +42,7 @@ handler 工厂也被更通用的替代了。
 | `resetTokenIdSeed`        | 是          | `DslContext.createId`                     | 是     | 模块级 ID 计数器 |
 | `createPipeBlockHandlers` | 是          | `createPipeHandlers` + `block`            | 否     | 冗余         |
 | `createPipeRawHandlers`   | 是          | `createPipeHandlers` + `raw`              | 否     | 冗余         |
-| `createPassthroughTags`   | 是          | `createSimpleInlineHandlers`              | 否     | 命名不清晰      |
+| `createPassthroughTags`   | 是          | 手写 handlers / 在应用侧维护本地 helper          | 否     | 不再推荐把隐式 fallback 包装成库级 helper |
 | `ParseOptions.mode`       | 不适用        | 直接删掉                                      | 否     | 只有一个值      |
 
 > **说明：** 这里的“已弃用”说的是**兼容层语义**，不代表它们都还能从 `import {...} from "yume-dsl-rich-text"` 取到。
@@ -106,12 +106,26 @@ const handlers = createPipeHandlers({
 });
 ```
 
-### createPassthroughTags → createSimpleInlineHandlers
+### createPassthroughTags → 手写 handlers / 本地 helper
 
 ```ts
 // 之前
 const handlers = createPassthroughTags(["bold", "italic"]);
 
 // 之后
-const handlers = createSimpleInlineHandlers(["bold", "italic"]);
+const handlers = {
+    bold: {},
+    italic: {},
+};
 ```
+
+`createPassthroughTags` 的真实语义不是“创建一组 simple inline handler”，而是**批量注册空 handler**，把最终产物交给解析器内部的默认
+materialization / fallback 逻辑处理。
+
+所以它和 `createSimpleInlineHandlers` 并不等价：
+
+- `createSimpleInlineHandlers` 会**显式**提供 `inline` handler，固定产出 `{type, value}`
+- `createPassthroughTags` 依赖的是**隐式 fallback**
+
+如果你的旧代码就是想继续保留这种隐式 fallback，推荐做法不是换成另一个库内 helper，而是**在业务侧自己维护一个很小的本地 helper**
+或直接手写这些空 handler。这样更清楚，也能明确表达“这里依赖的是默认 fallback，而不是显式 inline 语义”。

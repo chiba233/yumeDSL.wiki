@@ -310,4 +310,4 @@ Object form without `forms` defaults to `["raw", "block"]` (backward compatible)
 |---------------------------|--------------------------------------------|
 | `createPipeBlockHandlers` | `createPipeHandlers` with a `block` method |
 | `createPipeRawHandlers`   | `createPipeHandlers` with a `raw` method   |
-| `createPassthroughTags`   | `createSimpleInlineHandlers`               |
+| `createPassthroughTags`   | Hand-written handlers / local helper (if you intentionally want the implicit fallback) |

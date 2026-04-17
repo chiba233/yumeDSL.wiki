@@ -41,7 +41,7 @@ Old way (implicit state)             New way (explicit)
 | `resetTokenIdSeed` | Yes | `DslContext.createId` | Yes | Module-level ID counter |
 | `createPipeBlockHandlers` | Yes | `createPipeHandlers` + `block` | No | Redundant |
 | `createPipeRawHandlers` | Yes | `createPipeHandlers` + `raw` | No | Redundant |
-| `createPassthroughTags` | Yes | `createSimpleInlineHandlers` | No | Unclear naming |
+| `createPassthroughTags` | Yes | Hand-written handlers / app-local helper | No | The library no longer recommends packaging implicit fallback as a public helper |
 | `ParseOptions.mode` | N/A | Just remove it | No | Only one value |
 
 > **Note:** “Deprecated” here describes the **compatibility-layer semantics**, not whether every symbol is still available from
@@ -107,12 +107,24 @@ const handlers = createPipeHandlers({
 });
 ```
 
-### createPassthroughTags → createSimpleInlineHandlers
+### createPassthroughTags → hand-written handlers / local helper
 
 ```ts
 // Before
 const handlers = createPassthroughTags(["bold", "italic"]);
 
 // After
-const handlers = createSimpleInlineHandlers(["bold", "italic"]);
+const handlers = {
+    bold: {},
+    italic: {},
+};
 ```
+
+`createPassthroughTags` does not actually mean “create simple inline handlers”. Its real behavior is to register **empty handlers** and let the parser's internal default materialization / fallback logic produce the final token shape.
+
+That means it is not equivalent to `createSimpleInlineHandlers`:
+
+- `createSimpleInlineHandlers` installs an explicit `inline` handler that always returns `{type, value}`
+- `createPassthroughTags` relies on implicit fallback
+
+If older code intentionally depends on that implicit fallback, the recommended migration is to keep that behavior in application code with a tiny local helper, or just write the empty handlers directly, instead of replacing it with a different library helper that carries different semantics.

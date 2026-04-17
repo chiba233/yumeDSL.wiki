@@ -305,4 +305,4 @@ blockTags: declareMultilineTags([
 |---------------------------|-----------------------------------|
 | `createPipeBlockHandlers` | `createPipeHandlers` + `block` 方法 |
 | `createPipeRawHandlers`   | `createPipeHandlers` + `raw` 方法   |
-| `createPassthroughTags`   | `createSimpleInlineHandlers`      |
+| `createPassthroughTags`   | 手写 handlers / 本地 helper（如果你就是要保留隐式 fallback） |
