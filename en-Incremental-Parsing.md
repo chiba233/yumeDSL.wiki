@@ -602,8 +602,8 @@ export interface IncrementalEdit {
 ```ts
 export interface IncrementalDocument {
     source: string;
-    zones: Zone[];
-    tree: StructuralNode[];
+    zones: readonly Zone[];
+    tree: readonly StructuralNode[];
     parseOptions?: IncrementalParseOptions;
 }
 ```
