@@ -18,7 +18,7 @@ These are upgrade-sensitive notes that are often asked about even when they are 
 
 | Topic | Since | Notes |
 |-------|-------|-------|
-| Same tag name supports both inline + block/raw | `1.0.7+` | See [DSL Syntax](en-DSL-Syntax) / [Writing Tag Handlers](en-Writing-Tag-Handlers) |
+| Same tag name supports both inline + block/raw | Earlier than `1.0.7` | The capability already existed before `1.0.7`; that release fixed an inline-close bug where inline `$$tag(...)$$` could incorrectly consume the following newline by applying block normalization rules. See [DSL Syntax](en-DSL-Syntax) / [Writing Tag Handlers](en-Writing-Tag-Handlers) |
 | `createParser` partial-override deep merge | `1.0.11+` | See [API Reference](en-API-Reference) / [DslContext](en-DslContext) |
 | `declareMultilineTags` supports inline form (`MultilineForm: "inline"`) | `1.0.14+` | See [Handler Helpers](en-Handler-Helpers) |
 | Implicit inline shorthand `name(...)` | `1.3.0+` | See [DSL Syntax](en-DSL-Syntax) / [Error Handling](en-Error-Handling) |
@@ -62,153 +62,54 @@ The practical differences can be summarized in three lines:
 
 ---
 
-## Public type-surface changes
+## Public type / API-surface changes
 
-This section tracks upgrade notes where runtime behavior may be unchanged, but the exported TypeScript surface becomes stricter or more explicit.
+This section tracks upgrade notes where runtime behavior may be unchanged, but exported helpers, callback signatures, config fields, or the visible TypeScript surface become stricter or more explicit.
 
-### `1.3.0`: shorthand-related public types entered the surface
+### Changes to existing public surface
 
-Starting in `1.3.0`, the public type surface gained shorthand-related entry points:
+| Version | Change | Integration impact |
+|---------|--------|--------------------|
+| `0.1.4` | `ParseError.code` narrowed from `string` to `ErrorCode` | Error-code matching, serialization, and pattern-matching can become union-based |
+| `0.1.7` | `TextToken` gained an index signature (`[key: string]: unknown`) | Handler-added fields became visible to the type system |
+| `1.0.0` | Removed `ParseOptions.mode = "highlight"` | Older code still passing `"highlight"` must migrate to `parseStructural` |
+| `1.0.4` | Existing `TagHandler` signatures gained optional `ctx?`; multiple existing helpers/utilities also gained `ctx?` | Older handlers still work, but wrappers and hand-written types should include the new parameter |
+| `1.0.6` | `ParserBaseOptions` gained `baseOffset?` / `tracker?` | Wrapper types around substring/slice parsing should include the new fields |
+| `1.0.8` | `withSyntax`, `withCreateId`, `withTagNameConfig`, and `getSyntax` gained explicit `{ suppressDeprecation?: boolean }` | The old ambient-state helpers had a compatible public-signature expansion |
+| `1.0.14` | `MultilineForm` expanded from `raw \| block` to `raw \| block \| inline` | Code that declares or exhaustively matches `MultilineForm` must include `"inline"` |
+| `1.1.0` | `Parser.print()` gained per-call `PrintOptions` override support; `deriveBlockTags` / `resolveBlockTags` parameter types narrowed from `Record<string, unknown>` to `Record<string, TagHandler>` | Print wrappers and direct helper calls should follow the newer signatures |
+| `1.2.3` | Removed old low-level updater root exports; `IncrementalDocument` no longer exposes `optionsFingerprint` | Incremental integration moved to session-first, and code depending on old exports/fields must migrate |
+| `1.2.4` | `IncrementalSessionOptions` gained `softZoneNodeCap?` | Pure-inline zone granularity became caller-configurable |
+| `1.3.5` | `createEasyStableId` gained `disambiguationScope?: "parse" \| "lifetime"`, and the default semantics changed to parse-scoped reset | Reusing one stable-ID generator across parses now has different default ID semantics |
+| `1.3.9` | `TokenDiffResult` gained `isNoop` | Downstream code can branch explicitly on "edit happened but structure did not change" |
+| `1.4.0` | `IncrementalSessionOptions` gained `diff?`, introducing `IncrementalDiffRefinementOptions` | Diff-budget refinement moved into the caller-visible config surface |
+| `1.4.x` | `IncrementalDocument.zones` / `tree` became `readonly` | Code that mutates snapshot arrays may now fail to type-check |
 
-```ts
-type InlineShorthandOption = boolean | readonly string[];
+### Newly added public surface
 
-interface ParseOptions {
-    implicitInlineShorthand?: InlineShorthandOption;
-}
-```
+| Version | Added surface | Why it matters |
+|---------|---------------|----------------|
+| `0.1.5` | `createParser()`, `Parser` | Pre-bound parser configuration became a formal public entry |
+| `0.1.8` | `allowForms`, `TagForm`, `createSimpleInlineHandlers`, `createSimpleBlockHandlers`, `createSimpleRawHandlers`, `declareMultilineTags`, `createPassthroughTags` | Tag-form gating and bulk handler helpers first entered the public surface |
+| `0.1.12` | `tagName`, `TagNameConfig`, `DEFAULT_TAG_NAME`, `createTagNameConfig`, `MultilineForm`, `BlockTagInput`, `BlockTagLookup` | Custom tag-name rules and multiline config types became public |
+| `0.1.18`–`0.1.19` | `parseStructural(...)`, `parser.structural()`, `ParserBaseOptions`, `StructuralNode`, `StructuralParseOptions` | Structural parsing became a first-class public entry |
+| `1.0.2` | `trackPositions`, `SourcePosition`, `SourceSpan`, `TextToken.position?`, `StructuralNode.position?` | Source-position tracking entered the public result surface |
+| `1.0.5` | `createPipeHandlers(...)`, `createTextToken(...)`, convenience readers on `PipeArgs` | Pipe-helper integration was reorganized around newer public utilities |
+| `1.0.9` | `createEasyStableId(options?)`, `EasyStableIdOptions` | Stable-ID generation entered the public API surface |
+| `1.0.15` | `buildZones(...)`, `Zone` | Zone-level structural caching first gained a public helper/type pair |
+| `1.1.0` | `NarrowToken`, `NarrowDraft`, `NarrowTokenUnion`, `createTokenGuard` | Token-narrowing helpers entered the public surface |
+| `1.2.0` | `parseIncremental`, `updateIncremental`, `tryUpdateIncremental` | Incremental structural updates first became public |
+| `1.2.1` | `createIncrementalSession(...)` plus session result types/strategy knobs | Session-first editor integration first became public |
+| `1.3.0` | `implicitInlineShorthand`, `InlineShorthandOption`, `implicitInlineShorthand?: true`, `SHORTHAND_NOT_CLOSED` | Shorthand config, node markers, and shorthand-specific diagnostics entered the public surface |
+| `1.3.8` | `applyEditWithDiff(...)`, `IncrementalSessionApplyWithDiffResult`, `TokenDiffResult`, `StructuralDiffOp`, `StructuralDiffPath`, `StructuralDiffPathSegment` | Session diff moved from root-level patches to a structured diff contract |
 
-Structural nodes also expose shorthand origin explicitly:
+### Bug fixes with public observable impact
 
-```ts
-interface InlineNode {
-    implicitInlineShorthand?: boolean;
-}
-```
-
-### Integration impact
-
-- `name(...)` is no longer just an internal parser detail; it becomes caller-visible and configurable
-- if you consume `StructuralNode`, your code should accept `implicitInlineShorthand: true` on inline nodes starting from `1.3+`
-- if you wrap `ParseOptions` in your own types, `implicitInlineShorthand` should be included
-
-### `1.3.0`: shorthand-specific error code entered the public error surface
-
-Starting in `1.3.0`, the exported error-code set also gained:
-
-```ts
-type ErrorCode =
-    | "SHORTHAND_NOT_CLOSED"
-    | /* ...existing codes */;
-```
-
-Its semantics are:
-
-- it is specific to implicit inline shorthand (`name(...)`) being left unclosed
-- it does not replace `INLINE_NOT_CLOSED` for the full inline form
-- so `name(unclosed` and `$$name(unclosed` now surface as **different error codes**
-
-If your integration:
-
-- exhaustively matches `ErrorCode`
-- records / serializes parse errors
-- pattern-matches `onError`
-
-then upgrading to `1.3+` should include `SHORTHAND_NOT_CLOSED` in that handling.
-
-### `1.2.3`: low-level updater exports are no longer part of the root public type surface
-
-Starting in `1.2.3`, the public integration surface is intentionally session-first:
-
-- `parseIncremental(...)`
-- `createIncrementalSession(...)`
-- the session result types around them
-
-So if older code depended on root-level low-level updater helpers or their companion types, upgrading to `1.2.3+` means moving to the session API model instead of continuing to type against manual low-level update flows.
-
-### `1.3.8`: `applyEditWithDiff(...)` upgraded to a structured diff payload
-
-Starting in `1.3.8`, the public type surface gained a full set of diff types instead of only root-level patch ideas:
-
-- `IncrementalSessionApplyWithDiffResult`
-- `TokenDiffResult`
-- `StructuralDiffOp`
-- `StructuralDiffPath`
-- `StructuralDiffPathSegment`
-
-The most visible consequence is:
-
-- `applyEditWithDiff(...)` no longer returns only `patches` / `unchangedRanges`
-- it also returns `ops` for nested `args` / `children` / text / raw-content updates
-
-### `1.3.9`: `TokenDiffResult` added `isNoop`
-
-Starting in `1.3.9`:
-
-```ts
-interface TokenDiffResult {
-    isNoop: boolean;
-}
-```
-
-That directly affects downstream typing:
-
-- older code had to infer the no-op case from `patches.length === 0 && ops.length === 0`
-- newer code can branch explicitly on `diff.isNoop`
-
-If your integration wraps diff payloads in its own types, serialized protocol, or UI state machine, this field should be accounted for.
-
-### `1.4.0`: session diff configuration entered the public type surface
-
-Starting in `1.4.0`, `IncrementalSessionOptions` gained:
-
-```ts
-interface IncrementalSessionOptions {
-    diff?: IncrementalDiffRefinementOptions;
-}
-```
-
-and the public type surface added:
-
-```ts
-interface IncrementalDiffRefinementOptions {
-    refinementDepthCap?: number;
-    maxComparedNodes?: number;
-    maxAnchorCandidates?: number;
-    maxOps?: number;
-    maxSubtreeNodes?: number;
-    maxMilliseconds?: number;
-}
-```
-
-This means the budgeted refinement behavior of `applyEditWithDiff(...)` is no longer just an internal implementation detail; it is now part of the caller-visible configurable type surface.
-
-### `1.4.x`: `IncrementalDocument.zones` / `tree` are now `readonly`
-
-In the current `1.4.x` line, these fields are typed as:
-
-```ts
-interface IncrementalDocument {
-    zones: readonly Zone[];
-    tree: readonly StructuralNode[];
-}
-```
-
-### Integration impact
-
-- **No runtime semantic change**: this does not newly forbid mutation at runtime; it makes the intended snapshot semantics explicit in the public type surface.
-- **Stricter compile-time contract**: TypeScript code that directly mutates `doc.zones` / `doc.tree` may now fail to compile.
-- **Recommended usage**: treat them as read-only snapshots; if you need local transformation, copy them into your own array first.
-
-### Highest-priority type checks during upgrade
-
-When upgrading, these are the most important type-surface checks:
-
-1. whether you still depend on pre-`1.2.3` low-level updater exports/types
-2. whether your code accepts `1.3.8+` `diff.ops`
-3. whether your code accepts `1.3.9+` `diff.isNoop`
-4. whether `1.4.0+` `sessionOptions.diff` / per-call `diffOptions` should be exposed in your own config layer
-5. whether any code still mutates `IncrementalDocument.tree` / `zones` directly
+| Version | Fix | Observable impact |
+|---------|-----|-------------------|
+| `1.0.7` | Inline `$$tag(...)$$` no longer consumes the following newline for tags that already supported both inline and block/raw forms | This was a fix on existing behavior, not the first release of the capability |
+| `1.3.1` | Unbalanced parentheses no longer make the whole nested tag tree collapse into plain text | Invalid-input recovery becomes more local and more predictable |
+| `1.4.1` | Deep malformed inline edits no longer fall onto an extremely slow EOF-recovery path, and full / incremental recovery semantics are now aligned | Deleting many trailing `)$$` closers no longer tends to stall in editors, and whole-document vs incremental recovery stays consistent |
 
 ---
 

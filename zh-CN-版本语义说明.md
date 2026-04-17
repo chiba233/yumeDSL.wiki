@@ -18,7 +18,7 @@
 
 | 主题 | 自哪个版本开始 | 说明 |
 |------|----------------|------|
-| 同名标签同时支持 inline + block/raw | `1.0.7+` | 见 [DSL 语法](zh-CN-DSL-语法) / [编写标签处理器](zh-CN-编写标签处理器) |
+| 同名标签同时支持 inline + block/raw | 早于 `1.0.7` | 这一能力在 `1.0.7` 之前已经存在；`1.0.7` 修的是 inline `$$tag(...)$$` 关闭时误用 block 归一化规则吞掉后续换行的 bug。见 [DSL 语法](zh-CN-DSL-语法) / [编写标签处理器](zh-CN-编写标签处理器) |
 | `createParser` 的 partial override 深合并 | `1.0.11+` | 见 [API 参考](zh-CN-API-参考) / [DslContext](zh-CN-DslContext) |
 | `declareMultilineTags` 支持 inline form（`MultilineForm: "inline"`） | `1.0.14+` | 见 [处理器辅助函数](zh-CN-处理器辅助函数) |
 | 隐式 inline shorthand `name(...)` | `1.3.0+` | 见 [DSL 语法](zh-CN-DSL-语法) / [错误处理](zh-CN-错误处理) |
@@ -66,153 +66,54 @@
 
 ---
 
-## 公开类型面变化
+## 公开类型 / API 面变化
 
-这一节专门记录“**运行时行为可能没变，但 TypeScript 可见类型变了**”的升级注意点。
+这一节专门记录“**运行时行为可能没变，但公开导出、回调签名、配置项或 TypeScript 可见类型变了**”的升级注意点。
 
-### `1.3.0`：shorthand 相关公开类型进入接入面
+### 修改已存在的公开面
 
-从 `1.3.0` 起，公开类型面新增了 shorthand 相关入口：
+| 版本 | 修改点 | 接入影响 |
+|------|--------|----------|
+| `0.1.4` | `ParseError.code` 从 `string` 收窄到 `ErrorCode` | 如果你在上层穷举、序列化或 pattern-match 错误码，可以改成按联合字面量处理 |
+| `0.1.7` | `TextToken` 增加 index signature（`[key: string]: unknown`） | handler 附加字段从“运行时可见”变成“类型也可见” |
+| `1.0.0` | 移除 `ParseOptions.mode = "highlight"` | 旧代码如果还传 `"highlight"`，升级到 `1.0+` 需要改用 `parseStructural` |
+| `1.0.4` | `TagHandler` 旧回调签名增加可选 `ctx?`；多组已有 utility/helper 也增加 `ctx?` | 旧 handler 仍可用，但如果你自己声明函数类型或做 wrapper，需要把新参数纳入 |
+| `1.0.6` | `ParserBaseOptions` 增加 `baseOffset?` / `tracker?` | substring / slice 场景可以把位置信息映射回原文；如果你包装过 `ParserBaseOptions`，需要同步字段 |
+| `1.0.8` | `withSyntax` / `withCreateId` / `withTagNameConfig` / `getSyntax` 改为接受显式 `{ suppressDeprecation?: boolean }` | 旧 ambient-state helper 的公开签名发生兼容式扩展 |
+| `1.0.14` | `MultilineForm` 从 `raw \| block` 扩展为 `raw \| block \| inline` | 如果你自己声明或穷举 `MultilineForm`，升级时要把 `"inline"` 一并纳入 |
+| `1.1.0` | `Parser.print()` 支持 per-call `PrintOptions` override；`deriveBlockTags` / `resolveBlockTags` 参数类型从 `Record<string, unknown>` 收窄到 `Record<string, TagHandler>` | 如果你自己包装 print 或直接调用这两个 helper，需要按新签名收口 |
+| `1.2.3` | 移除旧 low-level updater root 导出；`IncrementalDocument` 不再暴露 `optionsFingerprint` | 增量接入面收敛到 session-first；依赖旧 low-level 导出/字段的代码需要迁移 |
+| `1.2.4` | `IncrementalSessionOptions` 增加 `softZoneNodeCap?` | 纯 inline 文档的 zone 粒度第一次变成调用方可调参数 |
+| `1.3.5` | `createEasyStableId` 增加 `disambiguationScope?: "parse" \| "lifetime"`，且默认语义改为 parse-scoped reset | 共用一个 stable-id generator 跨多次 parse 的默认 ID 语义发生变化 |
+| `1.3.9` | `TokenDiffResult` 增加 `isNoop` | 下游可以直接区分“发生编辑但结构未变”和普通 diff |
+| `1.4.0` | `IncrementalSessionOptions` 增加 `diff?`，引入 `IncrementalDiffRefinementOptions` | diff 预算化细化策略进入调用方可见配置层 |
+| `1.4.x` | `IncrementalDocument.zones` / `tree` 改为 `readonly` | 如果以前会直接修改快照数组，升级后会有类型错误 |
 
-```ts
-type InlineShorthandOption = boolean | readonly string[];
+### 新增公开面
 
-interface ParseOptions {
-    implicitInlineShorthand?: InlineShorthandOption;
-}
-```
+| 版本 | 新增项 | 接入意义 |
+|------|--------|----------|
+| `0.1.5` | `createParser()`、`Parser` | 预绑定 parser 配置成为正式公开入口 |
+| `0.1.8` | `allowForms`、`TagForm`、`createSimpleInlineHandlers`、`createSimpleBlockHandlers`、`createSimpleRawHandlers`、`declareMultilineTags`、`createPassthroughTags` | tag form 过滤与批量 helper 首次进入公开面 |
+| `0.1.12` | `tagName`、`TagNameConfig`、`DEFAULT_TAG_NAME`、`createTagNameConfig`、`MultilineForm`、`BlockTagInput`、`BlockTagLookup` | 自定义 tag 名字符集和 multiline 配置类型进入公开面 |
+| `0.1.18`–`0.1.19` | `parseStructural(...)`、`parser.structural()`、`ParserBaseOptions`、`StructuralNode`、`StructuralParseOptions` | structural parse 成为正式公开入口 |
+| `1.0.2` | `trackPositions`、`SourcePosition`、`SourceSpan`、`TextToken.position?`、`StructuralNode.position?` | 源码位置跟踪进入公开结果面 |
+| `1.0.5` | `createPipeHandlers(...)`、`createTextToken(...)`、`PipeArgs` convenience readers | pipe helper 接入面重组完成 |
+| `1.0.9` | `createEasyStableId(options?)`、`EasyStableIdOptions` | stable ID 生成器进入正式公开面 |
+| `1.0.15` | `buildZones(...)`、`Zone` | zone 级结构缓存首次有正式 helper 与类型 |
+| `1.1.0` | `NarrowToken`、`NarrowDraft`、`NarrowTokenUnion`、`createTokenGuard` | token 类型收窄工具进入公开面 |
+| `1.2.0` | `parseIncremental`、`updateIncremental`、`tryUpdateIncremental` | 增量 structural 更新能力首次进入公开面 |
+| `1.2.1` | `createIncrementalSession(...)` 及 session 结果类型/策略配置 | session-first 编辑器接入面首次出现 |
+| `1.3.0` | `implicitInlineShorthand`、`InlineShorthandOption`、`implicitInlineShorthand?: true`、`SHORTHAND_NOT_CLOSED` | shorthand 配置、节点标记和专属错误码进入公开面 |
+| `1.3.8` | `applyEditWithDiff(...)`、`IncrementalSessionApplyWithDiffResult`、`TokenDiffResult`、`StructuralDiffOp`、`StructuralDiffPath`、`StructuralDiffPathSegment` | session diff 从根级 patch 升级为结构化 diff 接口 |
 
-同时 structural 节点也会显式标记 shorthand 来源：
+### Bug fix（公开可观察行为）
 
-```ts
-interface InlineNode {
-    implicitInlineShorthand?: boolean;
-}
-```
-
-### 接入影响
-
-- `name(...)` 不再只是“解析器内部行为”，而是进入了调用方可配置、可观察的公开类型面
-- 如果你会消费 `StructuralNode`，升级到 `1.3+` 后需要接受 inline 节点上可能出现 `implicitInlineShorthand: true`
-- 如果你自己包装 `ParseOptions` 类型，也要把 `implicitInlineShorthand` 纳入
-
-### `1.3.0`：shorthand 专属错误码进入公开错误类型
-
-从 `1.3.0` 起，公开错误码集合里新增：
-
-```ts
-type ErrorCode =
-    | "SHORTHAND_NOT_CLOSED"
-    | /* ...existing codes */;
-```
-
-它的语义是：
-
-- 只针对隐式 inline shorthand（`name(...)`）未闭合
-- 不替代完整 inline form 的 `INLINE_NOT_CLOSED`
-- 也就是说，`name(unclosed` 与 `$$name(unclosed` 在 `onError` 里现在是**不同错误码**
-
-如果你的上层会：
-
-- 穷举 `ErrorCode`
-- 统计 / 序列化错误码
-- 对 `onError` 做模式匹配
-
-那么升级到 `1.3+` 时应把 `SHORTHAND_NOT_CLOSED` 一并纳入。
-
-### `1.2.3`：low-level updater 不再作为 root 入口公开类型面
-
-从 `1.2.3` 起，公开接入面收敛到 session-first：
-
-- `parseIncremental(...)`
-- `createIncrementalSession(...)`
-- 与其配套的 session 结果类型
-
-这意味着如果旧代码直接依赖 root 入口上的 low-level updater 辅助类型 / 导出，升级到 `1.2.3+` 时需要改成 session API 心智模型，而不是继续围绕手动 low-level 更新写类型。
-
-### `1.3.8`：`applyEditWithDiff(...)` 的返回类型升级为结构化 diff 负载
-
-从 `1.3.8` 起，公开类型面不再只有根级 patch 概念，而是新增了成体系的 diff 类型：
-
-- `IncrementalSessionApplyWithDiffResult`
-- `TokenDiffResult`
-- `StructuralDiffOp`
-- `StructuralDiffPath`
-- `StructuralDiffPathSegment`
-
-其中最重要的可观察变化是：
-
-- `applyEditWithDiff(...)` 返回的 `diff` 不再只有 `patches` / `unchangedRanges`
-- 还会额外带 `ops`，用于表达嵌套 `args` / `children` / text / raw-content 更新
-
-### `1.3.9`：`TokenDiffResult` 新增 `isNoop`
-
-从 `1.3.9` 起：
-
-```ts
-interface TokenDiffResult {
-    isNoop: boolean;
-}
-```
-
-这会直接影响下游类型分支：
-
-- 以前只能靠 `patches.length === 0 && ops.length === 0` 自己推断
-- 现在可以直接按 `diff.isNoop` 做显式分支
-
-如果你的上层对 diff 结果做了包装类型、序列化协议或 UI 状态机，升级时应该把这个字段一起纳入。
-
-### `1.4.0`：session diff 配置进入公开类型面
-
-从 `1.4.0` 起，`IncrementalSessionOptions` 新增了：
-
-```ts
-interface IncrementalSessionOptions {
-    diff?: IncrementalDiffRefinementOptions;
-}
-```
-
-同时新增公开类型：
-
-```ts
-interface IncrementalDiffRefinementOptions {
-    refinementDepthCap?: number;
-    maxComparedNodes?: number;
-    maxAnchorCandidates?: number;
-    maxOps?: number;
-    maxSubtreeNodes?: number;
-    maxMilliseconds?: number;
-}
-```
-
-这意味着 `applyEditWithDiff(...)` 的“预算化细化策略”不再只是内部行为，而是进入了调用方可见、可配置的类型面。
-
-### `1.4.x`：`IncrementalDocument.zones` / `tree` 改为 `readonly`
-
-当前 `1.4.x` 线里，`IncrementalDocument` 的这两个字段已经是：
-
-```ts
-interface IncrementalDocument {
-    zones: readonly Zone[];
-    tree: readonly StructuralNode[];
-}
-```
-
-### 接入影响
-
-- **运行时语义不变**：这不是“现在才不能改”，而是把原本就不该被外部随意 `push` / `splice` 的快照语义显式写进类型面。
-- **编译期约束更严格**：如果你的 TypeScript 代码以前会直接修改 `doc.zones` / `doc.tree`，升级后会开始报类型错误。
-- **推荐做法**：把它们当成只读快照使用；如果你确实要做本地变换，先复制到自己的数组里再改。
-
-### 当前最值得升级时检查的类型点
-
-如果你在做版本升级排查，优先检查这些地方：
-
-1. 是否还依赖 `1.2.3` 之前的 low-level updater 导出/类型
-2. 是否已经接受 `1.3.8+` 的 `diff.ops`
-3. 是否已经接受 `1.3.9+` 的 `diff.isNoop`
-4. 是否需要把 `1.4.0+` 的 `sessionOptions.diff` / `diffOptions` 接到你自己的配置层
-5. 是否还有代码直接修改 `IncrementalDocument.tree` / `zones`
+| 版本 | 修复项 | 可观察影响 |
+|------|--------|------------|
+| `1.0.7` | 同名标签同时支持 inline 与 block/raw 时，inline `$$tag(...)$$` 关闭不再误吞后续换行 | 这是已有能力上的修复，不是首次支持该能力 |
+| `1.3.1` | 括号不配平时不再让整棵标签树一起退化成纯文本 | 非法输入下，恢复结果更局部、更符合用户直觉 |
+| `1.4.1` | 深层未闭合 inline 的增量编辑不再落入极慢 EOF 恢复路径，且 full / incremental 恢复语义统一 | 编辑器里删除大量尾部 `)$$` 不再容易卡住；整文档与增量路径恢复结果一致 |
 
 ---
 
