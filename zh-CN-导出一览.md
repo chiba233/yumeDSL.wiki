@@ -105,7 +105,8 @@
 | IncrementalDocument                   | structural 增量快照（`source`/`tree`/`zones`）                                           | [增量解析](zh-CN-增量解析) |
 | IncrementalEdit                       | `session.applyEdit(...)` 的单次编辑描述符                                                  | [增量解析](zh-CN-增量解析) |
 | IncrementalParseOptions               | 不含 `trackPositions` 的 `StructuralParseOptions`                                     | [增量解析](zh-CN-增量解析) |
-| IncrementalSessionOptions             | `createIncrementalSession` 的会话策略配置（含 `softZoneNodeCap` / `diffRefinementDepthCap`） | [增量解析](zh-CN-增量解析) |
+| IncrementalSessionOptions             | `createIncrementalSession` 的会话策略配置（含 `softZoneNodeCap` 与可选 `diff` 默认配置）        | [增量解析](zh-CN-增量解析) |
+| IncrementalDiffRefinementOptions      | `applyEditWithDiff(...)` 的 diff 细化预算配置类型（可放 session 默认或按次覆盖）                 | [增量解析](zh-CN-增量解析) |
 | IncrementalSessionApplyResult         | `applyEdit(...)` 的返回结果                                                             | [增量解析](zh-CN-增量解析) |
 | IncrementalSessionApplyWithDiffResult | `applyEditWithDiff(...)` 的返回结果                                                     | [增量解析](zh-CN-增量解析) |
 | TokenDiffResult                       | 顶层 patch / unchangedRanges / 路径感知 `ops` / dirty span 组成的结构化 diff 结果                | [增量解析](zh-CN-增量解析) |

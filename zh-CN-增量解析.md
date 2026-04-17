@@ -51,6 +51,8 @@ render(result.doc.tree);
 const result = session.applyEditWithDiff(
     {startOffset, oldEndOffset, newText},
     newSource,
+    undefined,
+    {maxMilliseconds: 4},
 );
 refreshChangedPanels(result.diff);
 render(result.doc.tree);
@@ -88,7 +90,7 @@ const newSource =
 |------|------|
 | `getDocument()` | 读取当前快照（不推进状态） |
 | `applyEdit(edit, newSource, options?)` | 推进到下一版，自动选择增量或全量 |
-| `applyEditWithDiff(edit, newSource, options?)` | 同上，但额外返回一份结构化 `diff` |
+| `applyEditWithDiff(edit, newSource, options?, diffOptions?)` | 同上，但额外返回一份结构化 `diff`（支持按次覆盖 diff 细化预算） |
 | `rebuild(newSource, options?)` | 放弃增量，直接全量重建 |
 
 `applyEdit` 和 `applyEditWithDiff` 都会**真正推进** session 状态。后者不是"只看看 diff"的观察接口。如果你想试探 diff 而不影响真实状态，在副本 session 上操作。
@@ -161,6 +163,7 @@ createIncrementalSession(
         edit: IncrementalEdit,
         newSource: string,
         options?: IncrementalParseOptions,
+        diffOptions?: IncrementalDiffRefinementOptions,
     ) => IncrementalSessionApplyWithDiffResult;
     rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument;
 }
@@ -287,8 +290,23 @@ const session = createIncrementalSession(source, {handlers}, {
     maxEditRatioForIncremental: 0.4,
     fullPreferenceCooldownEdits: 6,
     softZoneNodeCap: 128,
-    diffRefinementDepthCap: 1024,
+    diff: {
+        refinementDepthCap: 64,
+        maxComparedNodes: 20000,
+        maxAnchorCandidates: 128,
+        maxOps: 512,
+        maxSubtreeNodes: 256,
+        maxMilliseconds: 8,
+    },
 });
+
+// 热路径可按次覆盖（不改 session 默认值）
+const withDiff = session.applyEditWithDiff(
+    edit,
+    newSource,
+    undefined,
+    {maxMilliseconds: 4, maxOps: 256},
+);
 ```
 
 ### Auto 策略默认值
@@ -302,14 +320,25 @@ const session = createIncrementalSession(source, {handlers}, {
 | `switchToFullMultiplier` | `1.1` | 若增量平均耗时 > 全量平均耗时 × 倍率，切入全量优先冷却 |
 | `fullPreferenceCooldownEdits` | `12` | 冷却窗口编辑次数 |
 | `softZoneNodeCap` | `64` | 纯 inline / 低 breaker 文档的软 zone 切分上限；越小 zone 越细，越大脏窗越宽 |
-| `diffRefinementDepthCap` | `64` | `applyEditWithDiff` 的嵌套结构 diff 细化最大深度，超过后降级为较粗粒度 splice |
+| `diff` | `undefined` | session 级默认 diff 细化配置；不传时使用内部默认预算 |
 
-### diff 细化深度上限
+### diff 细化默认值（`sessionOptions.diff` / `diffOptions`）
 
-- `diffRefinementDepthCap` 控制 `applyEditWithDiff(...)` 继续做路径感知深层细化的最大深度。
+- `refinementDepthCap` 控制 `applyEditWithDiff(...)` 继续做路径感知深层细化的最大深度。
 - 值越大，深树场景下保留的细粒度 `ops` 越多，但极端深度下开销也更高。
 - 值越小，会更早切到粗粒度 splice，通常更有利于最坏延迟。
 - 非法值会被归一化为默认值。
+- `maxComparedNodes` / `maxAnchorCandidates` / `maxOps` / `maxSubtreeNodes` / `maxMilliseconds`
+  共同构成默认 diff 硬预算：目标是“常态尽量细，超限立刻粗化”，而不是在任何输入上继续追求最小 patch。
+
+| Diff 选项 | 默认值 | 作用 |
+|-----------|--------|------|
+| `refinementDepthCap` | `64` | `applyEditWithDiff` 的嵌套结构 diff 细化最大深度，超过后降级为较粗粒度 splice |
+| `maxComparedNodes` | `20000` | 单次 diff refinement 允许的节点比较总预算；超限后立刻退化到更粗粒度 diff |
+| `maxAnchorCandidates` | `128` | 单次 diff refinement 允许尝试的唯一锚点候选上限；超限后放弃锚点细化 |
+| `maxOps` | `512` | 单次 diff refinement 允许产出的 structural diff op 上限；超限后回退到 root splice 级别 |
+| `maxSubtreeNodes` | `256` | 仍允许做嵌套细化的子树规模上限；过大的子树直接 coarse splice |
+| `maxMilliseconds` | `8` | 单次 diff refinement 的软 wall-clock 预算；超时后退化到更粗粒度 diff |
 
 ### `fallbackReason` 对照
 
@@ -606,6 +635,16 @@ export interface IncrementalSessionOptions {
     fullPreferenceCooldownEdits?: number;
     maxEditRatioForIncremental?: number;
     softZoneNodeCap?: number;
+    diff?: IncrementalDiffRefinementOptions;
+}
+
+export interface IncrementalDiffRefinementOptions {
+    refinementDepthCap?: number;
+    maxComparedNodes?: number;
+    maxAnchorCandidates?: number;
+    maxOps?: number;
+    maxSubtreeNodes?: number;
+    maxMilliseconds?: number;
 }
 ```
 
@@ -630,6 +669,7 @@ import {
 } from "yume-dsl-rich-text";
 
 import type {
+    IncrementalDiffRefinementOptions,
     IncrementalDocument,
     IncrementalEdit,
     IncrementalParseOptions,

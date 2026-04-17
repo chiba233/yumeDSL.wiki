@@ -54,6 +54,8 @@ If you need partial refresh info, switch to `applyEditWithDiff`:
 const result = session.applyEditWithDiff(
     {startOffset, oldEndOffset, newText},
     newSource,
+    undefined,
+    {maxMilliseconds: 4},
 );
 refreshChangedPanels(result.diff);
 render(result.doc.tree);
@@ -91,7 +93,7 @@ Returns a closure-based state container. It keeps one mutable `currentDoc` inter
 |--------|---------|
 | `getDocument()` | Read the current snapshot (does not advance state) |
 | `applyEdit(edit, newSource, options?)` | Advance to the next version, choosing incremental or full automatically |
-| `applyEditWithDiff(edit, newSource, options?)` | Same as above, but also returns a structural `diff` |
+| `applyEditWithDiff(edit, newSource, options?, diffOptions?)` | Same as above, but also returns a structural `diff` (supports per-call diff refinement override) |
 | `rebuild(newSource, options?)` | Skip incremental reuse, force a full rebuild |
 
 Both `applyEdit` and `applyEditWithDiff` **really advance** the session state. The latter is not a "peek without committing" API. If you want to inspect a diff without mutating your real session, do it on a separate temporary session.
@@ -164,6 +166,7 @@ createIncrementalSession(
         edit: IncrementalEdit,
         newSource: string,
         options?: IncrementalParseOptions,
+        diffOptions?: IncrementalDiffRefinementOptions,
     ) => IncrementalSessionApplyWithDiffResult;
     rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument;
 }
@@ -292,8 +295,23 @@ const session = createIncrementalSession(source, {handlers}, {
     maxEditRatioForIncremental: 0.4,
     fullPreferenceCooldownEdits: 6,
     softZoneNodeCap: 128,
-    diffRefinementDepthCap: 1024,
+    diff: {
+        refinementDepthCap: 64,
+        maxComparedNodes: 20000,
+        maxAnchorCandidates: 128,
+        maxOps: 512,
+        maxSubtreeNodes: 256,
+        maxMilliseconds: 8,
+    },
 });
+
+// one-call override for a hot path (does not mutate session defaults)
+const withDiff = session.applyEditWithDiff(
+    edit,
+    newSource,
+    undefined,
+    {maxMilliseconds: 4, maxOps: 256},
+);
 ```
 
 ### Auto-policy defaults
@@ -307,14 +325,25 @@ const session = createIncrementalSession(source, {handlers}, {
 | `switchToFullMultiplier` | `1.1` | If avg incremental time > avg full time × multiplier, switch to full-preferred cooldown |
 | `fullPreferenceCooldownEdits` | `12` | Number of edits to stay in full-preferred cooldown |
 | `softZoneNodeCap` | `64` | Soft zone split cap for pure-inline / low-breaker documents; smaller values create finer zones, larger values widen dirty windows |
-| `diffRefinementDepthCap` | `64` | Maximum nested structural-diff refinement depth used by `applyEditWithDiff` before degrading to coarse splice ops |
+| `diff` | `undefined` | Session-level default diff refinement config. When omitted, diff uses internal defaults. |
 
-### Diff refinement depth cap
+### Diff refinement defaults (`sessionOptions.diff` / `diffOptions`)
 
-- `diffRefinementDepthCap` controls how deep `applyEditWithDiff(...)` continues nested path-aware refinement.
+- `refinementDepthCap` controls how deep `applyEditWithDiff(...)` continues nested path-aware refinement.
 - Higher values preserve more fine-grained nested `ops` on deep trees, but cost more on pathological depth.
 - Lower values switch earlier to coarse splice ops, usually improving worst-case latency.
 - Invalid values are normalized to the default.
+- `maxComparedNodes` / `maxAnchorCandidates` / `maxOps` / `maxSubtreeNodes` / `maxMilliseconds`
+  together define the default hard diff budget: the goal is “be fine-grained in normal cases, degrade immediately once cost escapes”, not “force a minimal patch for every input”.
+
+| Diff Option | Default | Effect |
+|-------------|---------|--------|
+| `refinementDepthCap` | `64` | Maximum nested structural-diff refinement depth before degrading to coarse splice ops |
+| `maxComparedNodes` | `20000` | Total node-comparison budget for one diff refinement pass; once exceeded the diff degrades immediately |
+| `maxAnchorCandidates` | `128` | Maximum unique-anchor candidates considered during one diff refinement pass; once exceeded anchor refinement is skipped |
+| `maxOps` | `512` | Maximum emitted structural diff ops for one refinement pass; once exceeded the diff falls back to root-level splice output |
+| `maxSubtreeNodes` | `256` | Largest subtree still eligible for nested fine-grained refinement; larger subtrees degrade directly to coarse splices |
+| `maxMilliseconds` | `8` | Soft wall-clock budget for one refinement pass; once exceeded the diff degrades to a coarser shape |
 
 ### Fallback reason reference
 
@@ -614,6 +643,16 @@ export interface IncrementalSessionOptions {
     fullPreferenceCooldownEdits?: number;
     maxEditRatioForIncremental?: number;
     softZoneNodeCap?: number;
+    diff?: IncrementalDiffRefinementOptions;
+}
+
+export interface IncrementalDiffRefinementOptions {
+    refinementDepthCap?: number;
+    maxComparedNodes?: number;
+    maxAnchorCandidates?: number;
+    maxOps?: number;
+    maxSubtreeNodes?: number;
+    maxMilliseconds?: number;
 }
 ```
 
@@ -638,6 +677,7 @@ import {
 } from "yume-dsl-rich-text";
 
 import type {
+    IncrementalDiffRefinementOptions,
     IncrementalDocument,
     IncrementalEdit,
     IncrementalParseOptions,

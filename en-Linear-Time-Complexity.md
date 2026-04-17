@@ -1764,7 +1764,7 @@ not to fine-grained diff refinement**.
 | `parseIncremental` (initial) | Θ(n)       | Θ(n)                 | Equivalent to `parseStructural` + `buildZones` |
 | `updateIncremental` (edit)   | O(n)       | O(W_dirty)           | Worst case degrades to full rebuild            |
 | `session.applyEdit`          | O(n)       | O(W_dirty)           | Plus O(1) strategy overhead                    |
-| `session.applyEditWithDiff`  | O(n + M² log M + P log P) | O(W_dirty + T_diff_local) | Update path stays O(n)-bounded, but refined diff is not linear-time guaranteed |
+| `session.applyEditWithDiff`  | Typically near O(n + T_diff_local); under default budgets the worst case is forced back toward an O(n)-bounded update path via coarse degradation | O(W_dirty + T_diff_local) | Fine-grained diff is not strictly linear, but the default session now hard-stops once compare / anchor / op / subtree / wall-clock budgets are exceeded |
 | Materializing `doc.zones`    | O(n)       | O(n)                 | Lazy delta applied in single pass              |
 
 In the common editor scenario (keystroke-level edits, W_dirty ≪ n):
@@ -1772,6 +1772,8 @@ In the common editor scenario (keystroke-level edits, W_dirty ≪ n):
 ```text
 Full parse per keystroke:    Θ(n) × k keystrokes = Θ(k·n)
 Incremental per keystroke:   O(W_dirty) × k       = O(k·W_dirty)     (+ one O(n) materialization)
+
+Starting in `1.4.0`, the default session diff path also carries hard refinement budgets: if the root pass exceeds budget it immediately falls back to a whole-tree conservative diff; if nested refinement exceeds budget it keeps the root patch shape but degrades to root-level splice ops. In other words, **the worst case no longer keeps paying unbounded cost just to chase a smaller patch**.
 ```
 
 The incremental path wins whenever `k · W_dirty + n < k · n`, which holds for

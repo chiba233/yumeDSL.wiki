@@ -1537,7 +1537,7 @@ T_applyEditWithDiff
 | `parseIncremental`（首次）  | Θ(n) | Θ(n)       | 等价于 `parseStructural` + `buildZones` |
 | `updateIncremental`（增量） | O(n) | O(W_dirty) | 最坏退化到 full rebuild                   |
 | `session.applyEdit`     | O(n) | O(W_dirty) | 加 O(1) 策略开销                          |
-| `session.applyEditWithDiff` | O(n + M² log M + P log P) | O(W_dirty + T_diff_local) | 更新路径仍受 O(n) 约束，但细粒度 diff 不是线性保证 |
+| `session.applyEditWithDiff` | 常态近似 O(n + T_diff_local)，默认 budget 下最坏会强制粗化回 O(n) 级更新路径 | O(W_dirty + T_diff_local) | 细粒度 diff 不是严格线性，但默认 session 会在比较数 / 锚点 / op / 子树规模 / wall-clock 超限时立刻粗化 |
 | 物化 `doc.tree`           | O(n) | O(n)       | lazy delta 一次性应用                     |
 
 关键区分：
@@ -1546,6 +1546,8 @@ T_applyEditWithDiff
 - **增量更新**在局部编辑时只重解析脏窗，Z_right 个 zone 的 shift 各 O(1)
   → 实际开销远低于 n。
 - **物化**是 lazy 的：多次编辑只在消费者读 tree/zones 时一次性付 O(n)，
+
+从 `1.4.0` 起，默认 session diff 路径额外带有硬预算：root 层一旦超限会直接 whole-tree conservative fallback；nested 细化阶段超限则保留 root patch 形状并退化成 root splice ops。也就是说，**最坏情况不再继续为“更小 patch”支付无界代价**。
   不读则不付。
 - **Session 开销**是纯常数——不论文档多长，策略门控和采样都在 O(1) 内完成。
 
