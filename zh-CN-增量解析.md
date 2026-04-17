@@ -44,12 +44,9 @@ import {
 const handlers = {/* ... */};
 const dsl = createParser({handlers});
 
-// 1) 可选：先构建一次初始快照（用于首帧结构缓存/调试/基线持久化）
-const initialDoc = parseIncremental(initialText, {handlers});
-
-// 2) 推荐：用 session 维护后续编辑
+// 1) 默认推荐：直接从 session 开始
 const session = createIncrementalSession(
-    initialDoc.source,
+    initialText,
     {handlers},
     {
         strategy: "auto",
@@ -149,7 +146,7 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 
 ### 你可以把 session 想成一个很老实的“文档管家”
 
-- `parseIncremental(...)`：第一次入职，先把档案建好
+- `parseIncremental(...)`：可选 low-level 启动（你想自己持有初始快照时再用）
 - `getDocument()`：把当前档案拿给你看
 - `applyEdit(...)`：根据一次编辑，把档案更新到下一版
 - `applyEditWithDiff(...)`：更新档案时，顺手给你一份“这次到底改了哪里”的报告
@@ -258,8 +255,8 @@ function onEdit(startOffset: number, oldEndOffset: number, newText: string, newS
 
 如果你只是想接编辑器：
 
-1. 首次加载：`parseIncremental(...)` 拿初始 `doc`
-2. 建一个 `session`
+1. 首次加载：直接 `createIncrementalSession(...)` 建 `session`
+2. `parseIncremental(...)` 仅在 low-level / 启动快照自管场景使用
 3. 之后每次编辑都调 `session.applyEdit(...)`
 4. 只有在你明确需要“结构化 diff”时才改用 `session.applyEditWithDiff(...)`
 
@@ -689,7 +686,7 @@ string,
 | API                                                           | 推荐程度     | 干嘛的                                            |
 |---------------------------------------------------------------|----------|------------------------------------------------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **默认推荐** | 会话级安全入口（`applyEdit` 自动回退 + 自适应策略）              |
-| `parseIncremental(source, options?)`                          | 必须       | 构建初始快照（`source`/`tree`/`zones`/`parseOptions`） |
+| `parseIncremental(source, options?)`                          | 可选（low-level） | 手动构建初始快照（`source`/`tree`/`zones`/`parseOptions`） |
 
 如果你要拿增量后的结构 diff，不用自己比两棵树，直接调：
 

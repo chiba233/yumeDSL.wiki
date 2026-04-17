@@ -43,12 +43,9 @@ import {createIncrementalSession} from "yume-dsl-rich-text";
 const handlers = {/* ... */};
 const dsl = createParser({handlers});
 
-// 1) Optional: build an initial snapshot once (first-frame cache/debug/baseline persistence)
-const initialDoc = parseIncremental(initialText, {handlers});
-
-// 2) Recommended: use session for subsequent edits
+// 1) Recommended default: start directly from session
 const session = createIncrementalSession(
-    initialDoc.source,
+    initialText,
     {handlers},
     {
         strategy: "auto",
@@ -143,7 +140,7 @@ So the session is always holding “the latest structural snapshot”, and every
 
 ### A very practical mental model: the session is a document steward
 
-- `parseIncremental(...)`: build the first record
+- `parseIncremental(...)`: optional low-level bootstrap (when you want to own the first snapshot yourself)
 - `getDocument()`: show me the current record
 - `applyEdit(...)`: advance the record by one edit
 - `applyEditWithDiff(...)`: advance the record and attach a change report
@@ -246,8 +243,8 @@ In real integrations, keeping this explicit escape hatch is healthy engineering,
 
 If your only goal is to wire this into an editor:
 
-1. first load: call `parseIncremental(...)` once
-2. create a `session`
+1. first load: create a `session` directly with `createIncrementalSession(...)`
+2. keep `parseIncremental(...)` for low-level/bootstrap-only cases
 3. call `session.applyEdit(...)` for normal edits
 4. switch to `session.applyEditWithDiff(...)` only when you truly need the structural diff
 
@@ -651,7 +648,7 @@ string,
 | API                                                           | Recommended             | Purpose                                                          |
 |---------------------------------------------------------------|-------------------------|------------------------------------------------------------------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **recommended default** | Safe session API (`applyEdit` auto-fallback + adaptive strategy) |
-| `parseIncremental(source, options?)`                          | required                | Build initial snapshot (`source`/`tree`/`zones`/`parseOptions`)  |
+| `parseIncremental(source, options?)`                          | optional (low-level)    | Build an initial snapshot manually (`source`/`tree`/`zones`/`parseOptions`) |
 
 If you also need the structural diff for each edit, call:
 
