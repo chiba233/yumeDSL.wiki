@@ -582,10 +582,10 @@ render(doc.tree);
 ### 最后只记住这一条实际调用顺序
 
 1. `createIncrementalSession(...)`：建长期会话（默认）
-2. `parseIncremental(...)`：仅 low-level / 手动快照场景
-3. 平时用 `applyEdit(...)`
-4. 需要结构 diff 时改用 `applyEditWithDiff(...)`
-5. 不想走增量时用 `rebuild(...)`
+2. 平时用 `applyEdit(...)`
+3. 需要结构 diff 时改用 `applyEditWithDiff(...)`
+4. 不想走增量时用 `rebuild(...)`
+5. `parseIncremental(...)` 仅 low-level / 手动快照场景
 
 ## 最新版本（1.3.8）直接可用写法
 
@@ -646,7 +646,6 @@ renderIncrementally(result.diff, result.doc.tree);
 ```ts
 import {
     createIncrementalSession,
-    parseIncremental,
 } from "yume-dsl-rich-text";
 ```
 
@@ -814,10 +813,11 @@ const doc = parseIncremental(source, options);
 
 ## `createIncrementalSession` 语义细节
 
-`createIncrementalSession(...)` 返回的其实是一个基于闭包的状态容器。内部维护着一份可变的 `currentDoc`，对外暴露三个方法：
+`createIncrementalSession(...)` 返回的其实是一个基于闭包的状态容器。内部维护着一份可变的 `currentDoc`，对外暴露四个方法：
 
 - `getDocument()`：拿当前快照
 - `applyEdit(edit, newSource, options?)`：应用一次编辑，推进内部快照
+- `applyEditWithDiff(edit, newSource, options?)`：应用一次编辑并推进，同时返回结构化 `diff`
 - `rebuild(newSource, options?)`：强制全量重建，替换内部快照
 
 换句话说，你不需要自己在每次编辑之间手动传递 `doc`——session 帮你管着呢。
@@ -1183,10 +1183,11 @@ export type IncrementalParseOptions = Omit<
 
 ### 会话对象
 
-`createIncrementalSession(...)` 返回一个 correctness-first 的会话对象，内部维护当前快照，提供三个方法：
+`createIncrementalSession(...)` 返回一个 correctness-first 的会话对象，内部维护当前快照，提供四个方法：
 
 - `getDocument(): IncrementalDocument`：读取当前快照。
 - `applyEdit(edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions)`：应用一次编辑并推进快照。
+- `applyEditWithDiff(edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions)`：应用一次编辑并推进快照，同时返回 `diff`。
 - `rebuild(newSource: string, options?: IncrementalParseOptions): IncrementalDocument`：强制全量重建并替换快照。
 
 补充说明：

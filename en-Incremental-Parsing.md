@@ -547,10 +547,10 @@ render(doc.tree);
 ### If you only remember one practical call order, remember this
 
 1. `createIncrementalSession(...)` — create the long-lived session (default)
-2. `parseIncremental(...)` — only for low-level/manual snapshot workflows
-3. use `applyEdit(...)` for normal edits
-4. use `applyEditWithDiff(...)` when you need structural diff
-5. use `rebuild(...)` when you do not want incremental reuse
+2. use `applyEdit(...)` for normal edits
+3. use `applyEditWithDiff(...)` when you need structural diff
+4. use `rebuild(...)` when you do not want incremental reuse
+5. use `parseIncremental(...)` only for low-level/manual snapshot workflows
 
 ## Latest Version (1.3.8) — Copy/Paste Usage
 
@@ -610,7 +610,6 @@ renderIncrementally(result.diff, result.doc.tree);
 ```ts
 import {
     createIncrementalSession,
-    parseIncremental,
 } from "yume-dsl-rich-text";
 ```
 
@@ -779,10 +778,11 @@ If you're on older docs or examples, always match your usage to the version you 
 ## `createIncrementalSession` Semantics
 
 `createIncrementalSession(...)` returns a closure-based state container. It keeps one mutable `currentDoc` internally
-and exposes:
+and exposes four methods:
 
 - `getDocument()`: read the current snapshot
 - `applyEdit(edit, newSource, options?)`: apply one edit and advance the internal snapshot
+- `applyEditWithDiff(edit, newSource, options?)`: apply one edit, advance, and return structural diff payload
 - `rebuild(newSource, options?)`: force a full rebuild and replace the internal snapshot
 
 This means you don't need to manually thread `doc` through each edit — the session handles that for you.
@@ -1095,6 +1095,7 @@ What this means for you:
 
 - `getDocument(): IncrementalDocument` — read the current snapshot.
 - `applyEdit(edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions)` — apply one edit and advance.
+- `applyEditWithDiff(edit: IncrementalEdit, newSource: string, options?: IncrementalParseOptions)` — apply one edit, advance, and return `diff`.
 - `rebuild(newSource: string, options?: IncrementalParseOptions): IncrementalDocument` — force a full rebuild.
 
 One thing to note: `applyEdit(...)` returns a structured result (`doc`, `mode`, optional `fallbackReason`) instead of
