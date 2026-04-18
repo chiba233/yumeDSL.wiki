@@ -5,6 +5,12 @@
 This page explains why both `parseStructural` and `parseRichText` run in **Θ(n)** time, what _n_
 means, and what controls the hidden constant factor in practice.
 
+It also separates three guarantees that should not be conflated:
+
+- why full parse stays Θ(n)
+- why `updateIncremental(...)` / `session.applyEdit(...)` are still worst-case O(n)
+- why `session.applyEditWithDiff(...)` does **not** belong to the same linear guarantee
+
 The first two sections give a quick visual tour — a pipeline diagram and a worked example —
 before the formal argument. Readers who only want intuition can stop after the tour.
 
@@ -16,6 +22,14 @@ The diagram below lists every step `parseRichText("...", options)` actually take
 based on the current implementation in parse.ts / resolveOptions.ts / structural.ts /
 scanner.ts / render.ts / builders.ts. No ellipses, no "and so on" — every function
 named here corresponds to a locatable piece of source.
+
+> **`1.4.3` reading note.** Since `1.4.3`, the structural main loop is no longer best read as
+> "every character enters the full branch cascade". Before the cascade, it now runs
+> `findNextBoundaryChar(...)` and bulk-skips non-boundary text runs. The current boundary set
+> includes `tagPrefix`, `tagClose`, `tagDivider` (inside args only), `escapeChar` (when escapes
+> are enabled for the frame), the current `inlineCloseToken`, and `tagName.isTagStartChar(...)`
+> when shorthand mode is active. So the chart below should be read as a **boundary-triggered**
+> control-flow map, not a per-character branch tree.
 
 ```mermaid
 flowchart TD
@@ -98,10 +112,11 @@ The chart maps to concrete execution stages as follows:
       dispatch: `)$$` → inline close, `)%` → raw form, `)*` → block form.
     - `D` unexpected `endTag` in non-inline frame.
     - `E` args separator (`tagDivider`) handling.
-    - `F` tag-head detection + form decision via `getTagCloserType` (`findTagArgClose` entry).
+    - `F` tag-head detection + form decision via `getTagCloserType` / `getTagCloserTypeWithCache`
+      (`findTagArgClose` entry for non-inline frames only).
     - `G` inline shorthand recognition: when inside an inline frame and no tag-head matches, `readInlineShorthandStart`
       tries to match `name(` patterns for implicit inline shorthand.
-    - `H` fallback text append.
+    - `H` fallback text append / bulk non-boundary run append.
 
 5. **Scanner helper stage (`scanner.ts`)**
     - `findTagArgClose` for form decision.
@@ -130,14 +145,17 @@ that turned the pre-1.1.2 O(n²) into Θ(n):
   block form. There is no "scan ahead again to find the closer" step. Before 1.1.2
   this used to call `findInlineClose` / `findTagArgClose`, re-sweeping the tail at
   every inline level — that was O(n·d) at depth _d_.
-- **`findTagArgClose` in Branch F still exists**, but it only runs once at the
-  moment a new tag header appears, to decide its form. Total calls ≤ number of
-  tag headers ≤ O(n), and each call is itself a single forward sweep, so the
-  whole thing stays linear.
-- **The render-layer WeakSet dedup** guarantees each `TextToken[]` subtree is
-  fully materialized at most once. Even if a handler calls `materializeTextTokens`
-  on the same children multiple times, the second call returns immediately
-  instead of re-walking the subtree.
+- **`findTagArgClose` in Branch F still exists**, but it only runs when a new tag
+  header appears and only on non-inline frames. Since `1.4.3`, large remaining
+  windows may go through `getTagCloserTypeWithCache(...)`, which reuses closer
+  decisions within the same parse call. This changes constants, not the asymptotic class.
+- **Escape lookup also changed in `1.4.3`**: escapable token sets are cached per
+  `SyntaxConfig`, and candidate tokens are bucketed by first character. In practice
+  this makes each escape attempt closer to "check only matching-lead candidates"
+  rather than "scan every token".
+- **The render-layer WeakSet dedup** only guarantees that the **same `TextToken[]`
+  array object** is fully materialized at most once within a single render pass.
+  Distinct arrays that contain the same logical subtree are still materialized separately.
 
 If you want to see how this diagram plays out on a concrete input step by step,
 read on to "Quick tour 2".
@@ -146,12 +164,13 @@ read on to "Quick tour 2".
 
 ## Quick tour 2: a per-iteration worked example
 
-> **1.4.3 note.** Since 1.4.3, the main loop runs `findNextBoundaryChar` before entering the
-> branch cascade — consecutive non-boundary characters are bulk-advanced in a single
-> `appendBuf` step, so the actual iteration count is lower than shown below. When inline
-> shorthand is enabled, the boundary scan additionally stops at tag-name start characters.
-> The table below preserves the pre-1.4.3 per-character expansion to explain each branch's
-> semantics; the fast skip does not change branch correctness or asymptotic complexity.
+> **`1.4.3` note.** Since `1.4.3`, the main loop runs `findNextBoundaryChar(...)` before entering the
+> branch cascade, so consecutive non-boundary characters are bulk-advanced in a single
+> `appendBuf` step. The current boundary set includes `tagPrefix`, `tagClose`, `tagDivider`
+> (inside args only), `escapeChar`, the current `inlineCloseToken`, and `tagName.isTagStartChar(...)`
+> when shorthand mode is enabled. The table below intentionally preserves the pre-`1.4.3`
+> per-character expansion only to explain branch semantics; the fast skip changes constants,
+> not correctness or asymptotic complexity.
 
 To avoid hand-waving with ellipses, the table below lists **every iteration** of
 the `parseNodesWithFactory` main loop. The input simultaneously exercises a tag
@@ -775,6 +794,34 @@ includes the 2^D factor in the worst case. **∎**
 
 ### Bounding per-iteration work
 
+For `1.4.3+`, per-iteration work is best split into three buckets:
+
+1. **Boundary-position branch cost**
+   - when execution actually enters the branch cascade, it runs a fixed set of
+     `startsWith` / equality checks;
+   - under the default syntax this is still well approximated by a bounded
+     constant _k_.
+
+2. **Bulk text-run append cost**
+   - `appendBuf(...)` should no longer be described as "always O(1)";
+   - more precisely, one invocation is **O(batch size)**, where batch size is the
+     distance to the next boundary returned by `findNextBoundaryChar(...)`;
+   - but the sum of all such batch sizes is still ≤ n on the successful path.
+
+3. **Auxiliary scan and cache cost**
+   - non-inline form detection may still perform `findTagArgClose` scans;
+   - `1.4.3` adds `getTagCloserTypeWithCache(...)` for large windows, but its cache
+     lifetime is only a **single parse call**;
+   - escape-token matching now pays a one-time per-`SyntaxConfig` preparation cost,
+     then checks only the same-lead candidate bucket on subsequent uses.
+
+So the parser is no longer best described as "O(1) helper work per consumed character".
+The more accurate statement is:
+
+- successful-frame consumption + bulk text append = O(n)
+- root/block auxiliary scans = amortized O(n)
+- cache construction changes constants, not the asymptotic bound
+
 ### Closed-form bound
 
 Combining the components, we can write:
@@ -794,7 +841,7 @@ So `C₁ = k + s` is a constant that depends on the implementation and input sha
 
 For the render layer, the core traversal (`renderNodes`) visits each `IndexedStructuralNode`
 exactly once. If handlers further call `materializeTextTokens`, then under WeakSet-based skipping,
-each `TextToken[]` subtree is fully materialized at most once.
+each **same-reference** `TextToken[]` array is fully materialized at most once within one render pass.
 
 Under a fixed handler implementation where single-handler output size remains linearly bounded by the
 input, we have `nodes ≤ O(n)` and `tokens ≤ O(n)`, so:
@@ -810,9 +857,9 @@ T_render(n) ≤ C₂ · n
 > 2. **Handlers do not perform super-linear external operations** (e.g., full-text search,
      > sorting). If a handler contains O(n log n) or higher logic, T_render's bound increases
      > accordingly.
-> 3. **`materializeTextTokens`'s WeakSet deduplication guarantees each `TextToken[]` subtree
-     > is fully materialized at most once** (`materializedArrays: WeakSet` in `render.ts`).
-     > If deduplication fails (e.g., WeakSet manually cleared), materialization may be repeated.
+> 3. **`materializeTextTokens`'s WeakSet deduplication is keyed by array identity**:
+     > the same `TextToken[]` reference is materialized at most once within one render pass.
+     > Distinct arrays with equivalent logical content are still materialized separately.
 >
 > These conditions are satisfied by all built-in yumeDSL handlers. Third-party custom handlers
 > must ensure them independently.
@@ -992,12 +1039,17 @@ number of source characters, so _n = c · d + O(1)_ and **Θ(n) = Θ(d)**.
 
 ---
 
-## Empirical constants (v1.1.9)
+## Historical empirical constants (`v1.1.9` baseline, not the current `1.4.3` release constants)
 
-Environment: Kunpeng 920 / aarch64 / Node v24.14.0. The numbers below were
-re-run directly against the current workspace, and **all four cells come from
-the same benchmark script** (`.tmp/bench-pos-single.mjs`) with identical
-methodology:
+This section is kept as a **historical baseline** from the `v1.1.9` era. It is useful for
+understanding constant-factor scale under a fixed methodology, but it should **not** be read as the
+current `1.4.3` release number set.
+
+For current release-era numbers, use the [Performance](en-Performance) page. The table below stays here
+only as an older same-methodology reference point.
+
+Environment: Kunpeng 920 / aarch64 / Node v24.14.0. The numbers below all come from
+the same benchmark script (`.tmp/bench-pos-single.mjs`) under identical methodology:
 
 - Input: fixed fixture, n = 204,803 bytes (~200 KB)
 - Each cell = 20 **fresh cold-boot node processes**, run **strictly
@@ -1018,9 +1070,9 @@ methodology:
 | `parseStructural` | 17.75 ms (86.7 ns/cu)  | 22.61 ms (110.4 ns/cu) | +27.4%   |
 
 These are lower than the older "30.6 / 23.3 ms" wiki numbers for two reasons at
-once: the current workspace is at 1.1.9, with several rounds of render /
-scanner constant-factor wins on top of the version those older numbers came
-from; and this methodology (100 warmup + 15-sample median × 20 cold processes)
+once: the `v1.1.9` baseline already included several rounds of render / scanner
+constant-factor wins on top of the version those older numbers came from; and
+this methodology (100 warmup + 15-sample median × 20 cold processes)
 is more stable than the old "3 warmup + 20 in-process samples for all 4 cases
 in one process", where the in-process JIT state penalised whichever case ran
 first. To reproduce, run `node .tmp/bench-pos-single.mjs <target>` directly.
@@ -1135,15 +1187,19 @@ Incremental parsing targets a fundamentally different cost model: after a
 document has been parsed once, subsequent _edits_ should cost proportional to
 the **changed region**, not the full document.
 
-> The linear guarantee in this section first covers the **update path itself**
-> (`applyEdit(...)` / `updateIncremental(...)`).
-> Starting in `1.3.8`, `applyEditWithDiff(...)` adds an extra structural-diff phase
-> after the update completes; that diff stage has its own complexity model and
-> should not be conflated with the parser/updater Θ(n) guarantee.
+> The linear guarantee in this section first covers the **update path itself**:
+>
+> - standalone `updateIncremental(...)`
+> - session method `session.applyEdit(...)`
+>
+> `applyEditWithDiff(...)` is **not** a standalone exported function; it is a method on the
+> object returned by `createIncrementalSession(...)`. Starting in `1.3.8`, it adds an extra
+> structural-diff phase after the update completes; that diff stage has its own complexity model
+> and should not be conflated with the parser/updater Θ(n) / O(n) guarantee.
 
-The entry point is `updateIncrementalInternal` (incremental.ts:1032) for a
-single-shot edit, or `createIncrementalSession` (incremental.ts:1228) for a
-stateful editing session that wraps it with adaptive strategy gating.
+The implementation core is `updateIncrementalInternal(...)`. Public callers reach it either through
+the standalone `updateIncremental(...)` API or through `createIncrementalSession(...)`, whose returned
+session object layers adaptive strategy gating on top.
 
 **Variable definitions used throughout this section:**
 
@@ -1180,9 +1236,8 @@ flowchart LR
     S6 -. " signature mismatch " .-> FB
 ```
 
-`updateIncrementalInternal` (incremental.ts:1032–1166) executes a fixed sequence
-of pipeline stages. Each stage is analysed independently; no stage feeds back
-into an earlier one.
+`updateIncrementalInternal(...)` executes a fixed sequence of pipeline stages.
+Each stage is analysed independently; no stage feeds back into an earlier one.
 
 #### 1. Edit validation — `assertValidEdit` (incremental.ts:941–965)
 
@@ -1245,13 +1300,14 @@ W_1, W_2, …, W_k. Each W_i ≥ W_{i−1} because the window only grows. The
 cumulative reparsed byte count is therefore Σ_{i=1}^{k} W_i — a potential
 O(k · W_k) quadratic term.
 
-**But**: the cumulative budget guard (incremental.ts:906) enforces:
+**But**: the cumulative budget guard enforces a fixed internal limit:
 
 ```text
-cumulativeBudget = Math.max(newSource.length * 2, 1024)          // line 947
+cumulativeBudget = Math.max(newSource.length * 2, 1024)
 ```
 
-At line 774 the loop checks `nextCumulativeReparsedBytes > cumulativeBudget`.
+This is an implementation constant, not a public tuning knob. The loop checks
+`nextCumulativeReparsedBytes > cumulativeBudget`.
 Once exceeded, the function returns `budgetExceeded = true` immediately, and
 `updateIncrementalInternal` falls back to `fullRebuild()` — which is a fresh
 `parseIncremental(newSource)`, itself O(n) (proven in §1.2).
@@ -1303,19 +1359,18 @@ n = `newSource.length`.
 **Proof.**
 
 1. The cumulative byte counter `cumulativeReparsedBytes` is initialised to 0
-   at line 907 of `updateIncrementalInternal` (via the local variable).
+   at the start of `updateIncrementalInternal(...)`.
 
-2. Each iteration of `reparseDirtyWindowUntilStable` adds the current window
-   width `reparsedWindowSize` to the counter (line 773).
+2. Each iteration of `reparseDirtyWindowUntilStable(...)` adds the current window
+   width `reparsedWindowSize` to the counter.
 
-3. Before parsing, the guard at line 774 checks:
+3. Before parsing, the guard checks:
    ```
    if (nextCumulativeReparsedBytes > cumulativeBudget) return { budgetExceeded: true, … }
    ```
-   where `cumulativeBudget = Math.max(newSource.length * 2, 1024)` (line 947).
+   where `cumulativeBudget = Math.max(newSource.length * 2, 1024)`.
 
-4. If the guard fires, the caller (`updateIncrementalInternal`, line 970)
-   invokes `fullRebuild()`, which is a single full-document parse — O(n) by
+4. If the guard fires, the caller invokes `fullRebuild()`, which is a single full-document parse — O(n) by
    the analysis of §1.2.
 
 5. If the guard never fires, the sum of all window widths is ≤ 2n. Each
@@ -1336,7 +1391,7 @@ parse. The combined cost is O(n) + O(n) = O(n). ∎
 
 ### Seam probe bounded cost
 
-`isSafeRightReuse` (incremental.ts:613–660) re-parses a small window around
+`isSafeRightReuse(...)` re-parses a small window around
 the seam (the boundary between dirty zones and reused right zones) and compares
 the result against the old zones via structural signatures.
 
@@ -1344,14 +1399,16 @@ the result against the old zones via structural signatures.
 
 ```text
 probeZoneCount      = min(RIGHT_REUSE_PROBE_ZONES, oldRightZones.length)
-                    = min(2, oldRightZones.length)                     // line 491
+                    = min(2, oldRightZones.length)
 
 probeWindowZones    = min(probeZoneCount + RIGHT_REUSE_PROBE_EXTRA_ZONES,
                           oldRightZones.length)
-                    = min(probeZoneCount + 1, oldRightZones.length)    // line 493–495
+                    = min(probeZoneCount + 1, oldRightZones.length)
 ```
 
-So the probe covers at most **3 old zones** mapped to new-source offsets.
+The constants are currently hard-coded as `RIGHT_REUSE_PROBE_ZONES = 2` and
+`RIGHT_REUSE_PROBE_EXTRA_ZONES = 1`, so the probe covers at most **3 old zones**
+mapped to new-source offsets.
 Let W_probe be the character width of those 3 zones in the new source.
 The probe calls `parseWithPositions(newSource.slice(…), …)` on a slice of
 length W_probe → O(W_probe) parse cost.
@@ -1545,12 +1602,13 @@ cursor — each costing O(1) via deferred shifting.
 > 3. **Edit does not break tag closure structure:** If the edit inserts or deletes syntax
      > delimiters (`$$`, `(`, `)`, etc.), it may trigger large-scale reparsing. "Typical" edits
      > modify characters within text regions, not syntax boundary characters.
-> 4. **Reparse budget not exhausted:** `cumulativeBudget = Math.max(newSource.length * 2, 1024)` (`incremental.ts`) is
+> 4. **Reparse budget not exhausted:** `cumulativeBudget = Math.max(newSource.length * 2, 1024)` is
      > not consumed by a single reparse. If the dirty window's reparsing exceeds this budget, it
      > falls back to a full rebuild (O(n)).
 >
 > **Under these four conditions:** W_dirty ≤ |z_max| + |z_max| = 2 · |z_max|, where |z_max|
-> is indirectly bounded by `softZoneNodeCap` (default 64 nodes) — each zone contains at most
+> is indirectly bounded by `softZoneNodeCap` (default 64 nodes; invalid user values are normalized
+> back to that default) — each zone contains at most
 > 64 nodes, and each node's source span has a practical upper bound in typical documents.
 > Therefore W_dirty = O(1) relative to n, giving T_edit_typical = O(Z + H) = O(Z).
 
@@ -1562,9 +1620,10 @@ localised (W_dirty ≪ n), Z becomes the dominant term. More zones ≠ faster.
 
 **Zone splitting changes the source of Z.**  Before 1.2.4, Z was entirely
 determined by the distribution of `raw` / `block` nodes ("hard zone breakers")
-in the document. 1.2.4 introduces `softZoneNodeCap` (default 64,
-`zones.ts:30`): non-breaker nodes are flushed into a new zone every time the
-accumulator reaches the cap. The resulting zone count is approximately:
+in the document. 1.2.4 introduces `softZoneNodeCap` (default 64): non-breaker
+nodes are flushed into a new zone every time the accumulator reaches the cap.
+Invalid or non-positive user values are normalized back to the default, so this
+cap remains active. The resulting zone count is approximately:
 
 ```text
 Z ≈ N_breaker + ⌈N_nonbreaker / softNodeCap⌉
@@ -1660,6 +1719,25 @@ T_applyEditWithDiff = T_applyEdit + T_diff
 
 `T_applyEdit` has already been proven worst-case O(n). The additional cost comes
 from `T_diff`.
+
+From `1.4.0+`, this diff path is also explicitly budgeted by default:
+
+- `refinementDepthCap = 64`
+- `maxComparedNodes = 20_000`
+- `maxAnchorCandidates = 128`
+- `maxOps = 512`
+- `maxSubtreeNodes = 256`
+- `maxMilliseconds = 8`
+
+There is also a hard cutoff:
+
+- `MAX_FULL_FALLBACK_DIFF_REFINEMENT_SOURCE_LENGTH = 20_000`
+
+If the session is already in `full-fallback` mode and either side exceeds that size,
+the implementation skips deep refinement and goes directly to conservative diff.
+
+These budgets and cutoffs are there to **bound degradation and allow coarser output**.
+They do not turn `session.applyEditWithDiff(...)` into a linear-time guarantee.
 
 #### 1. Conservative diff path
 

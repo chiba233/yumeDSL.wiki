@@ -5,6 +5,12 @@
 这一页说明 `parseStructural` 和 `parseRichText` 为什么都是 **Θ(n)**，_n_ 到底指什么，以及
 实际运行时的常数倍率由什么决定。
 
+另外也会单独说明：
+
+- 为什么 `updateIncremental(...)` / `session.applyEdit(...)` 的**最坏情况**仍然是 O(n)
+- 为什么 `session.applyEditWithDiff(...)` **不属于**同一条线性保证
+- 从 `1.4.3` 起，哪些实现细节改变了**实际常数**，但没有改变渐进上界
+
 下文先用一张流水线图和一个具体输入做导视，再进入形式化部分。不想看推导的读者只看
 "简单导视"两小节即可。
 
@@ -15,6 +21,12 @@
 下面这张图按 parse.ts / resolveOptions.ts / structural.ts / scanner.ts / render.ts /
 builders.ts 当前实现，把 `parseRichText("...", options)` 真正会走的每一步都列出来。
 没有省略号，也没有"诸如此类"——所有出现的函数名都对应一份可定位的源码。
+
+> **`1.4.3` 读法提醒。** 从 `1.4.3` 起，structural 主循环不再是"每个字符都走完整分支树"。
+> 进入分支级联前会先跑 `findNextBoundaryChar(...)`，把连续的**非边界文本 run** 一次推进到下一个边界。
+> 当前边界集合包括：`tagPrefix`、`tagClose`、`tagDivider`（仅 args 内）、`escapeChar`
+> （仅该帧允许转义时）、当前 `inlineCloseToken`，以及 shorthand 开启时的 `tagName.isTagStartChar(...)`。
+> 所以下面的分支图应该读成**边界触发的控制流图**，而不是"每个字符都必进一次完整分支树"。
 
 ```mermaid
 flowchart TD
@@ -115,13 +127,16 @@ flowchart TD
     - E `insideArgs && tagDivider`：
         - `flushBuffer` 后 push `separator` 节点。
     - F 标签头识别：
-        - `readTagStartInfo` 命中后，用 `getTagCloserType` 判 form；
-        - `getTagCloserType` 内部调用 `findTagArgClose`（root/block 级判定）；
+        - `readTagStartInfo` 命中后，在**非 inline 帧**里用 `getTagCloserType` 判 form；
+        - `1.4.3` 起，当剩余窗口较大时会走 `getTagCloserTypeWithCache(...)`，把同一次 parse 内的
+          `argClose` 扫描结果复用起来；短窗口仍走直接扫描，避免 `Map` 常数；
         - 根据 form 进入 inline/raw/block 子帧，或 gating 拒绝后降级文本。
     - G inline 简写识别：
         - 当在 inline 帧内且无标签头匹配时，`readInlineShorthandStart` 尝试匹配 `name(` 简写模式。
     - H 兜底文本：
-        - 普通字符 `appendBuf` + `i++`。
+        - `1.4.3` 前可近似理解成普通字符 `appendBuf` + `i++`；
+        - `1.4.3` 起更准确的读法是：先用 `findNextBoundaryChar(...)` 找到下一个边界，再把整段非边界文本
+          一次 `appendBuf` 进去。
 
 5. **scanner 辅助路径（`scanner.ts`）**
     - `findTagArgClose`：用于 `getTagCloserType` 的 form 判定；
@@ -153,11 +168,13 @@ flowchart TD
   没有任何"再前扫一次找关闭符"的步骤。1.1.2 之前这里调的是 `findInlineClose` /
   `findTagArgClose`，每层 inline 嵌套都要重扫一遍尾巴，深度 _d_ 时是 O(n·d)。
 - **分支 F 里的 `findTagArgClose`** 仍然存在，但只在"碰到一个新标签头"的瞬间跑一次
-  来判定 form。它的调用次数 ≤ 标签数 ≤ O(n)，每次扫描自身又是单指针前进，所以
-  整体仍然线性。
-- **render 层的 WeakSet 去重**保证每个 `TextToken[]` 子树最多被 `materializeTextTokens`
-  完整物化一次。即使一个 handler 反复调 materialize，第二次进同一棵子树会立即
-  返回，不会再走整棵树。
+  来判定 form。`1.4.3` 起，大窗口还会走 `getTagCloserTypeWithCache(...)`，把同一次 parse
+  里的重复 `argClose` 扫描折叠掉。它的调用次数仍 ≤ 标签数 ≤ O(n)，缓存只影响常数，不改变上界。
+- **转义匹配也做了 `1.4.3` 常数优化**：可转义 token 集合会按 `SyntaxConfig` 做 WeakMap 缓存，
+  并按首字符分桶；所以单次转义尝试更接近"只检查同首字符候选"，而不是每次遍历全部 token。
+- **render 层的 WeakSet 去重**只保证**同一个 `TextToken[]` 数组对象**在单次 render pass 里
+  最多被 `materializeTextTokens(...)` 完整物化一次；如果不同 handler 重新造了逻辑上等价、但引用不同的数组，
+  仍会各自物化。
 
 如果想看这张图在一段具体输入上每一步真正怎么走，请往下翻"简单导视 2"。
 
@@ -165,10 +182,11 @@ flowchart TD
 
 ## 简单导视 2：一个具体输入的逐迭代走查
 
-> **1.4.3 注。** 从 1.4.3 起，主循环在进入分支判定前会先跑 `findNextBoundaryChar` 做快速文本跳跃——
+> **`1.4.3` 注。** 从 `1.4.3` 起，主循环在进入分支判定前会先跑 `findNextBoundaryChar(...)` 做快速文本跳跃——
 > 连续的非边界字符会被批量跳过（`appendBuf` 一次推进到下一个边界首字符处），实际迭代次数低于下表。
-> 当 inline shorthand 启用时，边界扫描会额外在 tag-name 起始字符处停靠。
-> 下表保留 1.4.2 及以前的逐字符展开，以便理解每个分支的语义；快速跳跃不改变任何分支的正确性或渐进复杂度。
+> 当前边界包括：`tagPrefix`、`tagClose`、`tagDivider`（仅 args 内）、`escapeChar`、当前 `inlineCloseToken`，
+> 以及 shorthand 开启时的 `tagName.isTagStartChar(...)`。下表保留 `1.4.2` 及以前的逐字符展开，
+> 仅用于解释每个分支的语义；快速跳跃不改变任何分支的正确性或渐进复杂度。
 
 为了不靠"省略号"糊弄读者，下面把 `parseNodesWithFactory` 主循环的**每一次迭代**都列出来。
 取一段同时包含标签头、inline 嵌套、文本字符、inline 关闭三连击的输入（n = 23）：
@@ -454,6 +472,13 @@ false → `reject = false` → 前探通过。若边界恰好落在 `textEnd` �
 ## 形式化上界
 
 "每个字符只扫一次"这个直觉需要更紧的表述。以下是直接从源码推导的证明框架。
+
+对 `1.4.3+` 的实现，更准确的说法应拆成两层：
+
+1. **源码消费层面**：成功帧对源码位置的消费仍可做线性划分证明；
+2. **主循环分支层面**：真正进入分支树的迭代，主要只发生在**边界位置**；非边界文本 run 会被批量 `appendBuf(...)`。
+
+因此，下文的上界证明仍然成立，但要把"字符消费"和"分支树入口"分开理解。
 
 ### 不变量 I₁：在成功帧层面，每个源码位置恰好被一个帧消费
 
@@ -748,13 +773,29 @@ root / block 级帧在 Branch H 中调用 `getTagCloserType`（structural.ts 第
 
 ### 单次迭代工作量上界
 
-每次迭代执行一组固定的 `startsWith` 级联检查（详见下面的[单字符分支预算](#单字符分支预算k)）。
-默认语法下最坏情况是 _k_ ≈ 15 次 `startsWith` 调用，每次 O(1)（所有语法 token 为定长 1–3 字符）。
+对 `1.4.3+` 实现，这一节需要拆成三类成本：
 
-此外，root/block 级标签会做一次 `findTagArgClose` 前扫来判定 form。该前扫与后续实际解析
-在区间上可能重叠，因此 structural 的总工作量不能简单表述为"每个字符只访问一次"；但由
-[辅助扫描覆盖引理](#辅助扫描覆盖引理) 保证，这些额外扫描仍然只带来与输入长度成正比的
-常数倍开销，不改变 O(n) 结论。
+1. **边界位点的分支树成本**
+   - 每次真正进入分支树时，执行一组固定的 `startsWith` / 比较级联；
+   - 默认语法下最坏情况仍可用 _k_ ≈ 15 次定长 token 检查来估算。
+
+2. **非边界文本 run 的批量追加成本**
+   - `appendBuf(...)` 不应再简单写成"每次 O(1)"；
+   - 更准确地说，单次 `appendBuf` 的成本是 **O(run length)**，其中 run length =
+     从当前 `i` 到下一个边界的距离；
+   - 但所有非边界 run 的长度总和在良性输入下仍 ≤ n，因此总成本仍线性。
+
+3. **辅助扫描与缓存成本**
+   - 非 inline 帧的 form 判定仍可能触发 `findTagArgClose` 前扫；
+   - `1.4.3` 起，大窗口会走 `getTagCloserTypeWithCache(...)`，缓存生命周期仅限**单次 parse 调用**；
+   - 转义 token 集合按 `SyntaxConfig` 做 WeakMap 缓存，并按首字符分桶；因此首个新 config 会付一次初始化成本，
+     后续同一 config 的转义尝试更接近 O(同首字符候选数)。
+
+因此，structural 的总工作量不能简化成"每个字符恰好只访问一次"；更准确的是：
+
+- 成功帧消费 + 非边界批量追加 = O(n)
+- root / block 级辅助扫描 = O(n) 摊还
+- 额外缓存只改变常数，不改变上界
 
 ### 闭合公式
 
@@ -774,7 +815,7 @@ T_structural(n) ≤ k · n + s · n
 
 render 层的核心遍历（`renderNodes`）对每个 `IndexedStructuralNode` 恰好访问一次。
 若 handler 进一步调用 `materializeTextTokens`，则在 WeakSet 命中去重的前提下，
-每个 `TextToken[]` 子树至多被完整物化一次。
+每个**同引用的** `TextToken[]` 数组对象至多被完整物化一次。
 
 在固定 handler 实现且单次 handler 输出规模受输入线性约束时，有 `nodes ≤ O(n)`、`tokens ≤ O(n)`：
 
@@ -788,9 +829,9 @@ T_render(n) ≤ C₂ · n
      > 实现有关的常数。这保证了 handler 层的总输出 ≤ α · n。
 > 2. **handler 不执行与 n 成超线性关系的外部操作**（如全文搜索、排序等）。
      > 若 handler 包含 O(n log n) 或更高复杂度的逻辑，T_render 的上界将相应升高。
-> 3. **`materializeTextTokens` 的 WeakSet 去重保证每个 `TextToken[]` 子树至多被
-     > 完整物化一次**（`render.ts` 中的 `materializedArrays: WeakSet`）。
-     > 若去重失效（例如手动清除 WeakSet），物化可能被重复触发。
+> 3. **`materializeTextTokens` 的 WeakSet 去重是按数组对象身份生效的**：
+     > 同一个 `TextToken[]` 引用在单次 render 中至多被完整物化一次；
+     > 若第三方 handler 重新创建了逻辑等价、但引用不同的数组，它们仍会各自物化。
 >
 > 这些条件在 yumeDSL 内置 handler 中均满足。第三方自定义 handler 需自行确保。
 
@@ -953,10 +994,14 @@ _n = c · d + O(1)_，**Θ(n) = Θ(d)**。
 
 ---
 
-## 经验常数（v1.1.9）
+## 历史经验常数（v1.1.9 基线，不代表 1.4.3 当前常数）
 
-环境：鲲鹏 920 / aarch64 / Node v24.14.0。下面这一组是直接在当前 workspace 上重跑的，
-**4 个格子全部出自同一份基准脚本**（`.tmp/bench-pos-single.mjs`），方法学完全一致：
+这一节保留的是 **v1.1.9 时代的历史常数基线**，主要用来帮助理解"Θ(n) 成立时，常数大致会落在哪个量级"。
+它**不是** `1.4.3` 的当前 release 数字，也不应该拿来和 [性能](zh-CN-性能) 页里的最新表格直接对照。
+
+如果你关心 `1.4.3` 的当前实测，请直接看 [性能](zh-CN-性能) 页；这里保留的是同方法学下的旧基线。
+
+环境：鲲鹏 920 / aarch64 / Node v24.14.0。下面这一组全部出自同一份基准脚本（`.tmp/bench-pos-single.mjs`）：
 
 - 输入：固定 fixture，n = 204,803 字节（≈ 200 KB）
 - 每个格子 = 20 次**独立 node 进程**冷启动；进程之间不共享 JIT / heap 状态，且全程串行
@@ -1078,13 +1123,19 @@ T ≈ α · n_chars + β · n_tags + γ · n_nodes + δ · depth_max
 
 ## 增量解析复杂度（1.2.4+）
 
-增量解析（`updateIncrementalInternal`，`createIncrementalSession`）遵循一套与全量
-`parseStructural` 完全不同的成本模型。全量解析每次调用都是 Θ(n)；增量解析的目标是让
-单次编辑的代价**正比于变更区域**而非整个文档。本节给出形式化推导。
+增量解析（内部核心是 `updateIncrementalInternal(...)`，公开入口是 `updateIncremental(...)`
+与 `createIncrementalSession(...)`）遵循一套与全量 `parseStructural` 完全不同的成本模型。
+全量解析每次调用都是 Θ(n)；增量解析的目标是让单次编辑的代价**尽量正比于变更区域**而非整个文档。
+本节给出形式化推导。
 
-> 这里的线性保证先只覆盖 **增量更新本身**（`applyEdit(...)` / `updateIncremental(...)`）。
-> `applyEditWithDiff(...)` 在更新完成后还会额外跑结构化 diff；那部分从 `1.3.8` 起属于
-> 单独的复杂度模型，不应和 parser / updater 的 Θ(n) 保证混为一谈。
+> 这里的线性保证先只覆盖 **增量更新本身**：
+>
+> - 单次 API：`updateIncremental(...)`
+> - session 方法：`session.applyEdit(...)`
+>
+> `applyEditWithDiff(...)` **不是独立导出的顶层函数**，而是 `createIncrementalSession(...)`
+> 返回对象上的方法。它在更新完成后还会额外跑结构化 diff；那部分从 `1.3.8` 起属于单独的复杂度模型，
+> 不应和 parser / updater 的 Θ(n) / O(n) 保证混为一谈。
 
 **变量约定**
 
@@ -1097,7 +1148,7 @@ z_dirty = 脏窗扩展后涉及的 zone 数
 H       = handler 数据总量 + syntax 字段 + allowForms 元素数（parseOptions 规模）
 ```
 
-下面依次分析 `updateIncrementalInternal`（`incremental.ts:1032–1166`）的每一步。
+下面依次分析 `updateIncrementalInternal(...)` 的每一步。
 
 ### 增量更新主流程分解
 
@@ -1178,8 +1229,10 @@ k ≤ Z（最多把所有 zone 都纳入脏窗）。
 
 最坏情况下 W_i 可以逐轮递增，导致 Σ 趋于二次方——这正是 budget 守卫要防止的。
 
-**不变量 3：`cumulativeBudget = Math.max(newSource.length * 2, 1024)`**
-（`incremental.ts:1096`）。
+**不变量 3：内部累计重解析预算固定为 `Math.max(newSource.length * 2, 1024)`。**
+
+这是当前实现里的**硬编码内部常量**，不是 `IncrementalParseOptions` 或 `IncrementalSessionOptions`
+里的用户可调参数。
 
 `nextCumulativeReparsedBytes > cumulativeBudget` 时
 （`incremental.ts:906`），函数立即返回 `budgetExceeded = true`，
@@ -1199,10 +1252,9 @@ k ≤ Z（最多把所有 zone 都纳入脏窗）。
 
 `isSafeRightReuse`（`incremental.ts:613–660`）在右侧 zone 非空时执行。
 
-**Probe 窗口宽度：** 取
-`probeZoneCount = min(RIGHT_REUSE_PROBE_ZONES, |oldRightZones|) = min(2, |oldRightZones|)`，
-`probeWindowZoneCount = min(|oldRightZones|, probeZoneCount + RIGHT_REUSE_PROBE_EXTRA_ZONES)`
-= 最多 3 个 zone（`incremental.ts:433–434`）。
+**Probe 窗口宽度：** 当前实现使用硬编码常量
+`RIGHT_REUSE_PROBE_ZONES = 2`、`RIGHT_REUSE_PROBE_EXTRA_ZONES = 1`，
+因此 probe 最多覆盖 **3 个旧 zone**。这也是实现常数，不是公开可调参数。
 
 probe 重解析的 slice 长度 = `probeEndOld − probeStartOld`（映射到 newSource 偏移），
 即 probe 窗口覆盖的 3 个 zone 在旧文档中的总跨度 W_probe。
@@ -1240,8 +1292,8 @@ T_probe ≤ O(W_probe) + O(4096)
   每个 key 做一次 `cloneSnapshotValue`（结构化深拷贝）。总开销 = O(H)。
 - `syntax`、`tagName`、`allowForms` 各做浅拷贝 / 数组展开 → O(H)。
 
-**Session 路径优化：** 在 `createIncrementalSession` 中，`applyEdit` 的 `nextOptions`
-参数通常为 `undefined`（用户不改配置），此时直接复用旧快照，**不发生克隆**。
+**Session 路径优化：** 在 `createIncrementalSession(...)` 中，`session.applyEdit(...)` 的
+`nextOptions` 参数通常为 `undefined`（用户不改配置），此时直接复用旧快照，**不发生克隆**。
 
 ```text
 T_clone = O(H)    （H 独立于 n，且常见路径为 O(1)）
@@ -1342,7 +1394,7 @@ H 在 session 路径为 O(1) → 整体亚线性。
      > 未被单次重解析用完。若脏窗内的重解析超过此预算，将退化为全量重建（O(n)）。
 >
 > **在这四个条件下：** W_dirty ≤ |z_max| + |z_max| = 2 · |z_max|，
-> 其中 |z_max| 由 `softZoneNodeCap`（默认 64 个节点）间接约束——
+> 其中 |z_max| 由 `softZoneNodeCap`（默认 64 个节点；非法用户输入会被规范回默认值）间接约束——
 > 每个 zone 至多 64 个节点，每个节点的源码跨度在典型文档中有实际上界。
 > 因此 W_dirty = O(1) 相对于 n，整体 T_edit_typical = O(Z + H) = O(Z)。
 
@@ -1354,7 +1406,8 @@ H 在 session 路径为 O(1) → 整体亚线性。
 
 **Zone 切分改变了 Z 的来源。** 1.2.4 之前，Z 完全由文档中 `raw` / `block`
 节点（"硬 zone breaker"）的分布决定。1.2.4 引入 `softZoneNodeCap`
-（默认 64，`zones.ts:30`）后，非 breaker 节点每累积到上限就切出一个新 zone。
+（默认 64）后，非 breaker 节点每累积到上限就切出一个新 zone；非法或非正的用户值会被规范回默认值，
+所以这个上限默认无法被"关掉"。
 因此：
 
 ```text
@@ -1390,7 +1443,7 @@ Z ≈ N_breaker + ⌈N_nonbreaker / softNodeCap⌉
 zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyRange` + `seam probe` +
 `assemble` 开销纯属浪费。
 
-1.2.4 在 `updateIncrementalInternal` 入口加了守卫：`prevZones.length ≤ 1`
+1.2.4 在 `updateIncrementalInternal(...)` 入口加了守卫：`prevZones.length ≤ 1`
 直接走 `fullRebuild()`，跳过整个增量管线。这保证了单 zone 文档（纯文本、
 纯 inline、无 handler 等场景）**不会比裸全量更慢**。
 
@@ -1398,6 +1451,13 @@ zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyR
 
 `createIncrementalSession`（`src/incremental/incremental.ts`）在
 `updateIncrementalInternal` 之上增加自适应策略层。
+
+这里也要澄清一次 API 形态：
+
+- `updateIncremental(...)` 是独立导出的单次更新入口；
+- `applyEdit(...)` / `applyEditWithDiff(...)` 是 `createIncrementalSession(...)` 返回对象上的方法；
+- session 层的自适应切换（`incremental` / `full-fallback`）发生在 `updateIncrementalInternal(...)` 外层，
+  但不会改变"更新路径最坏 O(n)"这一结论。
 
 **`applyEdit` 的策略门控：**
 
@@ -1439,6 +1499,22 @@ T_applyEditWithDiff = T_applyEdit + T_diff
 ```
 
 其中 `T_applyEdit` 已在上文证明最坏 O(n)。真正新增的是 `T_diff`。
+
+`1.4.0+` 之后，这条 diff 路径还额外受一组默认预算约束：
+
+- `refinementDepthCap = 64`
+- `maxComparedNodes = 20_000`
+- `maxAnchorCandidates = 128`
+- `maxOps = 512`
+- `maxSubtreeNodes = 256`
+- `maxMilliseconds = 8`
+
+另外，当 session 已经走到 `full-fallback` 且文档长度超过
+`MAX_FULL_FALLBACK_DIFF_REFINEMENT_SOURCE_LENGTH = 20_000` 时，当前实现会直接跳过深度细化，
+转入 conservative diff。
+
+这些预算和 cutoff 的作用是**限制退化成本并允许结果变粗**，不是把 `applyEditWithDiff(...)`
+变成线性保证。
 
 #### 1. 保守 diff 路径
 
