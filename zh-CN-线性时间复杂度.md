@@ -165,6 +165,11 @@ flowchart TD
 
 ## 简单导视 2：一个具体输入的逐迭代走查
 
+> **1.4.3 注。** 从 1.4.3 起，主循环在进入分支判定前会先跑 `findNextBoundaryChar` 做快速文本跳跃——
+> 连续的非边界字符会被批量跳过（`appendBuf` 一次推进到下一个边界首字符处），实际迭代次数低于下表。
+> 当 inline shorthand 启用时，边界扫描会额外在 tag-name 起始字符处停靠。
+> 下表保留 1.4.2 及以前的逐字符展开，以便理解每个分支的语义；快速跳跃不改变任何分支的正确性或渐进复杂度。
+
 为了不靠"省略号"糊弄读者，下面把 `parseNodesWithFactory` 主循环的**每一次迭代**都列出来。
 取一段同时包含标签头、inline 嵌套、文本字符、inline 关闭三连击的输入（n = 23）：
 
@@ -306,8 +311,8 @@ inline 帧本身——是 `getTagCloserType` 在为 `$$i(` 这个**新标签**�
 
 本例中（#8），前探从 18 扫到 23 找到 `)`（boundary=23），`startsWith(")$$", 23)` →
 false → `reject = false` → 前探通过。若边界恰好落在 `textEnd` 末端，`scanEndTagAt`
-可能返回 `truncated-prefix`，该状态按“非 full”处理。前探结果被缓存在 `shorthandProbeTextEnd` /
-`shorthandProbeStartI` / `shorthandProbeBoundaryI` / `shorthandProbeReject` 四个字段中，
+可能返回 `truncated-prefix`，该状态按“非 full”处理。前探结果被缓存在 `shorthandProbe: ShorthandProbeState | null` 中（按需创建，
+包含 `textEnd` / `startI` / `boundaryI` / `reject` 四个字段），
 且仅在同一 `textEnd` 扫描边界版本下复用，避免跨窗口复用脏结论。
 
 | 调用点                                     | 起点 | 终点 | 扫描区间     | 跨度 |
@@ -434,8 +439,10 @@ false → `reject = false` → 前探通过。若边界恰好落在 `textEnd` �
 
 ### 仍存在的前扫路径
 
-`getTagCloserType` 仍在 root/block 级调用 `findTagArgClose`（structural.ts 第 922 行）
-来判断标签是 inline / raw / block 形态。这**不会**重新引入 O(n²)，原因：
+`getTagCloserType` / `getTagCloserTypeWithCache` 仍在 root/block 级调用 `findTagArgClose`
+来判断标签是 inline / raw / block 形态。1.4.3 起按剩余文本长度分流：≤ 256 字符走无缓存的
+`getTagCloserType`，> 256 字符走 `getTagCloserTypeWithCache`（共享 `argClose` 扫描结果的 `Map` 缓存，
+且该 `Map` 延迟创建）。这**不会**重新引入 O(n²)，原因：
 
 - 它只在顶层帧或 block 内容帧中执行——不在每层嵌套中执行。
 - `findBlockClose`（scanner.ts）内部自行管理嵌套 block 深度，跳过内层 raw 段（`findRawClose`）
@@ -892,14 +899,14 @@ C_total = c₁ · E + c₂ · T + c₃ · P ≤ max(c₁, c₂, c₃) · n = O(n
 
 ## 单字符分支预算（_k_）
 
-主循环在每个字符位置 `i` 执行固定的级联检查。以下是从源码（structural.ts 第 624 行起）
-精确计数的完整序列：
+主循环在每个字符位置 `i` 执行固定的级联检查。以下是从源码精确计数的完整序列：
 
 | 步骤 | 检查内容                                                                    | 调用次数  | 触发条件                               |
 |----|-------------------------------------------------------------------------|-------|------------------------------------|
+| 0  | 快速文本跳跃：`findNextBoundaryChar` → `charCodeAt` 比较（最多 5 个边界首字符码）           | ≤ 5 次 | 始终（1.4.3 起）；shorthand 启用时额外检查 `isTagStartChar` |
 | 1  | 帧结束：`frame.i >= frame.textEnd`                                          | 1 次比较 | 始终                                 |
 | 2  | 转义：`readEscapedSequence` → `startsWith(escapeChar)`                     | 1 次   | 始终                                 |
-| 2b | escapable 扫描（仅转义字符命中时）                                                  | ≤ E 次 | E = `escapableTokens.length`（默认 9） |
+| 2b | escapable 扫描（仅转义字符命中时）                                                  | ≤ B 次 | B = 首字符桶大小（1.4.3 起按首字符分桶，不再扫全部 token） |
 | 3  | inline argClose：`startsWith(tagClose)`                                  | 1 次   | 仅 inline 帧                         |
 | 3b | 后缀判定：`startsWith(endTag)`、`startsWith(rawOpen)`、`startsWith(blockOpen)` | ≤ 3 次 | tagClose 命中（完整 DSL 帧）              |
 | 4  | 意外 endTag：`startsWith(endTag)`                                          | 1 次   | 仅非 inline 帧                        |
@@ -908,17 +915,22 @@ C_total = c₁ · E + c₂ · T + c₃ · P ≤ max(c₁, c₂, c₃) · n = O(n
 | 6b | inline 简写：`readInlineShorthandStart` → `name(` 模式匹配                     | 1 次   | inline 帧且标签头未命中                    |
 | 7  | _（1.3 已移除：裸 `(` parenDepth 追踪不再需要）_                                     | —     | —                                  |
 
-**按输入类型汇总**（默认语法，E = 9）：
+> **1.4.3 变化。** step 0 的快速文本跳跃会把连续非边界字符批量跳过，使得纯文本区段不再逐字符走 step 1–6b。
+> step 2b 的 escapable 扫描从"遍历全部 E 个 token"改为"按首字符分桶后只测试对应桶"——`\z` 等不以
+> 任何 token 首字符开头的序列现在直接返回，不再测试全部 9 个 token。
 
-| 输入类型              | 典型 _k_    | 走过的路径                                                    |
-|-------------------|-----------|----------------------------------------------------------|
-| 纯文本（无语法字符）        | **3–4**   | escape miss → endTag miss → tagPrefix miss → appendBuf   |
-| 常规富文本             | **4–6**   | 偶尔命中标签，增加 gating + form 检查                               |
-| dense inline      | **5–8**   | 频繁命中 tagClose / tagPrefix                                |
-| dense inline + 简写 | **6–9**   | tagClose miss → tagPrefix miss → 简写检查 → appendBuf 或 push |
-| 转义前缀密集            | **12–15** | escape char 命中 → 全部 E 个 token 扫描 → 继续后续检查                |
+**按输入类型汇总**（默认语法）：
 
-所以 `T(n) = O(k · n)`，**k ≈ 3–15** 取决于输入形状。对主流场景（常规富文本），k ≈ 4–6。
+| 输入类型              | 1.4.2 及以前 _k_ | 1.4.3 _k_（含 fast skip） | 走过的路径                                                    |
+|-------------------|-----------|-----------|----------------------------------------------------------|
+| 纯文本（无语法字符）        | **3–4**   | **≤ 5**（boundary scan only，批量跳过） | fast skip 跳过整段 → 下一次迭代命中边界                               |
+| 常规富文本             | **4–6**   | **4–6**   | 边界命中后正常走分支                                               |
+| dense inline      | **5–8**   | **5–8**   | 频繁命中 tagClose / tagPrefix，fast skip 收益有限                 |
+| dense inline + 简写 | **6–9**   | **6–9**   | tagClose miss → tagPrefix miss → 简写检查 → appendBuf 或 push |
+| 转义前缀密集            | **12–15** | **5–7**   | 首字符分桶：`\z` 桶未命中直接返回，不再扫全部 token                         |
+
+1.4.3 的 fast skip 主要改善纯文本和转义密集两端；标签密集输入的 k 值基本不变。
+对主流场景（常规富文本），k ≈ 4–6。
 
 ---
 

@@ -67,6 +67,8 @@
 | `1.3.9` | `TokenDiffResult` 新增 `isNoop`；保守 diff 的空树 no-op 语义明确；紧预算场景下的 diff 仍更偏向细粒度 `set-text` | 调用方可以明确区分“发生编辑但结构未变”和“普通非空 diff”；如果上层强依赖细粒度 diff，这一版更接近旧风格 |
 | `1.4.0` | 增量接入面按 stable 合约描述；session 回退语义与 diff 预期按稳定版本面说明；默认 session diff 带硬预算与局部 dirty-window 细化      | `1.3.x` 集成可直接升级到 `1.4.x`，但应按稳定契约理解 session-first 行为；默认 worst-case 会更早粗化、更容易收敛成保守 `splice` |
 | `1.4.1` | 深层未闭合 inline 的增量编辑不再落入极慢 EOF 恢复路径；full parse / dirty-window reparse / seam probe 的 EOF 恢复语义统一 | 编辑器场景下删除大量尾部 `)$$` 不再容易卡住；整文档路径与增量路径的恢复行为保持一致                           |
+| `1.4.2` | `extractText(singleToken)` 修复；`createEasySyntax({ closeMiddle })` 真正参与 close 派生；新增 `filterTokens` | helper / convenience API 的运行时行为与类型说明对齐；不涉及增量解析路径变化 |
+| `1.4.3` | 主循环快速文本跳跃（`findNextBoundaryChar`，charCodeAt 边界码比较）；转义 token 首字符分桶；`getTagCloserTypeWithCache` 大帧缓存；`ParseFrame` 瘦身 | 纯内部常数优化，不影响增量解析公开语义；full parse 吞吐量提升 |
 
 ---
 

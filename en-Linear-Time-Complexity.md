@@ -146,6 +146,13 @@ read on to "Quick tour 2".
 
 ## Quick tour 2: a per-iteration worked example
 
+> **1.4.3 note.** Since 1.4.3, the main loop runs `findNextBoundaryChar` before entering the
+> branch cascade — consecutive non-boundary characters are bulk-advanced in a single
+> `appendBuf` step, so the actual iteration count is lower than shown below. When inline
+> shorthand is enabled, the boundary scan additionally stops at tag-name start characters.
+> The table below preserves the pre-1.4.3 per-character expansion to explain each branch's
+> semantics; the fast skip does not change branch correctness or asymptotic complexity.
+
 To avoid hand-waving with ellipses, the table below lists **every iteration** of
 the `parseNodesWithFactory` main loop. The input simultaneously exercises a tag
 header, an inline nesting, plain text, and the inline-close cascade (n = 23):
@@ -312,8 +319,8 @@ In this example (#8), the probe scans from 18 to 23 and finds `)` (boundary=23).
 `startsWith(")$$", 23)` → false → `reject = false` → probe passes. If the boundary lands at
 `textEnd`, `scanEndTagAt` may return `truncated-prefix`; this is treated as non-`full`.
 The result is
-cached in `shorthandProbeTextEnd` / `shorthandProbeStartI` /
-`shorthandProbeBoundaryI` / `shorthandProbeReject`, and reused only under the same
+cached in `shorthandProbe: ShorthandProbeState | null` (lazily created, containing
+`textEnd` / `startI` / `boundaryI` / `reject`), and reused only under the same
 `textEnd` scan-boundary version to avoid cross-window stale reuse.
 
 | call site                                | start | end | scanned interval | length |
@@ -454,8 +461,11 @@ Both fixes are documented in the [Performance](en-Performance) deep-nesting sect
 
 ### Remaining forward scans
 
-`getTagCloserType` still calls `findTagArgClose` at root/block level (structural.ts line 922) to
-determine whether a tag is inline / raw / block form. This does **not** reintroduce O(n²) because:
+`getTagCloserType` / `getTagCloserTypeWithCache` still call `findTagArgClose` at root/block level
+to determine whether a tag is inline / raw / block form. Since 1.4.3 the call is split by
+remaining text length: ≤ 256 characters uses the uncached `getTagCloserType`; > 256 characters
+uses `getTagCloserTypeWithCache` (sharing `argClose` scan results via a lazily created `Map`
+cache). This does **not** reintroduce O(n²) because:
 
 - It runs once per tag at the top level or inside a block content frame — not per nesting level.
 - `findBlockClose` (scanner.ts) internally handles nested block depth, skips inner raw spans via
@@ -930,9 +940,10 @@ exact sequence, counted from source (structural.ts line 624+):
 
 | Step | Check                                                                        | Calls | When                                     |
 |------|------------------------------------------------------------------------------|-------|------------------------------------------|
+| 0    | Fast text skip: `findNextBoundaryChar` → `charCodeAt` comparisons (up to 5 boundary lead codes) | ≤ 5   | Always (since 1.4.3); also checks `isTagStartChar` when shorthand enabled |
 | 1    | Frame end: `frame.i >= frame.textEnd`                                        | 1 cmp | Always                                   |
 | 2    | Escape: `readEscapedSequence` → `startsWith(escapeChar)`                     | 1     | Always                                   |
-| 2b   | Escapable scan (only if escape char matches)                                 | ≤ E   | E = `escapableTokens.length` (default 9) |
+| 2b   | Escapable scan (only if escape char matches)                                 | ≤ B   | B = lead-char bucket size (since 1.4.3: tokens bucketed by first char, no longer scanning all E) |
 | 3    | Inline argClose: `inlineCloseToken` check + `startsWith(tagClose)`           | 1–2   | Inline frame only                        |
 | 3b   | Suffix: `startsWith(endTag)`, `startsWith(rawOpen)`, `startsWith(blockOpen)` | ≤ 3   | tagClose hit in full DSL frame           |
 | 4    | Unexpected endTag: `startsWith(endTag)`                                      | 1     | Non-inline frame only                    |
@@ -941,18 +952,24 @@ exact sequence, counted from source (structural.ts line 624+):
 | 6b   | Inline shorthand: `readInlineShorthandStart` → tag name + `(` check          | 1     | Inline frame, no tag-head match          |
 | 7    | _(removed in 1.3: bare `(` parenDepth tracking no longer needed)_            | —     | —                                        |
 
-**Totals by input class** (default syntax, E = 9):
+> **1.4.3 changes.** Step 0's fast text skip bulk-skips consecutive non-boundary characters, so
+> plain-text spans no longer walk steps 1–6b character by character.
+> Step 2b's escapable scan changed from "iterate all E tokens" to "bucket by leading character and
+> only test the matching bucket" — sequences like `\z` whose first character does not match any
+> token's leading character now return immediately instead of scanning all 9 tokens.
 
-| Input class                  | Typical _k_ | Path taken                                                           |
-|------------------------------|-------------|----------------------------------------------------------------------|
-| Plain text (no syntax chars) | **3–4**     | escape miss → endTag miss → tagPrefix miss → appendBuf               |
-| Normal rich text             | **4–6**     | occasional tag hits add gating + form checks                         |
-| Dense inline                 | **5–8**     | frequent tagClose / tagPrefix checks per char                        |
-| Dense inline + shorthand     | **6–9**     | tagClose miss → tagPrefix miss → shorthand check → appendBuf or push |
-| Escape-prefix heavy          | **12–15**   | escape char hit → all E tokens scanned → fall through                |
+**Totals by input class** (default syntax):
 
-So `T(n) = O(k · n)` with **k ≈ 3–15** depending on input shape. For the dominant real-world
-case (normal rich text), k ≈ 4–6.
+| Input class                  | _k_ before 1.4.3 | _k_ in 1.4.3 (with fast skip) | Path taken                                                           |
+|------------------------------|-------------------|-------------------------------|----------------------------------------------------------------------|
+| Plain text (no syntax chars) | **3–4**           | **≤ 5** (boundary scan only, bulk skip) | fast skip jumps entire span → next iteration hits boundary           |
+| Normal rich text             | **4–6**           | **4–6**                       | boundary hit → normal branch cascade                                 |
+| Dense inline                 | **5–8**           | **5–8**                       | frequent tagClose / tagPrefix hits, fast skip has limited benefit     |
+| Dense inline + shorthand     | **6–9**           | **6–9**                       | tagClose miss → tagPrefix miss → shorthand check → appendBuf or push |
+| Escape-prefix heavy          | **12–15**         | **5–7**                       | lead-char bucketing: `\z` bucket miss returns immediately, no longer scans all tokens |
+
+Fast skip in 1.4.3 mainly benefits the plain-text and escape-heavy extremes; tag-dense input sees
+roughly unchanged _k_. For the dominant real-world case (normal rich text), k ≈ 4–6.
 
 ---
 
