@@ -251,6 +251,161 @@ real editor work:
 - Every measured version stayed at **20/20 expected-mode hits** in this benchmark, so there was no
   extra fallback note to preserve in the table
 
+### Incremental diff cost (`1.3.8+`)
+
+From `1.3.8` onward, the session API also has the `applyEditWithDiff(...)` path. For editor
+integrations, this is usually closer to the real end-to-end cost than bare `applyEdit(...)`.
+
+| Version | `inline` `applyEdit` | `inline` `applyEditWithDiff` | Ratio | `deep-inline` `applyEdit` | `deep-inline` `applyEditWithDiff` | Ratio | `raw` `applyEdit` | `raw` `applyEditWithDiff` | Ratio | `block` `applyEdit` | `block` `applyEditWithDiff` | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `1.3.8` | ~26.37 ms | ~35.17 ms | `1.33x` | ~23.10 ms | ~193.7 ms | `8.39x` | ~15.90 ms | ~87.61 ms | `5.51x` | ~32.55 ms | ~101.0 ms | `3.10x` |
+| `1.3.9` | ~26.65 ms | ~35.88 ms | `1.35x` | ~22.70 ms | ~195.2 ms | `8.60x` | ~15.90 ms | ~92.27 ms | `5.80x` | ~26.39 ms | ~101.5 ms | `3.85x` |
+| `1.4.0` | ~26.48 ms | ~39.75 ms | `1.50x` | ~22.27 ms | ~63.63 ms | `2.86x` | ~16.01 ms | ~52.93 ms | `3.31x` | ~26.14 ms | ~66.18 ms | `2.53x` |
+| `1.4.1` | ~27.13 ms | ~41.12 ms | `1.52x` | ~22.47 ms | ~61.68 ms | `2.75x` | ~16.00 ms | ~51.30 ms | `3.21x` | ~25.62 ms | ~62.94 ms | `2.46x` |
+| `1.4.2` | ~29.61 ms | ~41.44 ms | `1.40x` | ~22.63 ms | ~79.89 ms | `3.53x` | ~21.57 ms | ~51.52 ms | `2.39x` | ~25.81 ms | ~64.54 ms | `2.50x` |
+
+The key read here is not just "diff is slower" — that is expected — but that **`1.4.0` pulls diff
+back into a much more integration-friendly band**:
+
+- **`1.3.8` / `1.3.9`**: diff is heavy on `deep-inline`, `raw`, and `block`, with `deep-inline`
+  close to `8.4x ~ 8.6x`
+- **`1.4.0+`**: `deep-inline` is still the most expensive case, but it drops from nearly `200 ms`
+  into the `60 ~ 80 ms` band; `raw` / `block` also fall from `80 ~ 100 ms` into about `50 ~ 66 ms`
+- **`inline`** stays comparatively stable the whole time, which strongly suggests the issue is not
+  "diff is always explosive", but "some structural cases refine far too deeply"
+
+That lines up with the changelog:
+
+- **`1.3.8`** upgrades `applyEditWithDiff(...)` from a basic range diff to structured `ops` /
+  `patches`, increasing expressive power and cost at the same time
+- **`1.3.9`** adds `isNoop` and clarifies conservative-diff semantics, but does not fundamentally
+  reduce heavy-case cost
+- **`1.4.0`** adds global refinement budgets (comparisons / anchors / ops / subtree size /
+  wall-clock), so when refinement is not worth it the code drops to coarse splice or conservative
+  whole-tree diff much earlier
+
+### Diff result-shape summary
+
+This helps explain why `1.4.0+` gets much faster.
+
+| Version | `inline` | `deep-inline` | `raw` | `block` |
+| --- | --- | --- | --- | --- |
+| `1.3.8` | `incremental=20`; `ops~1064`, `patches~1064` | `incremental=20`; `ops~98`, `patches~98` | `incremental=20`; `ops~625`, `patches~625` | `incremental=20`; `ops~610`, `patches~610` |
+| `1.3.9` | `incremental=20`; `ops~1064`, `patches~1064` | `incremental=20`; `ops~98`, `patches~98` | `incremental=20`; `ops~625`, `patches~625` | `incremental=20`; `ops~610`, `patches~610` |
+| `1.4.0` | `incremental=20`; `ops~1`, `patches~1` | `incremental=20`; `ops~98`, `patches~98` | `incremental=20`; `ops~1`, `patches~1` | `incremental=20`; `ops~1`, `patches~1` |
+| `1.4.1` | `incremental=20`; `ops~1`, `patches~1` | `incremental=20`; `ops~98`, `patches~98` | `incremental=20`; `ops~1`, `patches~1` | `incremental=20`; `ops~1`, `patches~1` |
+| `1.4.2` | `incremental=20`; `ops~1`, `patches~1` | `incremental=20`; `ops~98`, `patches~98` | `incremental=20`; `ops~1`, `patches~1` | `incremental=20`; `ops~1`, `patches~1` |
+
+This strongly suggests:
+
+- `1.3.8` / `1.3.9` still emit **large, fine-grained diffs** for many scenarios
+- `1.4.0+` is much more willing to collapse `inline` / `raw` / `block` into **very small diffs**
+  when the refinement budget says further work is not worth it
+- `deep-inline` still keeps many `ops`, which is why it remains the most expensive diff case in
+  `1.4.x`
+
+So the version recommendation changes a bit depending on what your integration actually consumes:
+
+- **If you only care about incremental update cost itself**: `1.2.4` ~ `1.3.0` still looks great
+- **If you care about incremental update + structured diff cost**: `1.4.0+` is clearly easier to
+  integrate than `1.3.8` / `1.3.9`
+
+### Incremental snapshot memory (`1.2.0+`)
+
+This benchmark answers another practical question: **once the incremental snapshot is actually built
+and `tree / zones` are materialized, what does the retained heap look like?**
+
+This is not a transient "right after parse" peak. The measurement flow is:
+
+- build the incremental snapshot
+- deliberately touch `doc.tree` / `doc.zones` so lazy getters do not under-report memory
+- force GC
+- then read the still-retained `heapUsed`
+
+That makes it much closer to the memory shape of a real editor holding an incremental document in
+memory.
+
+| Version | inline retained heap after build | deep-inline retained heap after build | raw retained heap after build | block retained heap after build |
+| --- | ---: | ---: | ---: | ---: |
+| `1.2.0` | 28.74 MB | 29.68 MB | 28.57 MB | 28.80 MB |
+| `1.2.1` | 29.76 MB | 30.69 MB | 29.58 MB | 29.80 MB |
+| `1.2.2` | 29.78 MB | 30.70 MB | 29.60 MB | 29.81 MB |
+| `1.2.3` | 30.39 MB | 31.31 MB | 30.20 MB | 30.43 MB |
+| `1.2.4` | 29.70 MB | 30.64 MB | 29.53 MB | 29.76 MB |
+| `1.2.5` | 29.70 MB | 30.64 MB | 29.53 MB | 29.76 MB |
+| `1.2.6` | 29.72 MB | 30.65 MB | 29.59 MB | 29.77 MB |
+| `1.2.7` | 29.72 MB | 30.66 MB | 29.59 MB | 29.78 MB |
+| `1.3.0` | 29.68 MB | 30.62 MB | 29.51 MB | 29.73 MB |
+| `1.3.1` | 29.68 MB | 30.62 MB | 29.51 MB | 29.74 MB |
+| `1.3.2` | 29.69 MB | 30.62 MB | 29.51 MB | 29.74 MB |
+| `1.3.3` | 29.69 MB | 30.62 MB | 29.51 MB | 29.74 MB |
+| `1.3.4` | 29.72 MB | 30.66 MB | 29.55 MB | 29.78 MB |
+| `1.3.5` | 29.73 MB | 30.66 MB | 29.55 MB | 29.78 MB |
+| `1.3.6` | 29.75 MB | 30.68 MB | 29.57 MB | 29.79 MB |
+| `1.3.7` | 29.74 MB | 30.68 MB | 29.57 MB | 29.80 MB |
+| `1.3.8` | 31.13 MB | 32.05 MB | 30.95 MB | 31.18 MB |
+| `1.3.9` | 31.13 MB | 32.06 MB | 30.95 MB | 31.18 MB |
+| `1.4.0` | 31.18 MB | 32.10 MB | 31.00 MB | 31.23 MB |
+| `1.4.1` | 31.18 MB | 32.10 MB | 31.00 MB | 31.23 MB |
+| `1.4.2` | 31.18 MB | 32.10 MB | 31.00 MB | 31.23 MB |
+
+There are two clear tiers here:
+
+- **`1.2.1` ~ `1.3.7`**: retained heap after build is basically stable in the `29.5 ~ 30.7 MB`
+  band
+- **`1.3.8+`**: the whole line shifts upward by about `1.3 ~ 1.5 MB`
+
+That matches the diff story above: from `1.3.8` onward, the line is not just paying more in diff
+time; **the incremental snapshot itself also gets heavier in order to support richer structured diff
+behavior**.
+
+### Retained heap after one edit
+
+Now the same question after actually applying one ~5% edit and keeping the updated document alive.
+
+| Version | inline retained heap after edit | deep-inline retained heap after edit | raw retained heap after edit | block retained heap after edit |
+| --- | ---: | ---: | ---: | ---: |
+| `1.2.0` | 38.60 MB | 40.39 MB | 38.28 MB | 38.71 MB |
+| `1.2.1` | 39.61 MB | 41.90 MB | 39.78 MB | 40.22 MB |
+| `1.2.2` | 40.16 MB | 41.94 MB | 39.83 MB | 40.26 MB |
+| `1.2.3` | 40.76 MB | 43.00 MB | 40.44 MB | 40.87 MB |
+| `1.2.4` | 33.04 MB | 44.00 MB | 41.98 MB | 42.35 MB |
+| `1.2.5` | 33.05 MB | 44.00 MB | 41.92 MB | 42.36 MB |
+| `1.2.6` | 33.04 MB | 44.00 MB | 41.92 MB | 42.36 MB |
+| `1.2.7` | 33.05 MB | 44.01 MB | 41.93 MB | 42.37 MB |
+| `1.3.0` | 33.01 MB | 43.97 MB | 41.88 MB | 42.32 MB |
+| `1.3.1` | 33.01 MB | 43.97 MB | 41.90 MB | 42.32 MB |
+| `1.3.2` | 33.01 MB | 43.97 MB | 41.88 MB | 42.33 MB |
+| `1.3.3` | 33.01 MB | 43.97 MB | 41.90 MB | 42.33 MB |
+| `1.3.4` | 33.00 MB | 44.03 MB | 41.93 MB | 42.37 MB |
+| `1.3.5` | 33.01 MB | 44.03 MB | 41.94 MB | 42.37 MB |
+| `1.3.6` | 33.02 MB | 44.05 MB | 41.96 MB | 42.40 MB |
+| `1.3.7` | 33.02 MB | 44.05 MB | 41.96 MB | 42.41 MB |
+| `1.3.8` | 34.41 MB | 45.42 MB | 43.34 MB | 43.79 MB |
+| `1.3.9` | 34.41 MB | 45.43 MB | 43.34 MB | 43.78 MB |
+| `1.4.0` | 34.46 MB | 45.47 MB | 43.39 MB | 43.83 MB |
+| `1.4.1` | 34.46 MB | 45.48 MB | 43.39 MB | 43.83 MB |
+| `1.4.2` | 34.46 MB | 45.48 MB | 43.41 MB | 43.85 MB |
+
+This table is even more revealing:
+
+- **inline edits** drop sharply at `1.2.4` and stay around `33 MB` through `1.3.7`
+- **deep-inline / raw / block** do not get the same drop, which strongly suggests the pure-inline
+  zone-splitting work mostly improved the retained shape of inline-style edits
+- **`1.3.8+`** lifts all four scenarios together by roughly `1.3 ~ 1.5 MB`
+
+So if you read **incremental speed + structured diff + retained memory** together, the line becomes
+clearer:
+
+- **`1.2.4` ~ `1.3.7`**: fast bare incremental updates, and very nice retained heap for inline edits
+- **`1.3.8` / `1.3.9`**: richer diff output, but both latency and retained heap step upward
+- **`1.4.0+`**: diff latency comes back down a lot, but retained heap stays in the heavier `1.3.8+`
+  memory tier
+
+If the only question is "is holding an incremental snapshot in memory prohibitively expensive?", the
+answer is still fairly calm: **on a 1 MB baseline, most versions sit around `30 MB` after build, and
+around `33 ~ 45 MB` after one retained edit**, depending on scenario.
+
 ---
 
 ## Pathological Deep-Nesting Stress
