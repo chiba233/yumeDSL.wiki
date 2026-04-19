@@ -69,7 +69,7 @@
 | `1.4.1` | 深层未闭合 inline 的增量编辑不再落入极慢 EOF 恢复路径；full parse / dirty-window reparse / seam probe 的 EOF 恢复语义统一                                                                                                                                                                 | 编辑器场景下删除大量尾部 `)$$` 不再容易卡住；整文档路径与增量路径的恢复行为保持一致                                                  |
 | `1.4.2` | `extractText(singleToken)` 修复；`createEasySyntax({ closeMiddle })` 真正参与 close 派生；新增 `filterTokens`                                                                                                                                                             | helper / convenience API 的运行时行为与类型说明对齐；不涉及增量解析路径变化                                             |
 | `1.4.3` | 主循环快速文本跳跃（`findNextBoundaryChar`，charCodeAt 边界码比较）；转义 token 首字符分桶；`getTagCloserTypeWithCache` 大帧缓存；`ParseFrame` 瘦身                                                                                                                                            | 纯内部常数优化，不影响增量解析公开语义；full parse 吞吐量提升                                                           |
-| `1.4.4` | 修复：`1.4.1` 的 N² EOF 恢复重写将 shorthand 归属检查收窄为只看直接父帧，导致深层嵌套 shorthand 无法向祖先 endTag owner 让位（`1.3.9` 中行为正确）。`ParseFrame` 新增预算的 `ancestorEndTagOwnerIndex` 实现 O(1) 祖先查找；shorthand defer-parent 降级与 EOF 恢复统一为 `downgradeInlineIntoParent`。渲染器新增文本合并缓冲与 raw 转义惰性分配扫描 | 深层嵌套 shorthand 输入（如 `=bold<bold<bold<...>>>>>>=`）重新正确解析；渲染器在文本密集和 raw 密集文档上吞吐量提升；不涉及增量解析公开语义变化 |
+| `1.4.4` | 修复深层 shorthand 闭合归属回归：`ParseFrame` 新增 `ancestorEndTagOwnerIndex`，shorthand 在 close 冲突时重新会向最近祖先 full-form `endTag` 让位。与此同时，损坏 shorthand 的恢复语义被收紧：一旦 shorthand 降级，就按文本处理，不再通过 owner-chain recovery 把已经退化成文本的 shorthand 头重新补回结构；EOF 未闭合时父帧从 `argStart` 重扫。渲染器新增文本合并缓冲与 raw 转义惰性分配扫描 | 深层 shorthand 输入（如 `=bold<bold<bold<...>>>>>>=`）重新不会抢祖先 full-form 闭合；损坏 shorthand 在 `parseStructural` 里的结果形状比 `1.4.3` 更粗、更接近纯文本；渲染器在文本密集和 raw 密集文档上吞吐量提升；不涉及增量解析公开语义变化 |
 
 ---
 
@@ -124,7 +124,53 @@
 | `1.3.1` | 括号不配平时不再让整棵标签树一起退化成纯文本                                                                                 | 非法输入下，恢复结果更局部、更符合用户直觉                                                                                               |
 | `1.4.1` | 深层未闭合 inline 的增量编辑不再落入极慢 EOF 恢复路径，且 full / incremental 恢复语义统一                                          | 编辑器里删除大量尾部 `)$$` 不再容易卡住；整文档与增量路径恢复结果一致                                                                              |
 | `1.4.2` | `extractText(singleToken)` 不再返回空字符串；`createEasySyntax({ closeMiddle })` 真正参与 close 派生                  | helper / convenience API 的运行时行为与类型说明对齐，且 `closeMiddle` 仍是输入侧字段，不会出现在返回配置对象上                                         |
-| `1.4.4` | 深层嵌套 shorthand 不再抢占祖先 full-form endTag 闭合；回归由 `1.4.1` 的 N² EOF 恢复重写引入，该重写将归属检查收窄为只看直接父帧（`1.3.9` 中行为正确） | 输入如 `=bold<bold<bold<...>>>>>>=` 重新正确解析为单个 full-form inline 节点；shorthand defer-parent 降级保留子节点，不再丢弃后从 `argStartI` 重扫 |
+| `1.4.4` | 深层嵌套 shorthand 不再抢占祖先 full-form endTag 闭合；同时损坏 shorthand 的恢复语义改为“降级即文本”，不再通过 owner recovery 把已经退化成文本的 shorthand 头重新拆挂回结构 | 输入如 `=bold<bold<bold<...>>>>>>=` 重新不会错误抢闭合；`parseStructural` 在未闭合 / 损坏 shorthand 上的 text node 分段方式会与 `1.4.3` 不同，更接近“整段文本 + 父容器重扫”的结果 |
+
+### `1.4.4`：`parseStructural` 在损坏 inline / shorthand 上的文本分段变化
+
+这是 `1.4.4` 相比 `1.4.3` 一个容易在行为对比脚本里看到、但不属于新 bug 的变化。
+
+当前规则是：
+
+- full-form 才是真正的结构容器
+- shorthand 只是语法糖
+- 一旦 shorthand / inline 在恢复中降级，就不再保留额外结构恢复权
+- 最近仍然合法的 full-form 父作用域从 `argStart` 重扫并决定最终结构
+
+因此在 `parseStructural(...)` 的返回树里，未闭合或损坏的 inline / shorthand 现在更容易表现为**更粗的 text 合并**，而不是像 `1.4.3` 那样拆成“tag 头一段 text + 正文一段 text”。
+
+典型例子：
+
+- `$$bold(hello`
+  - `1.4.3`：`["$$bold(", "hello"]`
+  - `1.4.4`：`["$$bold(hello"]`
+- `before $$bold(hello) after`
+  - `1.4.3`：`["before ", "$$bold(", "hello) after"]`
+  - `1.4.4`：`["before ", "$$bold(hello) after"]`
+
+这表示的是**恢复模型变更后的 AST 形状差异**，不是内容丢失；`parseStructural` 的文本值仍覆盖同一段源码。
+
+### `1.4.4` 升级时应该怎么理解
+
+可以把 `1.4.4` 的语义变化收成四条：
+
+1. **修回了深层 shorthand 的闭合归属**
+   - 深层 shorthand 不再错误抢走祖先 full-form 的闭合 token。
+2. **收紧了损坏 shorthand 的恢复权**
+   - shorthand 一旦降级，就按文本处理；
+   - 不再通过 owner recovery 把已经退化成文本的 shorthand 头重新补回结构。
+3. **`parseStructural` 的 AST 形状因此变粗**
+   - 主要体现在未闭合 / 损坏 inline、shorthand 上的 text node 分段方式；
+   - 相比 `1.4.3`，更接近“整段文本 + 父容器从 `argStart` 重扫”的结果。
+4. **这不是公共 API 扩展，也不是合法输入语义漂移**
+   - 合法输入下的结构结果不应因此改变；
+   - 这次变化集中在**错误恢复 / 降级路径**的可观察行为。
+
+对升级方最重要的判断是：
+
+- 如果你依赖的是 **合法输入** 的 `parseRichText` / `stripRichText` / `parseStructural` 输出，`1.4.4` 不是一版新的语法改写。
+- 如果你依赖的是 **损坏输入下 `parseStructural` 的 text node 分段形状**，那么 `1.4.4` 相比 `1.4.3` 是**有意语义变化**。
+- 如果你使用的是 **incremental session**，公开 session 合约没有新增字段或模式变化；但当某次编辑回退到 full parse / full-fallback 时，最终拿到的 structural tree 会遵循这套新的恢复语义。
 
 ---
 

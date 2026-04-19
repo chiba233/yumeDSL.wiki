@@ -73,7 +73,7 @@ workspace):
 | `1.4.1` | Deep malformed inline edits no longer fall onto an extremely slow EOF-recovery path; EOF recovery semantics are unified across full parse / dirty-window reparse / seam probe                                                                                                                                                                                                                                                                           | Editor-style deletion of many trailing `)$$` closers no longer tends to stall; whole-document and incremental recovery behavior now stay aligned                                                                               |
 | `1.4.2` | `extractText(singleToken)` fix; `createEasySyntax({ closeMiddle })` now actually affects close-derivation; added `filterTokens`                                                                                                                                                                                                                                                                                                                         | Helper / convenience API runtime behavior aligns with type-level story; no incremental-path changes                                                                                                                            |
 | `1.4.3` | Main-loop fast text skip (`findNextBoundaryChar`, charCodeAt boundary-code comparisons); escape token first-char bucketing; `getTagCloserTypeWithCache` for large frames; `ParseFrame` slimmed                                                                                                                                                                                                                                                          | Internal constant-factor optimization only, no change to incremental public semantics; full-parse throughput improved                                                                                                          |
-| `1.4.4` | Fix: the `1.4.1` N² EOF-recovery rewrite narrowed shorthand ownership to direct-parent-only, breaking deferral to ancestor endTag owners on deeply nested shorthands (correct in `1.3.9`). `ParseFrame` now carries a pre-computed `ancestorEndTagOwnerIndex` for O(1) ancestor lookup; shorthand defer-parent downgrade is unified with EOF recovery into `downgradeInlineIntoParent`. Renderer gains text-merge buffer and lazy-alloc raw-escape scan | Deeply nested shorthand inputs (e.g. `=bold<bold<bold<...>>>>>>=`) parse correctly again; renderer throughput improved on text-heavy and raw-heavy documents; no incremental public semantics change                           |
+| `1.4.4` | Fixes the deep shorthand close-ownership regression: `ParseFrame` now carries `ancestorEndTagOwnerIndex`, so shorthand close conflicts defer again to the nearest ancestor full-form `endTag`. At the same time, malformed shorthand recovery is intentionally stricter: once shorthand degrades, it is treated as text and no longer rebuilt through owner-chain recovery; EOF-unclosed shorthand/inline hands control back to the parent from `argStart`. Renderer gains text-merge buffering and lazy-alloc raw-close unescape scanning | Deep shorthand inputs such as `=bold<bold<bold<...>>>>>>=` no longer steal the ancestor full-form close; malformed shorthand now produces a coarser, more text-like `parseStructural` shape than `1.4.3`; renderer throughput improved on text-heavy and raw-heavy documents; no incremental public semantics change |
 
 ---
 
@@ -129,7 +129,57 @@ config fields, or the visible TypeScript surface become stricter or more explici
 | `1.3.1` | Unbalanced parentheses no longer make the whole nested tag tree collapse into plain text                                                                                                                          | Invalid-input recovery becomes more local and more predictable                                                                                                                                            |
 | `1.4.1` | Deep malformed inline edits no longer fall onto an extremely slow EOF-recovery path, and full / incremental recovery semantics are now aligned                                                                    | Deleting many trailing `)$$` closers no longer tends to stall in editors, and whole-document vs incremental recovery stays consistent                                                                     |
 | `1.4.2` | `extractText(singleToken)` no longer returns an empty string; `createEasySyntax({ closeMiddle })` now actually affects close-derivation                                                                           | Runtime helper behavior now matches the widened type-level story, while `closeMiddle` remains input-only rather than a returned config key                                                                |
-| `1.4.4` | Deeply nested shorthand no longer steals ancestor full-form endTag close; regression introduced by the `1.4.1` N² EOF-recovery rewrite which narrowed ownership checks to direct parent only (correct in `1.3.9`) | Inputs like `=bold<bold<bold<...>>>>>>=` now parse as a single full-form inline node again; shorthand defer-parent downgrade preserves child nodes instead of discarding and re-scanning from `argStartI` |
+| `1.4.4` | Deeply nested shorthand no longer steals ancestor full-form endTag close; malformed shorthand recovery also changes to "degrade means text", without rebuilding already-textified shorthand heads through owner recovery | Inputs like `=bold<bold<bold<...>>>>>>=` no longer steal the ancestor full-form close; `parseStructural` text-node segmentation for malformed / unclosed shorthand differs from `1.4.3` and is now closer to "whole text span + parent-scope rescan" |
+
+### `1.4.4`: `parseStructural` text segmentation changed for malformed inline / shorthand
+
+This is an intentional semantic change relative to `1.4.3`, and it is easy to spot in version-behavior
+comparisons.
+
+The current rule set is:
+
+- full-form syntax is the only real structural container
+- shorthand is syntax sugar
+- once shorthand / inline degrades during recovery, it does not keep any extra structural recovery rights
+- the nearest still-valid full-form parent scope rescans from `argStart` and decides the final structure
+
+Because of that, `parseStructural(...)` now more often returns **coarser merged text nodes** for malformed
+or unclosed inline / shorthand input, instead of splitting the result into "tag head text" + "body text"
+the way `1.4.3` often did.
+
+Typical examples:
+
+- `$$bold(hello`
+  - `1.4.3`: `["$$bold(", "hello"]`
+  - `1.4.4`: `["$$bold(hello"]`
+- `before $$bold(hello) after`
+  - `1.4.3`: `["before ", "$$bold(", "hello) after"]`
+  - `1.4.4`: `["before ", "$$bold(hello) after"]`
+
+This is an **AST-shape change caused by the new recovery model**, not content loss; the returned text still
+covers the same source span.
+
+### How to read `1.4.4` when upgrading
+
+The `1.4.4` semantic change can be summarized in four points:
+
+1. **Deep shorthand close ownership is fixed again**
+   - deeply nested shorthand no longer steals the ancestor full-form close token.
+2. **Malformed shorthand now has stricter recovery rights**
+   - once shorthand degrades, it is treated as text;
+   - already-textified shorthand heads are no longer rebuilt back into structure through owner recovery.
+3. **`parseStructural` therefore returns a coarser AST shape**
+   - this mainly shows up in text-node segmentation for malformed / unclosed inline and shorthand input;
+   - compared with `1.4.3`, the result is now closer to "whole text span + parent-scope rescan from `argStart`".
+4. **This is not a new public API surface and not a valid-input grammar drift**
+   - valid-input structural results should not change because of this alone;
+   - the observable change is concentrated in **recovery / degradation behavior** outside fully valid input.
+
+The practical upgrade read is:
+
+- If you care about **valid-input** `parseRichText` / `stripRichText` / `parseStructural` output, `1.4.4` is not a new syntax rewrite.
+- If you care about the **text-node segmentation shape of malformed-input `parseStructural` trees**, then `1.4.4` is an **intentional semantic change** relative to `1.4.3`.
+- If you use **incremental sessions**, the public session contract did not gain new modes or fields here; but whenever an edit lands on full parse / full-fallback, the resulting structural tree follows this newer recovery model.
 
 ---
 
