@@ -532,38 +532,41 @@ Measured on:
 `depthLimit` is set to each layer count + 100 (no degradation). Large-scale high-layer runs in this
 section use an expanded heap budget; exact memory notes and run conditions are listed below the table.
 
-| API                         | 1.1.0          | 1.1.1     | 1.1.2-1.1.4                                 | 1.1.5                                  | 1.1.6                                  | 1.4.3 current                          |
-|-----------------------------|----------------|-----------|---------------------------------------------|----------------------------------------|----------------------------------------|----------------------------------------|
-| `parseStructural(5000)`     | Stack overflow | ~7119 ms  | **~19 ms**                                  | **~33.73 ms**                          | **~36.30 ms**                          | **~20.73 ms**                          |
-| `parseRichText(5000)`       | ~9731 ms       | ~17216 ms | **~23 ms**                                  | **~41.12 ms**                          | **~34.58 ms**                          | **~29.05 ms**                          |
-| `parseStructural(20000)`    | —              | —         | **~61 ms**                                  | **~44.79 ms**                          | **~37.89 ms**                          | **~50.95 ms**                          |
-| `parseRichText(20000)`      | —              | —         | **~61 ms**                                  | **~134.35 ms**                         | **~53.58 ms**                          | **~87.53 ms**                          |
-| `parseStructural(200000)`   | —              | —         | **~667 ms**                                 | **~361.20 ms**                         | **~421.45 ms**                         | **~457.05 ms**                         |
-| `parseRichText(200000)`     | —              | —         | **~844 ms**                                 | **~1096.81 ms**                        | **~1209.64 ms**                        | **~1.15 s**                            |
-| `parseStructural(1000000)`  | —              | —         | **~2.8 s**                                  | **~2.39 s**                            | **~2.50 s**                            | **~2.39 s**                            |
-| `parseRichText(1000000)`    | —              | —         | **~6.4 s**                                  | **~6.20 s**                            | **~6.00 s**                            | **~5.46 s**                            |
-| `parseStructural(10000000)` | —              | —         | **~28.6 s**                                 | **~17.3 s** (separately re-measured)   | **~18.7 s** (separately re-measured)   | **~21.15 s** (separately re-measured)  |
-| `parseRichText(10000000)`   | —              | —         | **~50 s**                                   | Same class, not re-measured separately | Same class, not re-measured separately | **~64.65 s** (mean of 3 reruns)        |
-| `parseStructural(20000000)` | —              | —         | **~89.9 s** (`--max-old-space-size=12288`)  | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately |
-| `parseStructural(30000000)` | —              | —         | **~163.1 s** (`--max-old-space-size=18432`) | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately |
-| `parseStructural(40000000)` | —              | —         | **~210.0 s** (`--max-old-space-size=24576`) | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately |
-| `parseStructural(50000000)` | —              | —         | **~224.1 s** (`--max-old-space-size=32768`) | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately |
+| API                         | 1.1.0          | 1.1.1     | 1.1.2-1.1.4                                 | 1.1.5                                  | 1.1.6                                  | 1.4.3 current                          | 1.4.4 current                          |
+|-----------------------------|----------------|-----------|---------------------------------------------|----------------------------------------|----------------------------------------|----------------------------------------|----------------------------------------|
+| `parseStructural(5000)`     | Stack overflow | ~7119 ms  | **~19 ms**                                  | **~33.73 ms**                          | **~36.30 ms**                          | **~20.73 ms**                          | Same class, not re-measured separately |
+| `parseRichText(5000)`       | ~9731 ms       | ~17216 ms | **~23 ms**                                  | **~41.12 ms**                          | **~34.58 ms**                          | **~29.05 ms**                          | **~35.50 ms** (mean of 3 reruns)       |
+| `parseStructural(20000)`    | —              | —         | **~61 ms**                                  | **~44.79 ms**                          | **~37.89 ms**                          | **~50.95 ms**                          | Same class, not re-measured separately |
+| `parseRichText(20000)`      | —              | —         | **~61 ms**                                  | **~134.35 ms**                         | **~53.58 ms**                          | **~87.53 ms**                          | **~125.85 ms** (mean of 3 reruns)      |
+| `parseStructural(200000)`   | —              | —         | **~667 ms**                                 | **~361.20 ms**                         | **~421.45 ms**                         | **~457.05 ms**                         | Same class, not re-measured separately |
+| `parseRichText(200000)`     | —              | —         | **~844 ms**                                 | **~1096.81 ms**                        | **~1209.64 ms**                        | **~1.15 s**                            | **~1.13 s** (mean of 3 reruns)         |
+| `parseStructural(1000000)`  | —              | —         | **~2.8 s**                                  | **~2.39 s**                            | **~2.50 s**                            | **~2.39 s**                            | Same class, not re-measured separately |
+| `parseRichText(1000000)`    | —              | —         | **~6.4 s**                                  | **~6.20 s**                            | **~6.00 s**                            | **~5.46 s**                            | **~5.49 s** (mean of 3 reruns)         |
+| `parseStructural(10000000)` | —              | —         | **~28.6 s**                                 | **~17.3 s** (separately re-measured)   | **~18.7 s** (separately re-measured)   | **~21.15 s** (separately re-measured)  | Same class, not re-measured separately |
+| `parseRichText(10000000)`   | —              | —         | **~50 s**                                   | Same class, not re-measured separately | Same class, not re-measured separately | **~64.65 s** (mean of 3 reruns)        | **~65.50 s** (mean of 3 reruns)        |
+| `parseStructural(20000000)` | —              | —         | **~89.9 s** (`--max-old-space-size=12288`)  | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(30000000)` | —              | —         | **~163.1 s** (`--max-old-space-size=18432`) | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(40000000)` | —              | —         | **~210.0 s** (`--max-old-space-size=24576`) | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately |
+| `parseStructural(50000000)` | —              | —         | **~224.1 s** (`--max-old-space-size=32768`) | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately | Same class, not re-measured separately |
 
 Note: `1.1.5` / `1.1.6` have been separately re-measured through `1000000`, and
 `parseStructural(10000000)` has also been measured separately. For `1.4.3`, this update separately
-re-measured **every row at `<= 10000000`**. Only the `20000000+` rows remain in the same fully
-iterative `1.1.2+` class without page-specific reruns.
+re-measured **every row at `<= 10000000`**. For `1.4.4`, this follow-up separately reran only
+**`parseRichText(5000 / 20000 / 200000 / 1000000 / 10000000)`**; the remaining `1.4.4` rows are still
+best read as the same class without page-specific reruns. Only the `20000000+` rows remain in the
+same fully iterative `1.1.2+` class without page-specific reruns.
 
 The `1.4.3` reread is best split into two bands:
 
 - **`5000 ~ 1000000`**: the current workspace still sits in the "deep chains are safe and the
   small-to-mid constant is still decent" zone. `parseStructural(5000)` is already close to the
   `1.1.2 ~ 1.1.4` band again, and `parseRichText(1000000)` lands around **~5.46 s**
-- **`10000000`**: it still finishes under the fully iterative path, but the constant is no longer
-  among the best historical points on this line. `parseStructural(10000000)` is about **~21.15 s**,
-  somewhat slower than the dedicated `1.1.5` / `1.1.6` reruns; `parseRichText(10000000)` was rerun
-  three times and landed at **64.12 s / 64.87 s / 64.96 s** (mean **~64.65 s**), so this is not a
-  one-off spike but a stable heavier path under the current semantics.
+- **`10000000`**: `1.4.3` / `1.4.4` still finish under the fully iterative path, but the constant is
+  no longer among the best historical points on this line. `parseStructural(10000000)` is about
+  **~21.15 s**, somewhat slower than the dedicated `1.1.5` / `1.1.6` reruns; `1.4.3`
+  `parseRichText(10000000)` landed at **64.12 s / 64.87 s / 64.96 s** (mean **~64.65 s**), while
+  `1.4.4` landed at **68.00 s / 62.24 s / 66.25 s** (mean **~65.50 s**). So this is not a one-off
+  spike but a stable heavier path under the current semantics.
 
 Note: the public `parseStructural(20000000)` path now completes after `stripMeta` was rewritten to
 build the public tree directly without the intermediate `Map<IndexedStructuralNode, StructuralNode>`.
@@ -574,6 +577,8 @@ respectively, and finished at roughly:
   `5.59 GB heap / 5.83 GB RSS`
 - `1.4.3 parseRichText(10 M)`: this rerun used `--max-old-space-size=13312`, ending around
   `7.65 GB heap / 9.86 GB RSS`; the three reruns stayed in essentially the same RSS / heap band
+- `1.4.4 parseRichText(10 M)`: this rerun also used `--max-old-space-size=13312`, ending around
+  `7.85 GB heap / 9.87 GB RSS` on the 3-run mean
 - 20 M: 10.7 GB heap / 11.9 GB RSS
 - 30 M: 16.1 GB heap / 17.0 GB RSS
 - 40 M: 21.4 GB heap / 22.7 GB RSS
