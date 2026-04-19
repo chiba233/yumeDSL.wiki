@@ -37,7 +37,7 @@ This is not a replacement for the raw tables below. It is just the reading guide
 | **Speed-advantage versions**  | `1.2.1` / `1.2.2` / `1.2.4` / `1.2.6` / `1.2.7` / `1.4.3` | This group captures the stronger full-parse speed line: `1.2.6` / `1.2.7` remain the best broad-speed representatives, while `1.4.3` is the rare late-line version that pulls the structural hot path back down sharply                                  |
 | **Memory-advantage versions** | `1.1.9` / `1.2.4` / `1.2.6` / `1.3.4` / `1.3.5`           | Lower `heapUsed` after `parseStructural`; `1.3.4` / `1.3.5` are especially strong at 200 KB and 20k nested                                                                                                                                               |
 | **Balanced versions**         | `1.1.9` / `1.2.1` / `1.2.2` / `1.2.4` / `1.2.6`           | No obvious weakness in either speed or memory                                                                                                                                                                                                            |
-| **Function-first phase**      | `1.3.0` ~ `1.4.3`, especially `1.3.6+` / `1.4.0+`         | Much of this line is paying for shorthand semantics, context-aware escaping, incremental diff semantics, and stable integration; as a group it is still not a memory-first line, and the late versions still carry more feature-driven tradeoffs overall |
+| **Function-first phase**      | `1.3.0` ~ `1.4.2`, especially `1.3.6+` / `1.4.0+`         | Much of this line is paying for shorthand semantics, context-aware escaping, incremental diff semantics, and stable integration; as a group it is still not a memory-first line. `1.4.3` is the first version after this phase to shift focus back to constant-factor optimization |
 
 ### Full-document parse (~200 KB, version-line baseline)
 
@@ -179,10 +179,11 @@ This table should be read in tiers, not as a single-column race:
   from about `141 MB` to about `160 MB` (**~13% higher**). That strongly suggests an allocation-shape
   change: medium documents keep a tighter live-object window, while larger documents retain more
   structural objects / boundary metadata at once
-- **`1.4.3`** looks much less ugly on structural memory than the previous workspace attempt. `200 KB`
-  drops from `21.50 MB` to `20.58 MB`, and `1 MB` drops from `77.07 MB` to `71.53 MB`; only `2 MB`
-  (`159.80 → 162.32 MB`) and `20k nested` (`17.39 → 18.67 MB`) stay somewhat higher. So the current
-  workspace now reads more like **daily-size wins with a remaining large-doc / deep-nesting tail**
+- **`1.4.3`** improves the small and medium tiers: `200 KB` drops from `21.50 MB` to `20.58 MB`, and
+  `1 MB` drops from `77.07 MB` to `71.53 MB`. But large-document and deep-nesting go the other way:
+  `2 MB` rises from `159.80 MB` to `162.32 MB` (**+1.6%**), and `20k nested` rises from `17.39 MB`
+  to `18.67 MB` (**+7.4%**). So 1.4.3's memory profile is **small/medium improved, large-doc and
+  deep-nesting worse** — not a uniform win
 - so if the priority is **small / medium document footprint**, `1.3.4` / `1.3.5` stand out; if the
   priority is **2 MB-scale stability**, `1.2.x` is steadier
 
@@ -198,6 +199,8 @@ This table should be read in tiers, not as a single-column race:
 
 ### Position tracking overhead
 
+> **Note:** The version used for this data was not recorded. Treat these numbers as order-of-magnitude reference only. Future reruns should tag the version and align with the extended full-parse table.
+
 Measured on ~200 KB input (`204,840` bytes), 20 samples per case.
 
 | API               | Without tracking | With tracking | Overhead |
@@ -212,6 +215,8 @@ This run says three practical things:
 - if a pipeline needs tighter budgeting, `parseRichText + trackPositions` is the first place to inspect
 
 ### Substring parse: `baseOffset` / `tracker`
+
+> **Note:** The version used for this data was not recorded. Treat these numbers as order-of-magnitude reference only.
 
 This run uses a fixed 53-character slice, matching the substring scenario from
 [Source Position Tracking](en-Source-Position-Tracking). 800 samples per case.
