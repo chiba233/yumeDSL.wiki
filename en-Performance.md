@@ -92,7 +92,7 @@ the same table.
 | `1.4.1` |              ~52.24 ms |                ~41.51 ms |            ~152.0 ms |              ~114.8 ms |            ~282.7 ms |              ~206.5 ms |
 | `1.4.2` |              ~51.86 ms |                ~39.78 ms |            ~158.6 ms |              ~119.0 ms |            ~281.2 ms |              ~212.9 ms |
 | `1.4.3` |              ~35.09 ms |                ~22.89 ms |            ~131.8 ms |              ~75.28 ms |            ~245.5 ms |              ~145.2 ms |
-| `1.4.4` |              ~34.02 ms |                ~22.08 ms |            ~139.0 ms |              ~75.17 ms |            ~248.1 ms |              ~145.7 ms |
+| `1.4.4` |              ~32.75 ms |                ~24.37 ms |            ~134.8 ms |              ~77.10 ms |            ~244.3 ms |              ~152.4 ms |
 
 The useful read here is the version window, not a single cell:
 
@@ -110,9 +110,10 @@ The useful read here is the version window, not a single cell:
   post-`1.1.7` window: `parseStructural 200 KB` drops from `~39.78 ms` to `~22.89 ms`
   (**~42% lower than `1.4.2`**), `1 MB` drops from `~119.0 ms` to `~75.28 ms`
   (**~37% lower**), and `2 MB` drops from `~212.9 ms` to `~145.2 ms` (**~32% lower**)
-- **`1.4.4`** broadly keeps the `1.4.3` full-parse tier. `parseStructural` stays almost glued to
-  `1.4.3` across all three sizes, with `200 KB` a little lower; `parseRichText` ticks up slightly at
-  `1 MB` / `2 MB`, but is still far ahead of `1.4.0` ~ `1.4.2`
+- **`1.4.4`** still belongs to the fast full-parse tier that `1.4.3` pulled back down, but the shape
+  is now more "partly sustained, partly rebounded": `parseRichText` stays very strong at `200 KB` /
+  `2 MB` with a mild uptick at `1 MB`, while `parseStructural` is higher than `1.4.3` at all three
+  sizes, though still well ahead of `1.4.0` ~ `1.4.2`
 
 ### `onError` version differences (`1.1.x`)
 
@@ -173,7 +174,7 @@ leaked across cases. The isolated-process re-runs brought the numbers back into 
 | `1.4.1` |        `21.48 MB` |      `77.02 MB` |     `159.78 MB` |            `17.39 MB` |
 | `1.4.2` |        `21.50 MB` |      `77.07 MB` |     `159.80 MB` |            `17.39 MB` |
 | `1.4.3` |        `20.58 MB` |      `71.53 MB` |     `162.32 MB` |            `18.67 MB` |
-| `1.4.4` |        `20.66 MB` |      `71.54 MB` |     `162.35 MB` |            `19.73 MB` |
+| `1.4.4` |        `20.75 MB` |      `71.81 MB` |     `162.63 MB` |            `19.52 MB` |
 
 This table should be read in tiers, not as a single-column race:
 
@@ -189,9 +190,9 @@ This table should be read in tiers, not as a single-column race:
   `2 MB` rises from `159.80 MB` to `162.32 MB` (**+1.6%**), and `20k nested` rises from `17.39 MB`
   to `18.67 MB` (**+7.4%**). So 1.4.3's memory profile is **small/medium improved, large-doc and
   deep-nesting worse** — not a uniform win
-- **`1.4.4`** keeps the dense `200 KB` / `1 MB` / `2 MB` rows almost exactly where `1.4.3` left them;
-  `20k nested` lands in a higher band this time, so the current read is still "the main dense tiers
-  are unchanged, while the deep-chain sample is not pretty"
+- **`1.4.4`** stays very close to `1.4.3` on all four rows, but the direction is still "small /
+  medium / large documents slightly higher, and 20k nested still high". So the better read is "same
+  tier, still sitting in the heavier retained-shape band introduced by `1.4.3`"
 - so if the priority is **small / medium document footprint**, `1.3.4` / `1.3.5` stand out; if the
   priority is **2 MB-scale stability**, `1.2.x` is steadier
 
@@ -295,7 +296,7 @@ real editor work:
 | `1.4.1` | session   | ~27.13 ms |     ~22.47 ms | ~16.00 ms | ~25.62 ms | corrupted deep-inline edits no longer hang; normal edits stay in band                                                         |
 | `1.4.2` | session   | ~29.61 ms |     ~22.63 ms | ~21.57 ms | ~25.81 ms | latest measured version; semantics and type cleanup matter more than chasing a new low                                        |
 | `1.4.3` | session   | ~17.96 ms |     ~29.81 ms | ~15.76 ms | ~17.73 ms | current release candidate; inline / raw / block drop sharply again, but deep-inline is still above the `1.4.0` ~ `1.4.2` band |
-| `1.4.4` | session   | ~17.80 ms |     ~29.35 ms | ~15.67 ms | ~17.75 ms | broadly keeps the `1.4.3` bare-incremental tier; inline / raw are slightly better, while deep-inline stays in the high-20-ms band |
+| `1.4.4` | session   | ~17.72 ms |     ~29.59 ms | ~15.90 ms | ~17.98 ms | broadly keeps the `1.4.3` bare-incremental tier; inline is slightly better, deep-inline is a touch lower, but raw / block are slightly higher |
 
 ### How to read the incremental table
 
@@ -314,9 +315,9 @@ real editor work:
 - **`1.4.3`** is mostly a success on bare `applyEdit`: `inline` returns to `~17.96 ms`, `raw` to
   `~15.76 ms`, and `block` to `~17.73 ms`; but `deep-inline` still sits at `~29.81 ms`, clearly above
   the low-20-ms `1.4.0` ~ `1.4.2` band
-- **`1.4.4`** keeps that same bare-incremental tier: `inline` / `raw` improve a bit further, `block`
-  is effectively flat, and `deep-inline` still does not get back to the low-20-ms `1.4.0` ~ `1.4.2`
-  band
+- **`1.4.4`** stays in the same bare-incremental tier as `1.4.3`: `inline` is a little better and
+  `deep-inline` only edges down slightly, but `raw` / `block` are slightly higher. So this is better
+  read as "same band" rather than a fresh across-the-board drop
 
 ### Shared methodology for this incremental extension
 
@@ -344,7 +345,7 @@ integrations, this is usually closer to the real end-to-end cost than bare `appl
 | `1.4.1` |            ~27.13 ms |                    ~41.12 ms | `1.52x` |                 ~22.47 ms |                         ~61.68 ms | `2.75x` |         ~16.00 ms |                 ~51.30 ms | `3.21x` |           ~25.62 ms |                   ~62.94 ms | `2.46x` |
 | `1.4.2` |            ~29.61 ms |                    ~41.44 ms | `1.40x` |                 ~22.63 ms |                         ~79.89 ms | `3.53x` |         ~21.57 ms |                 ~51.52 ms | `2.39x` |           ~25.81 ms |                   ~64.54 ms | `2.50x` |
 | `1.4.3` |            ~17.96 ms |                    ~38.40 ms | `2.14x` |                 ~29.81 ms |                         ~85.96 ms | `2.88x` |         ~15.76 ms |                 ~76.20 ms | `4.84x` |           ~17.73 ms |                   ~79.69 ms | `4.50x` |
-| `1.4.4` |            ~17.80 ms |                    ~36.87 ms | `2.07x` |                 ~29.35 ms |                         ~86.59 ms | `2.95x` |         ~15.67 ms |                 ~74.65 ms | `4.76x` |           ~17.75 ms |                   ~79.91 ms | `4.50x` |
+| `1.4.4` |            ~17.72 ms |                    ~40.55 ms | `2.29x` |                 ~29.59 ms |                         ~87.81 ms | `2.97x` |         ~15.90 ms |                 ~77.36 ms | `4.86x` |           ~17.98 ms |                   ~82.30 ms | `4.58x` |
 
 The key read here is not just "diff is slower" — that is expected — but that **`1.4.0` pulls diff
 back into a much more integration-friendly band**:
@@ -359,9 +360,9 @@ back into a much more integration-friendly band**:
   are still heavy: raw sits at `~76.20 ms`, block at `~79.69 ms`, and deep-inline at `~85.96 ms`. So
   this current workspace is much more of a **full-parse + bare-incremental optimization** than a
   **broad diff optimization**
-- **`1.4.4`** pushes inline diff a little lower again to `~36.87 ms`, and raw also drops slightly to
-  `~74.65 ms`; but `deep-inline` / `block` are still basically in the same `1.4.3` band, so this is
-  still not a broad diff-cost reset
+- **`1.4.4`** does not keep the previous "a little lower again" story in this rerun: inline diff is
+  back at `~40.55 ms`, and raw / block are also slightly higher than `1.4.3`; `deep-inline` remains
+  in the same expensive band too, so this is still not a broad diff-cost reset
 
 One more qualifier matters here: the current `raw` benchmark is effectively a **high-repetition worst-case**.
 The script repeats many same-shape `$$code(...)%...%end$$` units and then replaces a middle slice, which is
@@ -409,8 +410,9 @@ So the version recommendation changes a bit depending on what your integration a
 - **If you only care about incremental update cost itself**: `1.2.4` ~ `1.3.0` still looks great, and
   `1.4.3` / `1.4.4` are now the stronger bare-incremental options inside `1.4.0` / `1.4.1` / `1.4.2` / `1.4.3` / `1.4.4`
 - **If you care about incremental update + structured diff cost**: `1.4.0` / `1.4.1` are still the
-  steadiest picks inside `1.4.0` / `1.4.1` / `1.4.2` / `1.4.3` / `1.4.4`; `1.4.4` improves inline diff, but is not yet a clean
-  raw/block/deep-inline diff win
+  steadiest picks inside `1.4.0` / `1.4.1` / `1.4.2` / `1.4.3` / `1.4.4`; after this rerun, `1.4.4`
+  is not prettier than `1.4.3` here: inline / raw / block diff are all a bit higher, and deep-inline
+  is still expensive
 
 ### Incremental snapshot memory (`1.2.0+`)
 
@@ -451,7 +453,7 @@ memory.
 | `1.4.1` |                         31.18 MB |                              32.10 MB |                      31.00 MB |                        31.23 MB |
 | `1.4.2` |                         31.18 MB |                              32.10 MB |                      31.00 MB |                        31.23 MB |
 | `1.4.3` |                         31.19 MB |                              32.11 MB |                      31.01 MB |                        31.24 MB |
-| `1.4.4` |                         31.19 MB |                              32.11 MB |                      31.01 MB |                        31.24 MB |
+| `1.4.4` |                         31.19 MB |                              32.12 MB |                      31.01 MB |                        31.24 MB |
 
 There are two clear tiers here:
 
