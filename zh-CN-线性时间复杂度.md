@@ -486,6 +486,391 @@ false → `reject = false` → 前探通过。若边界恰好落在 `textEnd` �
   和内层 inline 段（`findInlineClose`）。对单次 `findBlockClose` 调用而言，扫描指针始终单调前进，
   不会重新引入逐层回退前扫，因此其总工作量仍为 O(n)。
 
+
+### 分支覆盖矩阵：这页到底覆盖了哪些分支复杂度
+
+你前面追问得对：只写“主循环是 Θ(n)”并不等于“当前实现里的所有库内分支都已经被覆盖”。
+这一节把**库自己拥有的控制流**按函数层级拆开，逐项说明：
+
+- 分支在什么地方触发；
+- 单次命中的局部成本是什么；
+- 它最终并入哪一条总上界；
+- 哪些地方已经超出“库自身复杂度保证”的边界，进入用户 handler / 用户输出规模的问题域。
+
+这里的“覆盖”特指：
+
+1. `parseStructural(...)` / `parseRichText(...)` 正常入口；
+2. 使用当前实现里的 structural + render 管线；
+3. 不把**用户自定义 handler 函数体内部**的复杂度算进“库自身 Θ(n)”保证。
+
+#### 结构解析器：主 `while` 循环顶层分支覆盖
+
+| 顶层分支 | 触发位置 | 单次成本 | 总成本如何并入上界 |
+|---|---|---|---|
+| `tryFinalizeFrameAtEof(frame)` | 每轮循环开头 | 正常完成时 O(1)；EOF malformed replay 时见后文 E3 | 正常完成并入 O(帧数)；`1.4.4` 后 EOF replay 额外成本并入 `T_recovery-extra = O(n)` |
+| `findNextBoundaryChar(...)` fast skip | 非边界文本 run | 单次 O(run length) | 所有 run 长度总和 ≤ `n`，并入源码消费总量 O(n) |
+| `readEscapedForFrame(...)` | 命中转义 | 未命中 O(1)；命中时 O(escape 序列长度) | 所有命中序列互不重叠，并入源码消费 / escape 总量 O(n) |
+| `tryConsumeInlineCloseAtCursor(...)` | inline 帧 close 位点 | 同位点判定 O(1)，raw/block close 搜索另计 | C1/C2/C5 并入主循环 O(n)；C3/C4 的 close 搜索并入辅助扫描 O(n) |
+| 非 inline 帧 `scanEndTagAt(...)=full` | 意外 close | O(1) | 并入主循环 O(n) |
+| `insideArgs && startsWith(tagDivider)` | 参数分隔符 | O(1) | 并入主循环 O(n) |
+| `tryConsumeTagOrTextAtCursor(...)` | 标签头 / 简写 / 文本总分发 | 取决于落入的子分支 | 子分支见下表；总量被拆到标签分发 O(n) + 辅助扫描 O(n) |
+| 防御性兜底 `appendBuf(...); i++` | 理论兜底 | O(1) | 并入主循环 O(n) |
+
+#### 结构解析器：`tryConsumeInlineCloseAtCursor(...)` 的子分支覆盖
+
+| 子分支 | 单次成本 | 总成本归宿 |
+|---|---|---|
+| C1 shorthand 正常关闭 | 同位点 ownership 判优 O(1) + close O(1) | 并入主循环 O(n) |
+| C1 shorthand `defer-parent` | 降级本身 O(已产出节点挂接数) | `1.4.4` 后并入 `T_defer-parent = O(n)` |
+| C2 full DSL inline close (`endTag`) | O(1) | 并入主循环 O(n) |
+| C3 raw form (`)%`) | `findRawClose` 单次线性扫描该 raw 内容窗口 | 所有 raw-close 搜索总量并入辅助扫描 O(n) |
+| C3 raw 未闭合退化 | 报错 O(1) + 文本回退 O(标签头跨度) | 并入辅助扫描 / 退化文本总量 O(n) |
+| C4 block form (`)*`) | `findBlockClose` 单次线性扫描该 block 窗口 | 所有 block-close 搜索总量并入辅助扫描 O(n) |
+| C4 block 未闭合退化 | 报错 O(1) + 文本回退 O(标签头跨度) | 并入辅助扫描 / 退化文本总量 O(n) |
+| C5 普通 `)` | O(1) | 并入主循环 O(n) |
+
+#### 结构解析器：`tryConsumeTagOrTextAtCursor(...)` / shorthand push / form dispatch 子分支覆盖
+
+| 子分支 | 单次成本 | 总成本归宿 |
+|---|---|---|
+| `readTagStartInfo(...)` 命中完整 DSL 标签头 | 标签名扫描 O(tag name length) | 所有标签头字符总量 ≤ n，故并入 O(n) |
+| inline 帧里的 `tryPushInlineChild(...)` | push 子帧 O(1)；不调用 `getTagCloserType` | 并入 O(帧数) ≤ O(n) |
+| `readInlineShorthandStart(...)` 命中简写头 | 标签名扫描 O(tag name length) | 同样并入标签头总量 O(n) |
+| `resolveShorthandOwnershipPush(...)` 的 owner 快判 | O(1) | 并入 `T_probe` / `T_recovery-extra = O(n)` |
+| `resolveShorthandOwnershipPush(...)` 的 forward probe | 单次 O(探测窗口长度) | 同一 `(frame, textEnd)` 窗口只建一次，摊还 O(n) |
+| `getTagCloserType(...)` / `getTagCloserTypeWithCache(...)` | 单次 O(该标签 args 窗口长度) | 只在 root / block 级形态判定触发，总量并入辅助扫描 O(n) |
+| `findTagArgClose(...)` 返回 null（H2） | 失败扫描 O(剩余窗口) + 标签头退化 | 在当前实现与 `1.4.4` 恢复路径下，并入辅助扫描 + 恢复额外成本 O(n) |
+| gating 拒绝 → `skipTagBoundary(...)` | O(tag boundary length) | 所有被跳过边界总长 ≤ n，并入 O(n) |
+| `depthLimit` 退化 | `skipTagBoundary(...)` O(tag boundary length) | 仍按边界总长并入 O(n) |
+| 普通文本 fallback | O(1) 或批量 O(run length) | 并入源码消费总量 O(n) |
+
+#### `1.4.4` 新补上的恢复路径分支覆盖
+
+这部分是前文新增最多、也是你点名要求必须补出来的地方。当前覆盖的恢复分支包括：
+
+| 恢复分支 | 当前实现 | 总成本归宿 |
+|---|---|---|
+| shorthand push 阶段 owner 冲突 | `resolveShorthandOwnershipPush(...)` 直接 `defer-parent` | O(1) 或 probe 摊还 O(n) |
+| shorthand close 位点 owner 冲突 | `resolveShorthandOwnershipClose(...)` + `downgradeInlineIntoParent(...)` | `T_defer-parent = O(n)` |
+| EOF 未闭合 inline/shorthand 链 | `buildMalformedInlineReplayPlan(...)` + `replayMalformedInlineChainAtEof(...)` | `T_replay-plan + T_eof-rescan = O(n)` |
+| 历史坏路径：逐帧重入同一 suffix | `1.4.4` 前存在 | 本文已单独分析其老行为 O(n²)、新行为 O(n) |
+
+#### 渲染器：`renderNodes(...)` 主循环分支覆盖
+
+| render 主循环分支 | 单次成本 | 总成本归宿 |
+|---|---|---|
+| 帧结束 `frame.index >= frame.nodes.length` | `flushTextBuf` + pop/resume；`flushTextBuf` 为 O(buffered text length) | 所有文本缓冲总长度只会 join 一次，并入输出文本总量 O(n) |
+| `consumeNextLB` 命中并 trim 前导换行 | O(被 trim 的前导换行长度)；典型为 O(1) | 所有被消费换行字符总量 ≤ 输出文本总长，故并入 O(n) |
+| `text` / `escape` / `separator` | `bufferText(...)` O(1) 摊还；escape 在 root mode 下 `readEscaped(...)` 为 O(raw length) | 所有 text-like 片段总长度并入 O(rendered text size) ≤ O(n)（库内部分） |
+| `inline` 节点 | `flushTextBuf` + push 子 render frame | 并入 O(节点数) ≤ O(n) |
+| `raw` 节点 | `flushTextBuf` + `renderRawNode(...)` | 见下表；总量并入 raw 内容总长 O(n) |
+| `block` 节点 | `flushTextBuf` + push 子 render frame | 并入 O(节点数) ≤ O(n) |
+
+#### 渲染器：节点分发函数分支覆盖
+
+| 函数 / 分支 | 单次成本 | 总成本归宿 |
+|---|---|---|
+| `renderInlineNode(...)`：`!supportsInlineForm(...)` → `degradeToSource(...)` | O(node source span length) | 在正常 `parseRichText` 管线里，多数非法 form 会更早被 structural gating 拦掉；剩余退化成本按退化 span 计入 O(n) |
+| `renderInlineNode(...)`：unknown tag passthrough | `materializeTextTokens(childTokens)` 一次 + `appendToken` | 每个同引用 `TextToken[]` 最多完整物化一次，故并入 O(total token materialization) |
+| `renderInlineNode(...)`：handler.inline / fallback | handler 调用本身不计入库内保证；库侧 `createToken` / `appendToken` 为 O(输出 token 草稿大小) | **库内部分**并入 O(rendered token count)；handler 函数体复杂度单独算 |
+| `renderRawNode(...)`：无 `handler.raw` → `degradeToSource(...)` | O(raw node source span length) | 按退化 span 并入 O(n) |
+| `renderRawNode(...)`：raw close 还原 | 单次 O(rawContent length)，惰性分配 `parts` | 所有 rawContent 总长度受源码总长约束，故并入 O(n) |
+| `renderRawNode(...)`：`normalizeBlockTagContent(...)` | O(rawContent length) | 并入 raw 内容总量 O(n) |
+| `renderBlockNode(...)`：无 `handler.block` → `degradeToSource(...)` | O(block node source span length) | 按退化 span 并入 O(n) |
+| `renderBlockNode(...)`：`trimBlockBoundaryTokens(...)` 快路径 | O(1) | 并入 O(number of block nodes) ≤ O(n) |
+| `renderBlockNode(...)`：`trimBlockBoundaryTokens(...)` 需要 clone | O(被修剪边界 token 子树大小) | 仅 clone 被修改的首尾 token，正常 parser 输出下并入总 token 大小 O(n) |
+| `bufferText(...)` / `flushTextBuf(...)` | push 为 O(1) 摊还；flush 为 O(buffer length) | 所有 buffer 最终只 join / merge 一次，并入文本输出总量 O(n) |
+| `mergeTextToken(...)` / `appendToken(...)` | O(1) 或合并相邻 text 的 O(1) | 并入 token 追加次数 O(n) |
+
+#### helper / materialize / degrade 分支的覆盖边界
+
+| helper 路径 | 本文是否覆盖 | 说明 |
+|---|---|---|
+| `materializeTextTokens(...)` | 覆盖 | 假设讨论的是**库自己生成并传递的 token 数组**；同引用数组最多完整物化一次 |
+| `degradeToSource(...)` | 覆盖，但有边界说明 | 对正常 `parseRichText` 管线，退化 span 的总量按 O(n) 计；如果用户手动构造高度重叠的外部树再喂给 render，这已超出正常 parser 保证 |
+| `trimBlockBoundaryTokens(...)` / `cloneToken(...)` | 覆盖 | 对正常 parser 输出，clone 只落在被 trim 的边界 token 子树上，总量并入 token 大小 |
+| `createToken(...)` | 只覆盖库侧包装成本 | draft 本身若由用户 handler 构造得过大，超出“库自身复杂度” |
+| 用户 `handler.inline/raw/block` 函数体 | **不覆盖** | 这是用户代码；如果 handler 自己做 O(m²) 工作，最终总时间当然也会超线性 |
+
+#### 结论：现在这页对“全部分支复杂度”的覆盖边界
+
+更精确地说，本文现在覆盖的是：
+
+1. **structural parser 自己的顶层分支与子分支**；
+2. **`1.4.4` ownership / EOF recovery 的新增与历史坏路径**；
+3. **render 主循环、节点分发、text buffer、raw/block trim/degrade/materialize 这些库内分支**；
+4. **但不把用户 handler 函数体内部复杂度伪装成库的 Θ(n) 保证。**
+
+因此，当前更准确的总表述应为：
+
+```text
+T_library-owned(parseRichText, n) = Θ(n)
+```
+
+其中 “library-owned” 明确排除了用户 handler 自己写出来的额外工作；
+在这个限定下，当前实现的 structural / render / recovery / helper 分支都已经被纳入本文复杂度覆盖。
+
+## 从分支覆盖矩阵到总公式：复杂度到底怎么推出来
+
+如果只写“上面这些分支各自都是 O(n)，所以总和还是 O(n)”其实是不够严的。真正需要补的是：**哪些量在加总、这些量为什么不会重复失控、`1.4.4` 之前的坏路径为什么会把其中一个量炸成平方，而 `1.4.4` 之后又是怎么把它重新压回线性的。**
+
+下面把库内工作拆成几组可求和的成本项。设输入源码长度为 `n = |source|`。
+
+### 记号：把 structural 阶段拆成可累加的成本项
+
+记：
+
+- `N_iter`：`while (stack.length > 0)` 主循环总迭代次数；
+- `B_skip`：`findNextBoundaryChar(...)` 推进掉的普通文本总字节数；
+- `B_escape`：按 escape / literal-text 分支被消费的总字节数；
+- `B_head`：tag head / end tag / separator / shorthand 头部识别时扫描到的总字节数；
+- `B_close`：`raw` / `block` close finder 扫描到的总字节数；
+- `B_probe`：ownership 判定、ancestor owner 比较、close 归属 probe 触达的总字节数；
+- `B_replay`：EOF malformed-inline recovery 中 replay / downgrade / attach child 涉及的总字节数；
+- `N_frame`：parse frame 的创建/弹出/父子连接总次数。
+
+那么 structural 阶段可先写成：
+
+```text
+T_structural(n)
+  = c0·N_iter
+  + c1·B_skip
+  + c2·B_escape
+  + c3·B_head
+  + c4·B_close
+  + c5·B_probe
+  + c6·B_replay
+  + c7·N_frame
+```
+
+关键不是把式子写出来，而是要证明这些项各自都不会在“同一段源码上反复失控重扫”。
+
+### 第一层推导：为什么 `B_skip + B_escape + B_head + B_close` 不会超过线性级别
+
+#### `B_skip <= n`
+
+`findNextBoundaryChar(...)` 负责把当前 frame 中连续的普通文本一口气跳过。不同迭代跳过的区间在源码坐标上互不重叠，因此：
+
+```text
+B_skip = Σ length(skipped_run_i) <= n
+```
+
+#### `B_escape <= n`
+
+escape 分支要么把 `escapeChar + nextChar` 当作一对消费掉，要么把当前字符按普通文本消费。无论哪种情况，`frame.i` 都前进，而且已消费的源码字节不会在同一 frame 上被 escape 分支重新消费，因此：
+
+```text
+B_escape = Σ length(escape_chunk_i) <= n
+```
+
+#### `B_head = O(n)`
+
+`B_head` 看上去最容易被质疑，因为它包含 tag head、end tag、separator、shorthand 这些“看起来会反复试探”的路径。但这里真正能求和的是：
+
+1. 成功识别的头部，本来就只对应源码里真实存在的某一段头部；
+2. 失败识别的头部，在当前实现里失败后要么立即退化成 text，要么推动 `frame.i` 越过当前决策点，不会无限停在同一个 head 起点上反复完整重扫；
+3. shorthand ownership 在 `1.4.4` 后拆成 push / close 两个方向，probe 不再通过“旧式逐帧重入”重复把同一串 tail 交给上层 frame 重新完整判一次。
+
+因此可把 `B_head` 理解为若干 head-scan 的总和，而每个 head 起点只会触发常数次有限长度扫描：
+
+```text
+B_head = Σ length(head_scan_i) = O(n)
+```
+
+#### `B_close = O(n)`
+
+`raw` / `block` close 搜索的证明方式和普通“每字符最多被某类 finder 吃进常数次”一样：
+
+- 某段源码一旦作为某个 frame 的 close-search 扫过并确定归属，frame 就会推进或关闭；
+- 同一段源码不会在当前实现中被无界次地重新作为新的 close-search 区间完整回扫；
+- `1.4.4` 把 malformed shorthand / EOF replay 的坏路径切掉后，也不再发生“每掉一层 frame 就把同一尾部 close-search 再做一整轮”的情况。
+
+因此：
+
+```text
+B_close = Σ length(close_scan_i) = O(n)
+```
+
+### 第二层推导：`1.4.4` 之前为什么会冒出平方项
+
+真正制造平方项的不是主循环本身，而是**历史上的 malformed shorthand / EOF recovery 会把同一条剩余尾部按“逐帧重入”的方式反复重新判定 ownership 与 close。**
+
+设一条坏样本链上有 `m` 个需要在 EOF 时回退/降级的嵌套 shorthand frame。旧路径可抽象成：
+
+- 第 1 次回退时，重新检查长度约为 `m` 的剩余尾部；
+- 第 2 次回退时，又对长度约为 `m-1` 的尾部做一次近似同类检查；
+- ...
+- 第 `m` 次回退时，再检查长度约为 `1` 的尾部。
+
+于是旧行为中的额外恢复开销可写成：
+
+```text
+T_old-recovery(m)
+  = Θ(m) + Θ(m-1) + ... + Θ(1)
+  = Σ_{k=1..m} Θ(k)
+  = Θ(m²)
+```
+
+如果把 `m` 看成与输入规模同阶的坏样本深度，那么这条恢复支路就会把总体上界从线性拖到平方。
+
+### 第三层推导：`1.4.4` 之后为什么 `B_probe + B_replay` 又回到线性
+
+`1.4.4` 的关键不是“常数优化”，而是把平方来源拆掉：
+
+1. `ancestorEndTagOwnerIndex` 让 ownership 恢复不必每次重新从整条 ancestor 链做历史式重入；
+2. `resolveShorthandOwnershipPush(...)` 与 `resolveShorthandOwnershipClose(...)` 分拆后，push / close 的 probe 方向被固定，避免一条尾部在多个 frame 间来回完整重判；
+3. `buildMalformedInlineReplayPlan(...)` + `replayMalformedInlineChainAtEof(...)` 不再把整段子树“回卷成源码再从父 frame 全量重跑”；
+4. `downgradeInlineIntoParent(...)` 只 replay 必需的 tag head，把已解析 children 直接接回 parent，并把 `parent.i` 推到 `nextParentI`，因此恢复成本与**真实被 replay 的头部长度 + attach 次数**成正比，而不与“还剩多少层 frame 可重入”相乘。
+
+因此新实现中的恢复项更接近：
+
+```text
+T_new-recovery(m)
+  = Θ(number_of_frames)
+  + Θ(total_replayed_head_bytes)
+  + Θ(total_child_attach_ops)
+```
+
+而这三项都只对每个 frame / 每段 replay 头部 / 每个 child attachment 计一次，所以可合并进：
+
+```text
+B_probe + B_replay = O(n)
+```
+
+更直白地写，就是：
+
+```text
+T_new-recovery(m) = Σ Θ(1) + Σ replay_bytes_i + Σ attach_i = O(m) <= O(n)
+```
+
+这就是“`1.4.4` 命中的那条 N² 路径为什么旧行为是平方、新行为重新回到线性”的公式化来源。
+
+### 第四层推导：把 structural 总式闭合
+
+把上面几项收束起来：
+
+```text
+T_structural(n)
+  = c0·N_iter
+  + c1·B_skip
+  + c2·B_escape
+  + c3·B_head
+  + c4·B_close
+  + c5·B_probe
+  + c6·B_replay
+  + c7·N_frame
+```
+
+而我们已经有：
+
+```text
+N_iter  = O(n)
+B_skip  <= n
+B_escape <= n
+B_head  = O(n)
+B_close = O(n)
+B_probe = O(n)
+B_replay = O(n)
+N_frame = O(n)
+```
+
+于是存在常数 `C_s > 0`，使得：
+
+```text
+T_structural(n) <= C_s·n
+```
+
+再加上 structural 至少要读过输入中的边界相关字符、至少要完成与节点/frame 数同阶的基础工作，因此下界不是 `o(n)`，可写成：
+
+```text
+T_structural(n) = Θ(n)
+```
+
+### render 阶段也要单独推公式，而不是一句“也是线性”带过
+
+设：
+
+- `N_render_iter`：render 显式栈主循环迭代次数；
+- `B_textbuf`：`bufferText(...)` / `flushTextBuf(...)` 触达的 text-like 总字节数；
+- `B_raw_unescape`：`renderRawNode(...)` 中 unescape raw content 时扫描到的总字节数；
+- `B_materialize`：unknown tag passthrough / degrade 路径里被 materialize 成 `TextToken[]` 的总 token/字节量；
+- `B_trim`：`trimBlockBoundaryTokens(...)` 等 trim helper 处理的总 token/字节量；
+- `N_dispatch`：inline/raw/block/text/comment 节点分发总次数；
+- `T_user-handlers`：用户 handler 函数体内部自己做的额外工作。
+
+则 render 侧可写成：
+
+```text
+T_render(n)
+  = d0·N_render_iter
+  + d1·B_textbuf
+  + d2·B_raw_unescape
+  + d3·B_materialize
+  + d4·B_trim
+  + d5·N_dispatch
+  + T_user-handlers
+```
+
+这里必须把库内工作与用户 handler 体内工作分开，否则“Θ(n)”会被偷换概念。
+
+#### 为什么库内这些项仍然可线性求和
+
+1. `N_render_iter = O(number_of_nodes) = O(n)`：每个 structural node 只会被压栈/弹栈并分发有限次；
+2. `B_textbuf = O(n)`：text-like 内容进入 buffer、flush 成 token，不会无界次重复拼接同一段源码对应的库内文本；
+3. `B_raw_unescape = O(n)`：`renderRawNode(...)` 对 raw content 的 unescape 是单次顺扫，lazy `parts` 分配只影响常数；
+4. `B_materialize = O(n)`：`materializeTextTokens(...)` 对同一 `TextToken[]` 的完全 materialization 只发生有限次；当前实现用“已 materialized 集合”避免对同一个数组对象反复完整展开；
+5. `B_trim = O(n)`：trim 处理的只是 block 边界 token，累计规模受库内 token 总量约束。
+
+于是，在**只统计 library-owned work** 时，有：
+
+```text
+T_render, library-owned(n)
+  = d0·N_render_iter
+  + d1·B_textbuf
+  + d2·B_raw_unescape
+  + d3·B_materialize
+  + d4·B_trim
+  + d5·N_dispatch
+  <= C_r·n
+```
+
+从而：
+
+```text
+T_render, library-owned(n) = O(n)
+```
+
+而 render 至少也要遍历节点/输出 token 的线性规模部分，因此在库内输出规模与输入同阶这一正常前提下，可写成：
+
+```text
+T_render, library-owned(n) = Θ(n)
+```
+
+### 最后把 `parseStructural` 与 `parseRichText` 合起来
+
+因此真正完整、而不是口号式的总公式应写成：
+
+```text
+T_parseStructural(n) = T_structural(n) = Θ(n)
+```
+
+```text
+T_parseRichText, library-owned(n)
+  = T_structural(n) + T_render, library-owned(n)
+  = Θ(n) + Θ(n)
+  = Θ(n)
+```
+
+如果把用户 handler 自己的复杂逻辑也算进去，则更准确的写法只能是：
+
+```text
+T_parseRichText(total)
+  = Θ(n) + T_user-handlers
+```
+
+这也是为什么本文必须不断强调 **library-owned Θ(n)**：
+不是为了回避问题，而是为了把“库保证的线性部分”和“调用方自己追加的复杂度”严格拆开。
+
 ---
 
 ## 形式化上界

@@ -515,6 +515,396 @@ cache). This does **not** reintroduce O(n²) because:
   `findBlockClose` call, the scan pointer still advances monotonically and does not reintroduce
   per-level backtracking rescans, so the total work of that call remains O(n).
 
+
+### Branch-coverage matrix: which branch complexities are actually covered here
+
+Your objection is correct: saying “the main loop is Θ(n)” is not the same as saying “every
+library-owned branch in the current implementation has already been accounted for”.
+This section makes that explicit, function by function:
+
+- where the branch is triggered,
+- what its local one-hit cost is,
+- which global bound absorbs it,
+- and where the analysis stops because we would otherwise be counting **user handler code** rather
+  than library-owned control flow.
+
+Here “covered” means specifically:
+
+1. the normal `parseStructural(...)` / `parseRichText(...)` entry paths,
+2. the current structural + render implementation shipped by the library,
+3. excluding the internal complexity of user-provided handler callback bodies.
+
+#### Structural parser: top-level `while`-loop branch coverage
+
+| Top-level branch | Trigger point | Local one-hit cost | Where it is absorbed |
+|---|---|---|---|
+| `tryFinalizeFrameAtEof(frame)` | start of each loop iteration | O(1) on normal completion; malformed EOF replay handled separately below | normal completion folds into O(number of frames); post-`1.4.4` EOF replay folds into `T_recovery-extra = O(n)` |
+| `findNextBoundaryChar(...)` fast skip | non-boundary text run | O(run length) for one skip | the sum of all skipped run lengths is ≤ `n`, so it folds into source-consumption O(n) |
+| `readEscapedForFrame(...)` | escape attempt | O(1) on miss; O(escape-sequence length) on hit | escape spans are disjoint and fold into total source/escape consumption O(n) |
+| `tryConsumeInlineCloseAtCursor(...)` | inline-frame close site | O(1) same-cursor arbitration; raw/block close search accounted separately | C1/C2/C5 fold into main-loop O(n); C3/C4 close searches fold into auxiliary scans O(n) |
+| non-inline `scanEndTagAt(...)=full` | unexpected close | O(1) | folds into main-loop O(n) |
+| `insideArgs && startsWith(tagDivider)` | arg separator | O(1) | folds into main-loop O(n) |
+| `tryConsumeTagOrTextAtCursor(...)` | full tag / shorthand / text dispatch | depends on its sub-branch | sub-branches are split below into tag-dispatch O(n) + helper-scan O(n) |
+| defensive fallback `appendBuf(...); i++` | theoretical safety net | O(1) | folds into main-loop O(n) |
+
+#### Structural parser: sub-branch coverage inside `tryConsumeInlineCloseAtCursor(...)`
+
+| Sub-branch | Local cost | Global absorption |
+|---|---|---|
+| C1 shorthand normal close | O(1) same-cursor ownership check + O(1) close | folds into main-loop O(n) |
+| C1 shorthand `defer-parent` | O(number of already produced child nodes attached upward) | post-`1.4.4` folds into `T_defer-parent = O(n)` |
+| C2 full DSL inline close (`endTag`) | O(1) | folds into main-loop O(n) |
+| C3 raw form (`)%`) | one linear scan of that raw-content window via `findRawClose` | all raw-close searches fold into auxiliary scans O(n) |
+| C3 raw-unclosed degradation | O(1) error + O(tag-head span) source fallback | folds into auxiliary scanning / degraded-source total O(n) |
+| C4 block form (`)*`) | one linear scan of that block window via `findBlockClose` | all block-close searches fold into auxiliary scans O(n) |
+| C4 block-unclosed degradation | O(1) error + O(tag-head span) source fallback | folds into auxiliary scanning / degraded-source total O(n) |
+| C5 ordinary `)` | O(1) | folds into main-loop O(n) |
+
+#### Structural parser: sub-branch coverage inside tag/text dispatch and shorthand push
+
+| Sub-branch | Local cost | Global absorption |
+|---|---|---|
+| `readTagStartInfo(...)` recognizes a full DSL head | O(tag-name length) | total tag-head character volume is ≤ n, so this folds into O(n) |
+| inline-frame `tryPushInlineChild(...)` | O(1) push; does not call `getTagCloserType` | folds into O(number of frames) ≤ O(n) |
+| `readInlineShorthandStart(...)` recognizes a shorthand head | O(tag-name length) | folds into total tag-head volume O(n) |
+| `resolveShorthandOwnershipPush(...)` owner fast-path | O(1) | folds into `T_probe` / `T_recovery-extra = O(n)` |
+| `resolveShorthandOwnershipPush(...)` forward probe | O(probe-window length) per first build | each `(frame, textEnd)` window is built once, so total cost is amortized O(n) |
+| `getTagCloserType(...)` / `getTagCloserTypeWithCache(...)` | O(length of that tag's arg window) | only root/block-level form classification triggers it, so total folds into auxiliary scans O(n) |
+| `findTagArgClose(...)` returns null (H2) | failed scan O(remaining window) + tag-head degradation | under the current `1.4.4` recovery model this folds into auxiliary scans + recovery-extra O(n) |
+| gating rejection → `skipTagBoundary(...)` | O(tag-boundary length) | total skipped boundary length is ≤ n, so this folds into O(n) |
+| `depthLimit` degradation | O(tag-boundary length) via `skipTagBoundary(...)` | still absorbed by total boundary length O(n) |
+| ordinary text fallback | O(1) or batch O(run length) | folds into source consumption O(n) |
+
+#### Post-`1.4.4` recovery-branch coverage
+
+This is the part you explicitly asked to be filled in rather than waved away.
+The currently covered recovery branches are:
+
+| Recovery branch | Current implementation | Global absorption |
+|---|---|---|
+| shorthand push-time owner conflict | `resolveShorthandOwnershipPush(...)` can reject immediately | O(1), or amortized probe O(n) |
+| shorthand close-site owner conflict | `resolveShorthandOwnershipClose(...)` + `downgradeInlineIntoParent(...)` | `T_defer-parent = O(n)` |
+| EOF malformed inline / shorthand chain | `buildMalformedInlineReplayPlan(...)` + `replayMalformedInlineChainAtEof(...)` | `T_replay-plan + T_eof-rescan = O(n)` |
+| historical bad path: frame-by-frame re-entry on the same suffix | existed before `1.4.4` | explicitly analyzed here as old O(n^2), new O(n) |
+
+#### Renderer: `renderNodes(...)` main-loop branch coverage
+
+| Render-loop branch | Local cost | Global absorption |
+|---|---|---|
+| frame end `frame.index >= frame.nodes.length` | `flushTextBuf` + pop/resume; `flushTextBuf` is O(buffered text length) | every buffered text segment is joined/merged once, so this folds into output-text volume O(n) |
+| `consumeNextLB` trims leading line break | O(trimmed newline length), typically O(1) | total trimmed line-break length is bounded by rendered text length, so O(n) |
+| `text` / `escape` / `separator` | `bufferText(...)` amortized O(1); root-mode `readEscaped(...)` is O(raw escape length) | total text-like output volume folds into O(rendered text size) ≤ O(n) on the library-owned side |
+| `inline` node | `flushTextBuf` + push child render frame | folds into O(number of nodes) ≤ O(n) |
+| `raw` node | `flushTextBuf` + `renderRawNode(...)` | see next table; total raw-content work folds into O(n) |
+| `block` node | `flushTextBuf` + push child render frame | folds into O(number of nodes) ≤ O(n) |
+
+#### Renderer: node-dispatch branch coverage
+
+| Function / branch | Local cost | Global absorption |
+|---|---|---|
+| `renderInlineNode(...)`: `!supportsInlineForm(...)` → `degradeToSource(...)` | O(node source-span length) | in the normal `parseRichText` pipeline many illegal forms are already filtered by structural gating; remaining degradation cost is charged to degraded source span and kept inside O(n) |
+| `renderInlineNode(...)`: unknown-tag passthrough | one `materializeTextTokens(childTokens)` + `appendToken` loop | each identical `TextToken[]` object is fully materialized at most once, so this folds into O(total token materialization) |
+| `renderInlineNode(...)`: `handler.inline` / fallback | handler call itself is outside the library guarantee; library-side `createToken` / `appendToken` is O(size of produced token draft) | **library-owned part** folds into O(rendered token count); user handler-body work is separate |
+| `renderRawNode(...)`: no `handler.raw` → `degradeToSource(...)` | O(raw-node source span) | charged to degraded source span, folding into O(n) |
+| `renderRawNode(...)`: escaped raw-close restoration | O(rawContent length) with lazy `parts` allocation | total rawContent length is bounded by source length, so O(n) |
+| `renderRawNode(...)`: `normalizeBlockTagContent(...)` | O(rawContent length) | folds into raw-content total O(n) |
+| `renderBlockNode(...)`: no `handler.block` → `degradeToSource(...)` | O(block-node source span) | charged to degraded source span, folding into O(n) |
+| `renderBlockNode(...)`: fast path in `trimBlockBoundaryTokens(...)` | O(1) | folds into O(number of block nodes) ≤ O(n) |
+| `renderBlockNode(...)`: trimming path with `cloneToken(...)` | O(size of the trimmed edge-token subtree) | only modified edge tokens are cloned; for normal parser output the total folds into overall token size O(n) |
+| `bufferText(...)` / `flushTextBuf(...)` | O(1) amortized per push; O(buffer length) per flush | every buffered segment is joined/merged once, so total cost folds into text-output volume O(n) |
+| `mergeTextToken(...)` / `appendToken(...)` | O(1), including adjacent-text merge | folds into token-append count O(n) |
+
+#### Helper / materialization / degradation branches and the coverage boundary
+
+| Helper path | Covered here? | Boundary note |
+|---|---|---|
+| `materializeTextTokens(...)` | yes | analysis assumes library-generated token arrays; the same array object is fully materialized at most once |
+| `degradeToSource(...)` | yes, with boundary note | for the normal `parseRichText` pipeline, degraded span total is charged as O(n); if a user manually feeds render a highly overlapping external tree, that is outside the normal parser guarantee |
+| `trimBlockBoundaryTokens(...)` / `cloneToken(...)` | yes | under normal parser output, cloning touches only trimmed edge-token subtrees and folds into total token size |
+| `createToken(...)` | only the library-side wrapper cost | if a user handler constructs a huge draft object, that additional construction cost is not the library's own complexity |
+| user `handler.inline/raw/block` bodies | **not covered** | user code can itself do O(m^2) work, which obviously exceeds the library-owned Θ(n) guarantee |
+
+#### Conclusion: what “full branch coverage” means after this addition
+
+The more precise statement is now:
+
+1. **structural top-level branches and their sub-branches are covered**, not only the headline main loop;
+2. **the `1.4.4` ownership / EOF recovery path is covered in both old and new form**;
+3. **render-loop, node-dispatch, text-buffer, raw/block trim/degrade/materialization branches are covered on the library-owned side**;
+4. **user handler bodies are explicitly excluded rather than smuggled into the library's Θ(n) claim.**
+
+So the accurate umbrella statement becomes:
+
+```text
+T_library-owned(parseRichText, n) = Θ(n)
+```
+
+where “library-owned” explicitly excludes extra work performed inside user-provided handlers.
+Under that scope, the current structural / render / recovery / helper branches are now all brought
+under the complexity coverage of this page.
+
+## From the branch matrix to the total formula: how the complexity is actually derived
+
+It is not rigorous enough to say only: “each branch above is O(n), therefore the sum is still O(n).”
+What must be made explicit is **which quantities are being summed, why those quantities do not explode by rescanning the same suffix without bound, why the historical `1.4.4`-discovered path produced a quadratic term, and why the current implementation collapses that term back to linear.**
+
+So we split the library-owned work into additive cost families. Let the source length be `n = |source|`.
+
+### Notation: decompose the structural phase into summable cost terms
+
+Let:
+
+- `N_iter`: total iterations of the top-level `while (stack.length > 0)` loop;
+- `B_skip`: total bytes skipped by `findNextBoundaryChar(...)` over ordinary text runs;
+- `B_escape`: total bytes consumed by escape / literal-text branches;
+- `B_head`: total bytes scanned by tag-head / end-tag / separator / shorthand-head recognition;
+- `B_close`: total bytes scanned by `raw` / `block` close finders;
+- `B_probe`: total bytes touched by ownership checks, ancestor-owner comparisons, and close-ownership probes;
+- `B_replay`: total bytes/work involved in EOF malformed-inline replay / downgrade / child attachment;
+- `N_frame`: total parse-frame creation / pop / parent-child attachment operations.
+
+Then the structural phase can first be written as:
+
+```text
+T_structural(n)
+  = c0·N_iter
+  + c1·B_skip
+  + c2·B_escape
+  + c3·B_head
+  + c4·B_close
+  + c5·B_probe
+  + c6·B_replay
+  + c7·N_frame
+```
+
+Writing the formula is the easy part. The real proof obligation is to show that none of these terms can grow by repeatedly rescanning the same source region without bound.
+
+### First derivation layer: why `B_skip + B_escape + B_head + B_close` stays linear
+
+#### `B_skip <= n`
+
+`findNextBoundaryChar(...)` advances across maximal ordinary-text runs. Different loop iterations skip disjoint source intervals, so:
+
+```text
+B_skip = Σ length(skipped_run_i) <= n
+```
+
+#### `B_escape <= n`
+
+The escape branch either consumes `escapeChar + nextChar` as a pair or consumes the current byte as literal text. In either case `frame.i` moves forward, and bytes already consumed by the escape path are not re-consumed by that same escape path on the same frame. Hence:
+
+```text
+B_escape = Σ length(escape_chunk_i) <= n
+```
+
+#### `B_head = O(n)`
+
+`B_head` is the term that most often triggers skepticism because tag-head, end-tag, separator, and shorthand recognition can look like repeated speculative probing. The summable invariant is:
+
+1. successful head recognition corresponds to a real finite head interval in the source;
+2. failed recognition in the current implementation either degrades immediately to text or advances `frame.i` past the current decision point, rather than staying pinned at the same head start and repeating an unbounded full scan;
+3. after `1.4.4`, shorthand ownership is split into push and close directions, so the same tail is no longer re-judged through the historical frame-by-frame re-entry pattern.
+
+Therefore `B_head` can be treated as the sum of finitely many head scans, with each head start triggering only constant-many bounded scans:
+
+```text
+B_head = Σ length(head_scan_i) = O(n)
+```
+
+#### `B_close = O(n)`
+
+The close-finder argument is the usual “each byte is charged to this scanner family only constant-many times” proof:
+
+- once a source region is scanned as part of a given frame's close search and ownership is resolved, the frame advances or closes;
+- the same region is not reintroduced in the current implementation as an unbounded number of fresh full close-search intervals;
+- after the `1.4.4` repair of the malformed shorthand / EOF replay path, we no longer get “drop one frame, then run a whole new close search across the same suffix again” behavior.
+
+So:
+
+```text
+B_close = Σ length(close_scan_i) = O(n)
+```
+
+### Second derivation layer: why the historical path produced a quadratic term before `1.4.4`
+
+The quadratic term did not come from the mere existence of the main loop. It came from the **historical malformed-shorthand / EOF-recovery path that repeatedly re-entered the same remaining suffix frame by frame, redoing ownership and close classification.**
+
+Let a toxic sample contain a malformed shorthand chain of depth `m` that must be downgraded or recovered at EOF. The old path can be abstracted as:
+
+- the first fallback rechecks a remaining suffix of size about `m`;
+- the second fallback rechecks a suffix of size about `m-1`;
+- ...
+- the last fallback rechecks a suffix of size about `1`.
+
+Then the extra recovery cost of the old behavior is:
+
+```text
+T_old-recovery(m)
+  = Θ(m) + Θ(m-1) + ... + Θ(1)
+  = Σ_{k=1..m} Θ(k)
+  = Θ(m²)
+```
+
+If `m` scales with input size, that single recovery branch is enough to destroy the linear upper bound.
+
+### Third derivation layer: why `B_probe + B_replay` is linear again after `1.4.4`
+
+`1.4.4` is not merely a constant-factor cleanup. It removes the mechanism that generated the square term:
+
+1. `ancestorEndTagOwnerIndex` means ownership recovery no longer needs historical-style full re-entry through the whole ancestor chain on each step;
+2. splitting shorthand ownership into `resolveShorthandOwnershipPush(...)` and `resolveShorthandOwnershipClose(...)` fixes the probe direction, so one tail is no longer bounced between frames for repeated full reclassification;
+3. `buildMalformedInlineReplayPlan(...)` + `replayMalformedInlineChainAtEof(...)` stop turning the whole subtree back into source and rerunning the parent frame over it from scratch;
+4. `downgradeInlineIntoParent(...)` replays only the necessary tag head, preserves already parsed children, and moves `parent.i` to `nextParentI`, so recovery cost is proportional to **actual replayed head bytes + child attachment count**, not multiplied by “how many frames remain available for re-entry.”
+
+So the new recovery term looks like:
+
+```text
+T_new-recovery(m)
+  = Θ(number_of_frames)
+  + Θ(total_replayed_head_bytes)
+  + Θ(total_child_attach_ops)
+```
+
+Each frame, replayed head segment, and child attachment is charged only once in that accounting, so they can be absorbed into:
+
+```text
+B_probe + B_replay = O(n)
+```
+
+In an even more explicit summation form:
+
+```text
+T_new-recovery(m) = Σ Θ(1) + Σ replay_bytes_i + Σ attach_i = O(m) <= O(n)
+```
+
+That is the formal source of the statement “the `1.4.4`-identified N² path was quadratic before, but is linear again now.”
+
+### Fourth derivation layer: close the structural formula
+
+Collecting the previous bounds gives:
+
+```text
+T_structural(n)
+  = c0·N_iter
+  + c1·B_skip
+  + c2·B_escape
+  + c3·B_head
+  + c4·B_close
+  + c5·B_probe
+  + c6·B_replay
+  + c7·N_frame
+```
+
+with:
+
+```text
+N_iter  = O(n)
+B_skip  <= n
+B_escape <= n
+B_head  = O(n)
+B_close = O(n)
+B_probe = O(n)
+B_replay = O(n)
+N_frame = O(n)
+```
+
+Therefore there exists a constant `C_s > 0` such that:
+
+```text
+T_structural(n) <= C_s·n
+```
+
+And structural parsing is not `o(n)` either, because it must at least inspect the input's boundary-relevant characters and perform node/frame work proportional to the parse it constructs. So:
+
+```text
+T_structural(n) = Θ(n)
+```
+
+### The render phase also needs its own formula instead of “render is linear too”
+
+Let:
+
+- `N_render_iter`: iterations of the explicit render-stack main loop;
+- `B_textbuf`: total text-like bytes touched by `bufferText(...)` / `flushTextBuf(...)`;
+- `B_raw_unescape`: total bytes scanned while unescaping raw content inside `renderRawNode(...)`;
+- `B_materialize`: total token/byte volume materialized into `TextToken[]` on unknown-tag passthrough / degrade paths;
+- `B_trim`: total token/byte volume handled by trim helpers such as `trimBlockBoundaryTokens(...)`;
+- `N_dispatch`: total inline/raw/block/text/comment dispatch operations;
+- `T_user-handlers`: extra work performed inside user-supplied handler bodies.
+
+Then the render side can be written as:
+
+```text
+T_render(n)
+  = d0·N_render_iter
+  + d1·B_textbuf
+  + d2·B_raw_unescape
+  + d3·B_materialize
+  + d4·B_trim
+  + d5·N_dispatch
+  + T_user-handlers
+```
+
+The separation between library-owned work and user-handler work is essential; otherwise the claimed `Θ(n)` silently changes meaning.
+
+#### Why the library-owned render terms are still linearly summable
+
+1. `N_render_iter = O(number_of_nodes) = O(n)`: each structural node is pushed, popped, and dispatched only finitely many times;
+2. `B_textbuf = O(n)`: text-like content enters the buffer and is flushed into tokens without unbounded repeated concatenation of the same library-owned text segment;
+3. `B_raw_unescape = O(n)`: `renderRawNode(...)` performs a single forward scan over raw content, and lazy `parts` allocation changes only constants;
+4. `B_materialize = O(n)`: full materialization of the same `TextToken[]` object happens only finitely many times; the current implementation tracks already-materialized arrays to avoid repeated full expansion of the same array object;
+5. `B_trim = O(n)`: trim helpers touch only boundary token regions, and the cumulative size of those regions is bounded by total library-owned token volume.
+
+Hence, when we count **library-owned work only**, we get:
+
+```text
+T_render, library-owned(n)
+  = d0·N_render_iter
+  + d1·B_textbuf
+  + d2·B_raw_unescape
+  + d3·B_materialize
+  + d4·B_trim
+  + d5·N_dispatch
+  <= C_r·n
+```
+
+so:
+
+```text
+T_render, library-owned(n) = O(n)
+```
+
+And because render must still traverse a linear-size portion of nodes/output on the library-owned side, under the normal assumption that library-owned output volume is linear in input size, we also have:
+
+```text
+T_render, library-owned(n) = Θ(n)
+```
+
+### Finally combine `parseStructural` and `parseRichText`
+
+So the complete, non-slogan formula is:
+
+```text
+T_parseStructural(n) = T_structural(n) = Θ(n)
+```
+
+```text
+T_parseRichText, library-owned(n)
+  = T_structural(n) + T_render, library-owned(n)
+  = Θ(n) + Θ(n)
+  = Θ(n)
+```
+
+If user-handler complexity is included, the precise statement must instead be:
+
+```text
+T_parseRichText(total)
+  = Θ(n) + T_user-handlers
+```
+
+That is why this page keeps insisting on **library-owned Θ(n)**:
+not to dodge the hard part, but to separate the linear guarantee owned by the library from the extra complexity deliberately introduced by the caller.
+
 ---
 
 ## Formal upper bound
