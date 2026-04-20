@@ -23,7 +23,7 @@ T_parseRichText, library-owned(n) = Θ(n)
 如果把用户 handler 自己追加的工作也并入总时间，则本文不把它偷写成库的结论，而是明确写成：
 
 ```text
-T_parseRichText(total) = Θ(n) + T_user-handlers
+T_parseRichText,total(n) = Θ(n + T_user-handlers(n))
 ```
 
 ## 模型、输入规模、前提与证明边界
@@ -48,6 +48,7 @@ T_parseRichText(total) = Θ(n) + T_user-handlers
 - `B_skip`：`findNextBoundaryChar(...)` 推进掉的普通文本总字节数；
 - `B_escape`：按 escape / literal-text 分支被消费的总字节数；
 - `B_head`：tag head / end tag / separator / shorthand 头部识别时扫描到的总字节数；
+- `B_form`：`findTagArgClose(...)` 这类 form-classification 扫描到的总字节数；
 - `B_close`：`raw` / `block` close finder 扫描到的总字节数；
 - `B_probe`：ownership 判定、ancestor owner 比较、close 归属 probe 触达的总字节数；
 - `B_replay`：EOF malformed-inline recovery 中 replay / downgrade / attach child 涉及的总字节数；
@@ -61,15 +62,16 @@ T_structural(n)
   + c1·B_skip
   + c2·B_escape
   + c3·B_head
-  + c4·B_close
-  + c5·B_probe
-  + c6·B_replay
-  + c7·N_frame
+  + c4·B_form
+  + c5·B_close
+  + c6·B_probe
+  + c7·B_replay
+  + c8·N_frame
 ```
 
 关键不是把式子写出来，而是要证明这些项各自都不会在“同一段源码上反复失控重扫”。
 
-### 第一层推导：为什么 `B_skip + B_escape + B_head + B_close` 不会超过线性级别
+### 第一层推导：为什么 `B_skip + B_escape + B_head + B_form + B_close` 不会超过线性级别
 
 #### `B_skip <= n`
 
@@ -115,24 +117,40 @@ B_head <= C_head · n = O(n)
 B_head = Σ length(head_scan_i) = O(n)
 ```
 
+#### `B_form = O(n)`
+
+`B_form` 单独计 `findTagArgClose(...)` 这类 form-classification 扫描，而不再把它混进
+`B_close`。原因很简单：它的语义不是“寻找 raw/block 的关闭位点”，而是“对一个新出现的
+head 做一次 form 判定”。
+
+更精确地说，每次 `findTagArgClose(...)` 都绑定到“某个新 head 的判型”这一事件：
+
+1. 成功时，该 head 直接进入相应结构创建流程；
+2. 失败时，该 head 要么退化、要么使当前 frame 前进；
+3. 当前实现下，同一 frame 不会把同一起点无界次重新发起新的 form-classification window。
+
+因此：
+
+```text
+B_form = Σ length(form_scan_i) = O(n)
+```
+
 #### `B_close = O(n)`
 
 这里不能把所有扫描都笼统叫成“close-search”然后一句话带过。正文里真正要区分的是扫描族：
 
-1. **`findTagArgClose`**：用于对一个新出现的 tag 做一次 form 判定；它不是“inline 每层前扫关闭符”，而是“某个新 head 被遇到时，对其参数窗口做一次判型扫描”；
-2. **`findRawClose`**：用于 raw 内容窗口的关闭搜索；
-3. **`findBlockClose`**：用于 block 内容窗口的关闭搜索；其内部虽然维护 depth / nested-state，但对单次搜索窗口而言扫描指针仍单调前进；
-4. **shorthand ownership probe**：不并入 `B_close`，而并入 `B_probe`，避免把不同扫描族偷并成一个量。
+1. **`findRawClose`**：用于 raw 内容窗口的关闭搜索；
+2. **`findBlockClose`**：用于 block 内容窗口的关闭搜索；其内部虽然维护 depth / nested-state，但对单次搜索窗口而言扫描指针仍单调前进；
+3. **shorthand ownership probe**：不并入 `B_close`，而并入 `B_probe`，避免把不同扫描族偷并成一个量。
 
-**引理 C（close-scan family charging）.** 对 `findTagArgClose` / `findRawClose` / `findBlockClose` 这三类扫描，任一给定窗口都不会在同一父 frame 语境下被无界次重新发起完整搜索。
+**引理 C（close-scan family charging）.** 对 `findRawClose` / `findBlockClose` 这两类关闭扫描，任一给定窗口都不会在同一父 frame 语境下被无界次重新发起完整搜索。
 
 对应地：
 
 - 对一次成功或失败的 `findRawClose` 搜索，内部扫描指针在目标 raw 窗口上单调前进；搜索结束后，要么得到 close 并令父帧推进到 `nextI`，要么退化当前结构，不会在同一父 frame 下对同一 raw 窗口无界次重开完整搜索；
 - 对一次成功或失败的 `findBlockClose` 搜索，虽然内部会管理 block depth、跳过内层 raw / inline 区段，但该次调用内部的扫描指针在其检查窗口上仍单调前进；当前实现不会把同一 block 窗口在同一父 frame 下无界次重新发起完整搜索；
-- 对 `findTagArgClose` 而言，单次扫描绑定到“某个新 head 的 form 判定”这一事件；成功则创建相应结构，失败则退化或前进，因此不会把同一起点在同一 frame 上无界次重新作为新的 form-detection window 完整重扫。
 
-因此，`B_close` 的线性性不是“相信我它们都差不多”，而是“对每个扫描族，各自都满足窗口级单调前进 + 无无界重发”的 charging 条件。于是：
+因此，`B_close` 的线性性不是“相信我它们都差不多”，而是“对 raw/block close 这两类真正的 close finder，各自都满足窗口级单调前进 + 无无界重发”的 charging 条件。于是：
 
 因此：
 
@@ -183,10 +201,11 @@ T_structural(n)
   + c1·B_skip
   + c2·B_escape
   + c3·B_head
-  + c4·B_close
-  + c5·B_probe
-  + c6·B_replay
-  + c7·N_frame
+  + c4·B_form
+  + c5·B_close
+  + c6·B_probe
+  + c7·B_replay
+  + c8·N_frame
 ```
 
 而我们已经有：
@@ -196,6 +215,7 @@ N_iter  = O(n)
 B_skip  <= n
 B_escape <= n
 B_head  = O(n)
+B_form   = O(n)
 B_close = O(n)
 B_probe = O(n)
 B_replay = O(n)
@@ -224,7 +244,7 @@ T_structural(n) = Θ(n)
 - `B_materialize`：unknown tag passthrough / degrade 路径里被 materialize 成 `TextToken[]` 的总 token/字节量；
 - `B_trim`：`trimBlockBoundaryTokens(...)` 等 trim helper 处理的总 token/字节量；
 - `N_dispatch`：inline/raw/block/text/comment 节点分发总次数；
-- `T_user-handlers`：用户 handler 函数体内部自己做的额外工作。
+- `T_user-handlers(n)`：在长度为 `n` 的本次输入上，用户 handler 函数体内部自己做的额外工作。
 
 则 render 侧可写成：
 
@@ -236,7 +256,7 @@ T_render(n)
   + d3·B_materialize
   + d4·B_trim
   + d5·N_dispatch
-  + T_user-handlers
+  + T_user-handlers(n)
 ```
 
 这里必须把库内工作与用户 handler 体内工作分开，否则“Θ(n)”会被偷换概念。
@@ -292,8 +312,7 @@ T_parseRichText, library-owned(n)
 如果把用户 handler 自己的复杂逻辑也算进去，则更准确的写法只能是：
 
 ```text
-T_parseRichText(total)
-  = Θ(n) + T_user-handlers
+T_parseRichText,total(n) = Θ(n + T_user-handlers(n))
 ```
 
 这也是为什么本文必须不断强调 **library-owned Θ(n)**：
@@ -312,7 +331,7 @@ T_parseRichText(total)
 更具体地说，下文各组引理与前文记号的对应关系是：
 
 - **I₁ + 主循环迭代分析**：支撑 `N_iter = O(n)`，并支撑源码消费类项不会发生无界重叠；
-- **辅助扫描覆盖引理 + 分支级分析**：支撑 `B_head = O(n)` 与 `B_close = O(n)`；
+- **辅助扫描覆盖引理 + 分支级分析**：支撑 `B_form = O(n)` 与 `B_close = O(n)`，并与 `B_head = O(n)` 一起闭合 structural 扫描项；
 - **恢复开销引理**：支撑 `B_probe = O(n)` 与 `B_replay = O(n)`；
 - **render 侧的线性求和说明**：支撑 `T_render, library-owned(n) = O(n)`。
 
@@ -1782,6 +1801,61 @@ T ≈ α · n_chars + β · n_tags + γ · n_nodes + δ · depth_max
 全量解析每次调用都是 Θ(n)；增量解析的目标是让单次编辑的代价**尽量正比于变更区域**而非整个文档。
 本节给出形式化推导。
 
+### 主命题、证明边界与排除项
+
+这一节的证明对象固定为**调用时成本**，不是“所有后续懒操作都自动算进一次更新调用里”。
+
+**命题 U（单次增量更新调用）**
+
+```text
+T_updateIncremental-call(n) = O(n)
+```
+
+这里的 `T_updateIncremental-call(n)` 指一次 `updateIncremental(...)` 调用自身的最坏时间；
+它包含：
+
+1. `assertValidEdit(...)`
+2. fingerprint 比对
+3. `findDirtyRange(...)`
+4. `reparseDirtyWindowUntilStable(...)`
+5. `isSafeRightReuse(...)`
+6. `deferShiftZone(...)`
+7. 文档拼接与 `installLazyDocument(...)`
+8. 在增量路径真正提交后发生的 `cloneParseOptions(...)`
+
+它**不包含**两类额外工作：
+
+1. **延迟物化**：返回后的 `doc.tree` / `doc.zones` 首次读取触发的 lazy materialization；
+2. **增量 diff**：`session.applyEditWithDiff(...)` 在更新完成后追加的 diff 计算。
+
+**命题 S（session 调用）**
+
+```text
+T_session-applyEdit-call(n) = O(n)
+```
+
+因为 `createIncrementalSession(...).applyEdit(...)` 只是在 `updateIncrementalInternal(...)` 外层
+再包一层常数级策略门控、采样记录与 fallback 编排。
+
+### 证明主线
+
+这一节也沿用“**先给成本分解，再给支撑引理，最后闭合**”的写法。主线不是逐段流程描述，而是：
+
+```text
+T_edit-call
+  = T_validate
+  + T_fingerprint
+  + T_dirtyFind
+  + T_reparse
+  + T_probe
+  + T_shift
+  + T_assemble
+  + T_clone
+```
+
+后文各小节分别证明这些项的上界；闭合时再利用 `Δ <= n`、`Z <= n`、`Z_right <= Z <= n`，
+以及 `H` 对文档长度 `n` 不增长这一边界，得到最坏 `O(n)`。
+
 > 这里的线性保证先只覆盖 **增量更新本身**：
 >
 > - 单次 API：`updateIncremental(...)`
@@ -1800,6 +1874,8 @@ d_old   = edit.oldEndOffset - edit.startOffset   （被删除区间长度）
 Z       = 上一快照的 zone 总数
 z_dirty = 脏窗扩展后涉及的 zone 数
 H       = handler 数据总量 + syntax 字段 + allowForms 元素数（parseOptions 规模）
+Z_right = 右侧复用 zone 数
+W_probe = seam probe 重新解析窗口宽度
 ```
 
 下面依次分析 `updateIncrementalInternal(...)` 的每一步。

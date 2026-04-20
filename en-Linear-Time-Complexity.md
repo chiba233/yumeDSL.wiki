@@ -23,7 +23,7 @@ T_parseRichText, library-owned(n) = Θ(n)
 If user-supplied handler work is included in the total wall-clock time, this document does not silently relabel that work as a library theorem. The precise total formula is instead:
 
 ```text
-T_parseRichText(total) = Θ(n) + T_user-handlers
+T_parseRichText,total(n) = Θ(n + T_user-handlers(n))
 ```
 
 ## Model, input size, assumptions, and proof boundary
@@ -48,6 +48,7 @@ Let:
 - `B_skip`: total bytes skipped by `findNextBoundaryChar(...)` over ordinary text runs;
 - `B_escape`: total bytes consumed by escape / literal-text branches;
 - `B_head`: total bytes scanned by tag-head / end-tag / separator / shorthand-head recognition;
+- `B_form`: total bytes scanned by form-classification scans such as `findTagArgClose(...)`;
 - `B_close`: total bytes scanned by `raw` / `block` close finders;
 - `B_probe`: total bytes touched by ownership checks, ancestor-owner comparisons, and close-ownership probes;
 - `B_replay`: total bytes/work involved in EOF malformed-inline replay / downgrade / child attachment;
@@ -61,15 +62,16 @@ T_structural(n)
   + c1·B_skip
   + c2·B_escape
   + c3·B_head
-  + c4·B_close
-  + c5·B_probe
-  + c6·B_replay
-  + c7·N_frame
+  + c4·B_form
+  + c5·B_close
+  + c6·B_probe
+  + c7·B_replay
+  + c8·N_frame
 ```
 
 Writing the formula is the easy part. The real proof obligation is to show that none of these terms can grow by repeatedly rescanning the same source region without bound.
 
-### First derivation layer: why `B_skip + B_escape + B_head + B_close` stays linear
+### First derivation layer: why `B_skip + B_escape + B_head + B_form + B_close` stays linear
 
 #### `B_skip <= n`
 
@@ -115,24 +117,42 @@ Therefore `B_head` can be treated as the sum of finitely many head scans, with e
 B_head = Σ length(head_scan_i) = O(n)
 ```
 
+#### `B_form = O(n)`
+
+`B_form` is counted separately for form-classification scans such as `findTagArgClose(...)`,
+rather than being folded into `B_close`. The reason is semantic as well as analytical: this family
+does not search for a raw/block closer, but classifies a newly encountered head once.
+
+More precisely, each `findTagArgClose(...)` call is tied to the event “classify this newly
+encountered head”:
+
+1. on success, that head immediately enters the corresponding structure-creation path;
+2. on failure, that head degrades or causes the current frame to advance;
+3. under the current implementation, the same frame does not relaunch an unbounded number of fresh
+   form-classification windows from the same start position.
+
+Hence:
+
+```text
+B_form = Σ length(form_scan_i) = O(n)
+```
+
 #### `B_close = O(n)`
 
 It is not enough here to collapse every scan into one vague “close-search” bucket. The proof-relevant scanner families are:
 
-1. **`findTagArgClose`** for one-shot form classification of a newly encountered tag head;
-2. **`findRawClose`** for raw-content close search;
-3. **`findBlockClose`** for block-content close search, with its own depth/nesting state machine;
-4. **shorthand ownership probe**, which is *not* counted in `B_close` at all but in `B_probe`.
+1. **`findRawClose`** for raw-content close search;
+2. **`findBlockClose`** for block-content close search, with its own depth/nesting state machine;
+3. **shorthand ownership probe**, which is *not* counted in `B_close` at all but in `B_probe`.
 
-**Lemma C (close-scan family charging).** For each of `findTagArgClose`, `findRawClose`, and `findBlockClose`, a given window is not relaunched as a fresh full search unboundedly many times under the same parent-frame context.
+**Lemma C (close-scan family charging).** For each of `findRawClose` and `findBlockClose`, a given window is not relaunched as a fresh full search unboundedly many times under the same parent-frame context.
 
 Concretely:
 
 - for one successful or failed `findRawClose` search, the internal scan pointer advances monotonically across the target raw window; after the search, the parent either advances to `nextI` or the structure degrades, so the same raw window is not reopened as an unbounded number of fresh full searches under the same parent frame;
 - for one successful or failed `findBlockClose` search, the call may manage block depth and skip nested raw/inline regions, but the scan pointer inside that call is still monotone over the inspected block window; the current implementation does not relaunch the same block window as a fresh full search unboundedly many times under the same parent frame;
-- for `findTagArgClose`, the scan is tied to the event “classify this newly encountered head”; success creates the corresponding structure, while failure degrades or advances, so the same start point is not turned into an unbounded number of fresh form-detection windows on the same frame.
 
-So the linearity of `B_close` is not “trust me, these scans are all roughly the same”; it is that each scan family separately satisfies the charging condition “window-local monotone advance + no unbounded relaunch.”
+So the linearity of `B_close` is not “trust me, these scans are all roughly the same”; it is that the genuine close-finder families for raw/block windows separately satisfy the charging condition “window-local monotone advance + no unbounded relaunch.”
 
 So:
 
@@ -183,10 +203,11 @@ T_structural(n)
   + c1·B_skip
   + c2·B_escape
   + c3·B_head
-  + c4·B_close
-  + c5·B_probe
-  + c6·B_replay
-  + c7·N_frame
+  + c4·B_form
+  + c5·B_close
+  + c6·B_probe
+  + c7·B_replay
+  + c8·N_frame
 ```
 
 with:
@@ -196,6 +217,7 @@ N_iter  = O(n)
 B_skip  <= n
 B_escape <= n
 B_head  = O(n)
+B_form  = O(n)
 B_close = O(n)
 B_probe = O(n)
 B_replay = O(n)
@@ -224,7 +246,7 @@ Let:
 - `B_materialize`: total token/byte volume materialized into `TextToken[]` on unknown-tag passthrough / degrade paths;
 - `B_trim`: total token/byte volume handled by trim helpers such as `trimBlockBoundaryTokens(...)`;
 - `N_dispatch`: total inline/raw/block/text/comment dispatch operations;
-- `T_user-handlers`: extra work performed inside user-supplied handler bodies.
+- `T_user-handlers(n)`: extra work performed inside user-supplied handler bodies on this input of length `n`.
 
 Then the render side can be written as:
 
@@ -236,7 +258,7 @@ T_render(n)
   + d3·B_materialize
   + d4·B_trim
   + d5·N_dispatch
-  + T_user-handlers
+  + T_user-handlers(n)
 ```
 
 The separation between library-owned work and user-handler work is essential; otherwise the claimed `Θ(n)` silently changes meaning.
@@ -292,8 +314,7 @@ T_parseRichText, library-owned(n)
 If user-handler complexity is included, the precise statement must instead be:
 
 ```text
-T_parseRichText(total)
-  = Θ(n) + T_user-handlers
+T_parseRichText,total(n) = Θ(n + T_user-handlers(n))
 ```
 
 That is why this page keeps insisting on **library-owned Θ(n)**:
@@ -312,7 +333,7 @@ To avoid reading the same `Θ(n)` claim as “two separate proofs,” the depend
 More concretely, the support obligations map to the earlier symbols as follows:
 
 - **I₁ + main-loop iteration analysis** support `N_iter = O(n)` and the claim that source-consumption terms do not overlap without bound;
-- **the auxiliary-scan covering lemma + branch-level analysis** support `B_head = O(n)` and `B_close = O(n)`;
+- **the auxiliary-scan covering lemma + branch-level analysis** support `B_form = O(n)` and `B_close = O(n)`, together with `B_head = O(n)` for the structural scanning terms;
 - **the recovery-overhead lemmas** support `B_probe = O(n)` and `B_replay = O(n)`;
 - **the render-side linear-summation argument** supports `T_render, library-owned(n) = O(n)`.
 
@@ -1885,6 +1906,65 @@ Incremental parsing targets a fundamentally different cost model: after a
 document has been parsed once, subsequent _edits_ should cost proportional to
 the **changed region**, not the full document.
 
+### Main theorem, proof boundary, and exclusions
+
+The proof object in this section is the **call-time cost** of the update APIs. It is not “whatever
+lazy work may happen later is retroactively charged to the same call.”
+
+**Theorem U (single incremental update call)**
+
+```text
+T_updateIncremental-call(n) = O(n)
+```
+
+Here `T_updateIncremental-call(n)` means the worst-case time of one `updateIncremental(...)` call
+itself. It includes:
+
+1. `assertValidEdit(...)`
+2. fingerprint comparison
+3. `findDirtyRange(...)`
+4. `reparseDirtyWindowUntilStable(...)`
+5. `isSafeRightReuse(...)`
+6. `deferShiftZone(...)`
+7. document assembly plus `installLazyDocument(...)`
+8. `cloneParseOptions(...)` when the incremental path is actually committed
+
+It explicitly **excludes** two later-stage costs:
+
+1. **lazy materialization** triggered by a subsequent first read of `doc.tree` / `doc.zones`;
+2. **incremental diff** added by `session.applyEditWithDiff(...)` after the update completes.
+
+**Theorem S (session call)**
+
+```text
+T_session-applyEdit-call(n) = O(n)
+```
+
+because `createIncrementalSession(...).applyEdit(...)` only wraps `updateIncrementalInternal(...)`
+with constant-cost strategy gating, sampling, and fallback orchestration.
+
+### Proof spine
+
+This section uses the same structure as the main theorem body: **cost decomposition first, support
+lemmas second, closure last**. The spine is not the pipeline diagram by itself, but the additive
+formula:
+
+```text
+T_edit-call
+  = T_validate
+  + T_fingerprint
+  + T_dirtyFind
+  + T_reparse
+  + T_probe
+  + T_shift
+  + T_assemble
+  + T_clone
+```
+
+The subsections below discharge these terms one by one. The final closure then uses `Δ <= n`,
+`Z <= n`, `Z_right <= Z <= n`, and the boundary assumption that `H` does not grow with document
+length `n`, to derive the worst-case `O(n)` bound.
+
 > The linear guarantee in this section first covers the **update path itself**:
 >
 > - standalone `updateIncremental(...)`
@@ -1910,6 +1990,8 @@ session object layers adaptive strategy gating on top.
 | z_dirty | number of zones in the dirty range after expansion                       |
 | H       | total handler data size across `parseOptions.handlers`                   |
 | W_dirty | character width of the dirty window (the reparsed slice)                 |
+| Z_right | number of right-side reused zones                                        |
+| W_probe | character width of the seam-probe reparse window                         |
 
 ### Update pipeline decomposition
 
