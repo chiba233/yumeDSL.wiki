@@ -29,7 +29,7 @@ T_parseRichText,total(n) = Θ(n + T_user-handlers(n))
 ## 模型、输入规模、前提与证明边界
 
 1. **输入规模**：`n = text.length`，按 UTF-16 code units 计。
-2. **证明对象**：`parseStructural(text, options)` 与 `parseRichText(text, options)` 的正常 full-parse 入口；不包含 `updateIncremental(...)`、`session.applyEdit(...)`、`session.applyEditWithDiff(...)`。
+2. **证明对象**：`parseStructural(text, options)` 与 `parseRichText(text, options)` 的正常 full-parse 入口；不包含 `parseIncremental(...)`、`session.applyEdit(...)`、`session.applyEditWithDiff(...)`。
 3. **当前实现边界**：正文命题只针对当前 structural / render / ownership / EOF recovery 实现成立；历史实现与版本演化全部移到附录，不在正文里与主命题混写。
 4. **render 命题边界**：`parseRichText` 的正文结论只统计 library-owned render work，也就是 parser 产出的 structural tree 上、由库自身完成的遍历、materialize、degrade、trim、buffer 与 token 组装。
 5. **显式排除项**：用户 `handler.inline/raw/block` 函数体内部的复杂度、用户手工构造并注入的高度重叠外部树、以及调用方主动制造的额外输出膨胀，不被伪装成库的 Θ(n) 保证。
@@ -1796,8 +1796,8 @@ T ≈ α · n_chars + β · n_tags + γ · n_nodes + δ · depth_max
 
 ## 附录 L：增量解析复杂度（不属于 full-parse Θ(n) 主命题）
 
-增量解析（内部核心是 `updateIncrementalInternal(...)`，公开入口是 `updateIncremental(...)`
-与 `createIncrementalSession(...)`）遵循一套与全量 `parseStructural` 完全不同的成本模型。
+增量解析（内部核心是 `updateIncrementalInternal(...)`，公开更新入口以
+`createIncrementalSession(...).applyEdit(...)` 为主）遵循一套与全量 `parseStructural` 完全不同的成本模型。
 全量解析每次调用都是 Θ(n)；增量解析的目标是让单次编辑的代价**尽量正比于变更区域**而非整个文档。
 本节给出形式化推导。
 
@@ -1805,13 +1805,13 @@ T ≈ α · n_chars + β · n_tags + γ · n_nodes + δ · depth_max
 
 这一节的证明对象固定为**调用时成本**，不是“所有后续懒操作都自动算进一次更新调用里”。
 
-**命题 U（单次增量更新调用）**
+**命题 U（单次增量更新路径调用）**
 
 ```text
-T_updateIncremental-call(n) = O(n)
+T_update-call(n) = O(n)
 ```
 
-这里的 `T_updateIncremental-call(n)` 指一次 `updateIncremental(...)` 调用自身的最坏时间；
+这里的 `T_update-call(n)` 指一次增量更新路径调用自身的最坏时间（核心对应 `updateIncrementalInternal(...)`）；
 它包含：
 
 1. `assertValidEdit(...)`
@@ -1856,10 +1856,7 @@ T_edit-call
 后文各小节分别证明这些项的上界；闭合时再利用 `Δ <= n`、`Z <= n`、`Z_right <= Z <= n`，
 以及 `H` 对文档长度 `n` 不增长这一边界，得到最坏 `O(n)`。
 
-> 这里的线性保证先只覆盖 **增量更新本身**：
->
-> - 单次 API：`updateIncremental(...)`
-> - session 方法：`session.applyEdit(...)`
+> 这里的线性保证先只覆盖 **增量更新本身**（`session.applyEdit(...)` 对应的更新路径）：
 >
 > `applyEditWithDiff(...)` **不是独立导出的顶层函数**，而是 `createIncrementalSession(...)`
 > 返回对象上的方法。它在更新完成后还会额外跑结构化 diff；那部分从 `1.3.8` 起属于单独的复杂度模型，
@@ -2184,7 +2181,6 @@ zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyR
 
 这里也要澄清一次 API 形态：
 
-- `updateIncremental(...)` 是独立导出的单次更新入口；
 - `applyEdit(...)` / `applyEditWithDiff(...)` 是 `createIncrementalSession(...)` 返回对象上的方法；
 - session 层的自适应切换（`incremental` / `full-fallback`）发生在 `updateIncrementalInternal(...)` 外层，
   但不会改变"更新路径最坏 O(n)"这一结论。
@@ -2217,7 +2213,7 @@ zone 分界点——脏窗就是整篇文档。此时增量路径的 `findDirtyR
 
 ```text
 T_session_overhead = O(sampleWindowSize) = O(1)   （常数，独立于 n）
-T_session_edit = T_edit + O(1) = 与裸 updateIncremental 相同渐近类
+T_session_edit = T_edit + O(1) = 与裸更新内核路径相同渐近类
 ```
 
 ### 增量 diff 的复杂度（1.3.8+）
@@ -2353,7 +2349,6 @@ T_applyEditWithDiff
 | 操作                          | 最坏                                                      | 典型（局部编辑）                  | 说明                                                                      |
 |-----------------------------|---------------------------------------------------------|---------------------------|-------------------------------------------------------------------------|
 | `parseIncremental`（首次）      | Θ(n)                                                    | Θ(n)                      | 等价于 `parseStructural` + `buildZones`                                    |
-| `updateIncremental`（增量）     | O(n)                                                    | O(W_dirty)                | 最坏退化到 full rebuild                                                      |
 | `session.applyEdit`         | O(n)                                                    | O(W_dirty)                | 加 O(1) 策略开销                                                             |
 | `session.applyEditWithDiff` | 常态近似 O(n + T_diff_local)，默认 budget 下最坏会强制粗化回 O(n) 级更新路径 | O(W_dirty + T_diff_local) | 细粒度 diff 不是严格线性，但默认 session 会在比较数 / 锚点 / op / 子树规模 / wall-clock 超限时立刻粗化 |
 | 物化 `doc.tree`               | O(n)                                                    | O(n)                      | lazy delta 一次性应用                                                        |

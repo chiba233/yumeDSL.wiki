@@ -29,7 +29,7 @@ T_parseRichText,total(n) = Θ(n + T_user-handlers(n))
 ## Model, input size, assumptions, and proof boundary
 
 1. **Input size**: `n = text.length`, measured in UTF-16 code units.
-2. **Proof object**: the normal full-parse entry paths of `parseStructural(text, options)` and `parseRichText(text, options)`; not `updateIncremental(...)`, `session.applyEdit(...)`, or `session.applyEditWithDiff(...)`.
+2. **Proof object**: the normal full-parse entry paths of `parseStructural(text, options)` and `parseRichText(text, options)`; not `parseIncremental(...)`, `session.applyEdit(...)`, or `session.applyEditWithDiff(...)`.
 3. **Current-implementation boundary**: the main text speaks only about the current structural / render / ownership / EOF-recovery implementation. Historical implementations and version evolution are moved to appendices instead of being interleaved with the theorem body.
 4. **Render boundary**: the `parseRichText` theorem counts library-owned render work on parser-produced structural trees: traversal, materialization, degradation, trimming, buffering, and token assembly performed by the library itself.
 5. **Explicit exclusions**: the complexity of user `handler.inline/raw/block` bodies, highly overlapping external trees manually injected by callers, and caller-driven output amplification are not smuggled into the library's Θ(n) guarantee.
@@ -1911,14 +1911,14 @@ the **changed region**, not the full document.
 The proof object in this section is the **call-time cost** of the update APIs. It is not “whatever
 lazy work may happen later is retroactively charged to the same call.”
 
-**Theorem U (single incremental update call)**
+**Theorem U (single incremental update-path call)**
 
 ```text
-T_updateIncremental-call(n) = O(n)
+T_update-call(n) = O(n)
 ```
 
-Here `T_updateIncremental-call(n)` means the worst-case time of one `updateIncremental(...)` call
-itself. It includes:
+Here `T_update-call(n)` means the worst-case time of one incremental update-path call
+itself (core path: `updateIncrementalInternal(...)`). It includes:
 
 1. `assertValidEdit(...)`
 2. fingerprint comparison
@@ -1965,19 +1965,17 @@ The subsections below discharge these terms one by one. The final closure then u
 `Z <= n`, `Z_right <= Z <= n`, and the boundary assumption that `H` does not grow with document
 length `n`, to derive the worst-case `O(n)` bound.
 
-> The linear guarantee in this section first covers the **update path itself**:
->
-> - standalone `updateIncremental(...)`
-> - session method `session.applyEdit(...)`
+> The linear guarantee in this section first covers the **update path itself**
+> (the path used by `session.applyEdit(...)`):
 >
 > `applyEditWithDiff(...)` is **not** a standalone exported function; it is a method on the
 > object returned by `createIncrementalSession(...)`. Starting in `1.3.8`, it adds an extra
 > structural-diff phase after the update completes; that diff stage has its own complexity model
 > and should not be conflated with the parser/updater Θ(n) / O(n) guarantee.
 
-The implementation core is `updateIncrementalInternal(...)`. Public callers reach it either through
-the standalone `updateIncremental(...)` API or through `createIncrementalSession(...)`, whose returned
-session object layers adaptive strategy gating on top.
+The implementation core is `updateIncrementalInternal(...)`. Public update calls
+reach it through `createIncrementalSession(...)`, whose returned session object
+layers adaptive strategy gating on top.
 
 **Variable definitions used throughout this section:**
 
@@ -2486,7 +2484,7 @@ Therefore the total session overhead per edit is O(1) — constant, independent
 of n:
 
 ```text
-T_session_edit = T_edit + O(1) = same asymptotic class as raw updateIncremental
+T_session_edit = T_edit + O(1) = same asymptotic class as the raw update core path
 ```
 
 ### Incremental diff complexity (1.3.8+)
@@ -2637,7 +2635,6 @@ not to fine-grained diff refinement**.
 | Operation                    | Worst case | Typical (local edit) | Notes                                          |
 |------------------------------|------------|----------------------|------------------------------------------------|
 | `parseIncremental` (initial) | Θ(n)       | Θ(n)                 | Equivalent to `parseStructural` + `buildZones` |
-| `updateIncremental` (edit)   | O(n)       | O(W_dirty)           | Worst case degrades to full rebuild            |
 | `session.applyEdit`          | O(n)       | O(W_dirty)           | Plus O(1) strategy overhead                    |
 | `session.applyEditWithDiff`  | Typically near O(n + T_diff_local); under default budgets the worst case is forced back toward an O(n)-bounded update path via coarse degradation | O(W_dirty + T_diff_local) | Fine-grained diff is not strictly linear, but the default session now hard-stops once compare / anchor / op / subtree / wall-clock budgets are exceeded |
 | Materializing `doc.zones`    | O(n)       | O(n)                 | Lazy delta applied in single pass              |
