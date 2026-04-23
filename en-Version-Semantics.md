@@ -74,6 +74,7 @@ workspace):
 | `1.4.2` | `extractText(singleToken)` fix; `createEasySyntax({ closeMiddle })` now actually affects close-derivation; added `filterTokens`                                                                                                                                                                                                                                                                                                                         | Helper / convenience API runtime behavior aligns with type-level story; no incremental-path changes                                                                                                                            |
 | `1.4.3` | Main-loop fast text skip (`findNextBoundaryChar`, charCodeAt boundary-code comparisons); escape token first-char bucketing; `getTagCloserTypeWithCache` for large frames; `ParseFrame` slimmed                                                                                                                                                                                                                                                          | Internal constant-factor optimization only, no change to incremental public semantics; full-parse throughput improved                                                                                                          |
 | `1.4.4` | Fixes the deep shorthand close-ownership regression: `ParseFrame` now carries `ancestorEndTagOwnerIndex`, so shorthand close conflicts defer again to the nearest ancestor full-form `endTag`. At the same time, malformed shorthand recovery is intentionally stricter: once shorthand degrades, it is treated as text and no longer rebuilt through owner-chain recovery; EOF-unclosed shorthand/inline hands control back to the parent from `argStart`. Renderer gains text-merge buffering and lazy-alloc raw-close unescape scanning | Deep shorthand inputs such as `=bold<bold<bold<...>>>>>>=` no longer steal the ancestor full-form close; malformed shorthand now produces a coarser, more text-like `parseStructural` shape than `1.4.3`; renderer throughput improved on text-heavy and raw-heavy documents; no incremental public semantics change |
+| `1.4.5` | Fixed inline blockTag render-position end mapping: when an inline tag is explicitly declared as a blockTag (`forms: ["inline"]`) and consumes the first post-close line break, token `position.end` now includes that consumed break, matching the existing raw/block path; both LF and CRLF are counted by actual consumed width (`+1` / `+2`)                                                                                                    | In `parseRichText`, inline(blockTag) token position now matches the normalized render semantics, and aligns exactly with the next text token start; no public API changes and no incremental public-semantic changes |
 
 ---
 
@@ -130,6 +131,36 @@ config fields, or the visible TypeScript surface become stricter or more explici
 | `1.4.1` | Deep malformed inline edits no longer fall onto an extremely slow EOF-recovery path, and full / incremental recovery semantics are now aligned                                                                    | Deleting many trailing `)$$` closers no longer tends to stall in editors, and whole-document vs incremental recovery stays consistent                                                                     |
 | `1.4.2` | `extractText(singleToken)` no longer returns an empty string; `createEasySyntax({ closeMiddle })` now actually affects close-derivation                                                                           | Runtime helper behavior now matches the widened type-level story, while `closeMiddle` remains input-only rather than a returned config key                                                                |
 | `1.4.4` | Deeply nested shorthand no longer steals ancestor full-form endTag close; malformed shorthand recovery also changes to "degrade means text", without rebuilding already-textified shorthand heads through owner recovery | Inputs like `=bold<bold<bold<...>>>>>>=` no longer steal the ancestor full-form close; `parseStructural` text-node segmentation for malformed / unclosed shorthand differs from `1.4.3` and is now closer to "whole text span + parent-scope rescan" |
+| `1.4.5` | The first consumed post-close line break for `inline(blockTag)` is now included in inline token `position.end`, aligning with raw/block render-position semantics                                                 | Previously the line break was consumed but not covered by any token render span; now inline(blockTag) spans include it, with correct LF/CRLF width mapping                                                    |
+
+### `1.4.5`: inline(blockTag) trailing line-break position alignment
+
+`1.4.5` fixes a render-semantics vs position-mapping split:
+
+- `raw(blockTag)` and `block(blockTag)` already included the consumed post-close line break in token `position.end`.
+- `inline(blockTag)` previously consumed the same break but still left token `position` ending at inline close.
+
+So in `parseRichText(...)`, there was a gap where a line break had been consumed but did not belong to any token's
+render span.
+
+From `1.4.5` onward:
+
+- For tags declared as `blockTags: [{ tag, forms: ["inline"] }]`, inline token `position.end` includes the consumed
+  line break.
+- LF contributes `+1`, CRLF contributes `+2`.
+- That end position now aligns with the next text token `position.start`.
+
+Minimal example:
+
+- Input: `$$bold(x)$$\nbar`
+  - Old: inline span about `[0, 10)`, next text starts at `11` (consumed `\n` was unowned)
+  - New: inline span about `[0, 11)`, next text starts at `11`
+
+Upgrade read:
+
+- This is a **publicly observable behavior fix** (position mapping), not an API expansion.
+- It mostly affects integrations that rely on `trackPositions` (editor mapping, highlighting anchors, source-aligned diagnostics).
+- It only affects inline form for tags explicitly declared with `forms: ["inline"]`; plain inline semantics stay unchanged.
 
 ### `1.4.4`: `parseStructural` text segmentation changed for malformed inline / shorthand
 

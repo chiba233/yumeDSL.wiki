@@ -70,6 +70,7 @@
 | `1.4.2` | `extractText(singleToken)` 修复；`createEasySyntax({ closeMiddle })` 真正参与 close 派生；新增 `filterTokens`                                                                                                                                                             | helper / convenience API 的运行时行为与类型说明对齐；不涉及增量解析路径变化                                             |
 | `1.4.3` | 主循环快速文本跳跃（`findNextBoundaryChar`，charCodeAt 边界码比较）；转义 token 首字符分桶；`getTagCloserTypeWithCache` 大帧缓存；`ParseFrame` 瘦身                                                                                                                                            | 纯内部常数优化，不影响增量解析公开语义；full parse 吞吐量提升                                                           |
 | `1.4.4` | 修复深层 shorthand 闭合归属回归：`ParseFrame` 新增 `ancestorEndTagOwnerIndex`，shorthand 在 close 冲突时重新会向最近祖先 full-form `endTag` 让位。与此同时，损坏 shorthand 的恢复语义被收紧：一旦 shorthand 降级，就按文本处理，不再通过 owner-chain recovery 把已经退化成文本的 shorthand 头重新补回结构；EOF 未闭合时父帧从 `argStart` 重扫。渲染器新增文本合并缓冲与 raw 转义惰性分配扫描 | 深层 shorthand 输入（如 `=bold<bold<bold<...>>>>>>=`）重新不会抢祖先 full-form 闭合；损坏 shorthand 在 `parseStructural` 里的结果形状比 `1.4.3` 更粗、更接近纯文本；渲染器在文本密集和 raw 密集文档上吞吐量提升；不涉及增量解析公开语义变化 |
+| `1.4.5` | 修复 `inline(blockTag)` 的 render-position 末尾映射：当 inline 标签被声明为 blockTag（`forms: ["inline"]`）并消费了 close 后首个换行时，token `position.end` 现在会和 `raw` / `block` 一样覆盖该被消费换行；LF 与 CRLF 都按实际宽度计入（`+1` / `+2`）                                                                                                                    | `parseRichText` 里 inline(blockTag) token 的 `position` 现在与“已消费换行”的渲染语义一致；和下一个文本 token 的 `position.start` 严格对齐；不涉及公开 API 变更，不影响增量解析公开语义 |
 
 ---
 
@@ -125,6 +126,34 @@
 | `1.4.1` | 深层未闭合 inline 的增量编辑不再落入极慢 EOF 恢复路径，且 full / incremental 恢复语义统一                                          | 编辑器里删除大量尾部 `)$$` 不再容易卡住；整文档与增量路径恢复结果一致                                                                              |
 | `1.4.2` | `extractText(singleToken)` 不再返回空字符串；`createEasySyntax({ closeMiddle })` 真正参与 close 派生                  | helper / convenience API 的运行时行为与类型说明对齐，且 `closeMiddle` 仍是输入侧字段，不会出现在返回配置对象上                                         |
 | `1.4.4` | 深层嵌套 shorthand 不再抢占祖先 full-form endTag 闭合；同时损坏 shorthand 的恢复语义改为“降级即文本”，不再通过 owner recovery 把已经退化成文本的 shorthand 头重新拆挂回结构 | 输入如 `=bold<bold<bold<...>>>>>>=` 重新不会错误抢闭合；`parseStructural` 在未闭合 / 损坏 shorthand 上的 text node 分段方式会与 `1.4.3` 不同，更接近“整段文本 + 父容器重扫”的结果 |
+| `1.4.5` | `inline(blockTag)` close 后消费的首个换行现在会并入 inline token 的 `position.end`（与 `raw` / `block` 的渲染位置语义对齐）             | 之前该换行会被消费但不属于任何 token 的 render span；现在 `inline(blockTag)` 的 render span 会覆盖它，LF / CRLF 都按真实宽度映射                               |
+
+### `1.4.5`：`inline(blockTag)` 的尾换行 position 语义对齐
+
+`1.4.5` 修复的是一个“渲染行为与位置映射分叉”的问题：
+
+- `raw(blockTag)` / `block(blockTag)` 早已把 close 后被消费的首个换行并入 token `position.end`；
+- `inline(blockTag)` 之前虽然也会消费该换行，但 token `position` 仍停在 inline close 末尾。
+
+因此在 `parseRichText(...)` 结果里，会出现“换行被消费了，但不属于任何 token render span”的空洞。
+
+`1.4.5` 之后：
+
+- 对 `blockTags: [{ tag, forms: ["inline"] }]` 声明的标签，`inline` token 的 `position.end` 会覆盖被消费换行；
+- LF 计入 `+1`，CRLF 计入 `+2`；
+- 该 `position.end` 与下一个文本 token 的 `position.start` 对齐。
+
+最小例子：
+
+- 输入：`$$bold(x)$$\nbar`
+  - 旧：inline span 约为 `[0, 10)`，下一个 text 从 `11` 开始，中间有“已消费但未归属”的 `\n`
+  - 新：inline span 约为 `[0, 11)`，下一个 text 从 `11` 开始
+
+升级判断：
+
+- 这是 **公开可观察行为修复**（position 映射），不是 API 扩展；
+- 主要影响依赖 `trackPositions` 的编辑器 / 高亮 / source-map 对齐逻辑；
+- 只影响声明了 `forms: ["inline"]` 的 blockTag inline 形态，不改变普通 inline 语义。
 
 ### `1.4.4`：`parseStructural` 在损坏 inline / shorthand 上的文本分段变化
 
