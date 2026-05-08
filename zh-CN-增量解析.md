@@ -5,7 +5,7 @@
 `parseStructural(...)` 已经很快，但在编辑器场景里，每敲一个键就跑一遍全量 structural 扫描——这开销你肯定不想要。这一页聊的就是
 `yume-dsl-rich-text` 提供的增量 structural 缓存 API，帮你省掉那些没必要的重复计算。
 
-> `createIncrementalSession(...)` / `parseIncremental(...)` 是稳定的公开 API。
+> `createIncrementalSession(...)` / `parseIncremental(...)` / `createIncrementalDirtyRange(...)` 是稳定的公开 API。
 > 增量策略和启发式仍可能继续优化，但 session-first 合约、结果字段和全量回退语义属于稳定接入面。
 > 生产环境依然建议固定版本，并保留一条你自己验证过的全量重建兜底路径。
 
@@ -48,15 +48,22 @@ render(result.doc.tree);
 如果你要局部刷新，改用 `applyEditWithDiff`：
 
 ```ts
+import {createIncrementalDirtyRange} from "yume-dsl-rich-text";
+
 const result = session.applyEditWithDiff(
     {startOffset, oldEndOffset, newText},
     newSource,
     undefined,
     {maxMilliseconds: 4},
 );
-refreshChangedPanels(result.diff);
+
+const {getRange, touches} = createIncrementalDirtyRange(result.diff);
+const dirtyRange = getRange();
+refreshChangedPanels(result.diff, dirtyRange);
 render(result.doc.tree);
 ```
+
+`touches(range)` 适合用在带源码 offset 的渲染 token 上：只标记或重渲染与 `diff.dirtySpanNew` 相交的 token。
 
 如果你手上没有 `newSource`，先拼一下：
 
@@ -139,6 +146,7 @@ const newSource =
 
 ```ts
 import {
+    createIncrementalDirtyRange,
     createIncrementalSession,
     parseIncremental,
 } from "yume-dsl-rich-text";
@@ -175,12 +183,20 @@ string,
     ) => IncrementalSessionApplyWithDiffResult;
     rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument;
 }
+
+createIncrementalDirtyRange(
+    diff: TokenDiffResult | null | undefined,
+): {
+    getRange: DirtyRangeGetter;
+    touches: DirtyRangeTester;
+}
 ```
 
 | API                                                           | 推荐程度          | 干嘛的                               |
 |---------------------------------------------------------------|---------------|-----------------------------------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **默认推荐**      | 会话级安全入口（`applyEdit` 自动回退 + 自适应策略） |
 | `parseIncremental(source, options?)`                          | 可选（low-level） | 手动构建初始快照                          |
+| `createIncrementalDirtyRange(diff)`                           | 可选辅助函数        | 把 `TokenDiffResult` 转成针对 `dirtySpanNew` 的源码范围辅助函数 |
 
 ### 返回类型展开
 
@@ -240,6 +256,14 @@ interface TokenDiffResult {
     dirtySpanOld: { startOffset: number; endOffset: number };
     dirtySpanNew: { startOffset: number; endOffset: number };
 }
+
+type DirtyRangeGetter = () => SourceOffsetRange | null;
+type DirtyRangeTester = (range: SourceOffsetRange) => boolean;
+
+interface SourceOffsetRange {
+    startOffset: number;
+    endOffset: number;
+}
 ```
 
 `diff` 各字段：
@@ -249,6 +273,23 @@ interface TokenDiffResult {
 - `unchangedRanges`：顶层稳定岛范围。
 - `ops`：路径感知的结构化操作（如 nested `children` / `args` splice、`set-text`、`set-raw-content`）。
 - `dirtySpanOld` / `dirtySpanNew`：旧/新源码坐标系下的脏区间。
+
+`createIncrementalDirtyRange(diff)` 是围绕 `dirtySpanNew` 的小闭包辅助函数：
+
+```ts
+const {getRange, touches} = createIncrementalDirtyRange(result.diff);
+
+const dirtyRange = getRange(); // SourceOffsetRange | null
+const shouldMarkToken = token.position
+    ? touches({
+        startOffset: token.position.start.offset,
+        endOffset: token.position.end.offset,
+    })
+    : true;
+```
+
+no-op diff 下，`getRange()` 返回 `null`，`touches(...)` 永远返回 `false`。零宽 dirty range 按光标位置处理：
+只要待测源码范围包含该 offset，就视为命中。
 
 如果内部无法完成精确 diff 细化，`applyEditWithDiff(...)` 会保守退回成整树替换型 diff，不会中断 session 更新。
 
@@ -677,11 +718,14 @@ type DiffOp = TokenDiffResult["ops"][number];
 
 ```ts
 import {
+    createIncrementalDirtyRange,
     createIncrementalSession,
     parseIncremental,
 } from "yume-dsl-rich-text";
 
 import type {
+    DirtyRangeGetter,
+    DirtyRangeTester,
     IncrementalDiffRefinementOptions,
     IncrementalDocument,
     IncrementalEdit,
@@ -689,6 +733,7 @@ import type {
     IncrementalSessionApplyResult,
     IncrementalSessionApplyWithDiffResult,
     IncrementalSessionOptions,
+    SourceOffsetRange,
     TokenDiffResult,
 } from "yume-dsl-rich-text";
 ```

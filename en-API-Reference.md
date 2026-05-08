@@ -632,7 +632,7 @@ validator.
 
 ---
 
-## Incremental parsing: `parseIncremental` / `createIncrementalSession`
+## Incremental parsing: `parseIncremental` / `createIncrementalSession` / `createIncrementalDirtyRange`
 
 Incremental structural caching API for editor workflows. This maintains an updated `StructuralNode[]` + `Zone[]`
 snapshot across edits without reparsing the entire document every time.
@@ -662,6 +662,20 @@ function createIncrementalSession(
 
 Creates a session-level incremental controller (`getDocument` / `applyEdit` / `rebuild`) with automatic full-fallback
 handling for edits.
+
+### `createIncrementalDirtyRange(diff)`
+
+```ts
+function createIncrementalDirtyRange(
+  diff: TokenDiffResult | null | undefined,
+): {
+  getRange: DirtyRangeGetter;
+  touches: DirtyRangeTester;
+};
+```
+
+Creates closure helpers around `diff.dirtySpanNew`. Use `getRange()` to read the new-source dirty range, and
+`touches(range)` to test source-positioned render tokens for overlap.
 
 ---
 

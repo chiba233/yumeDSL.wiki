@@ -16,13 +16,14 @@ Complete export reference. For detailed documentation of each export, follow the
 
 ## Incremental Parsing
 
-> `parseIncremental` and `createIncrementalSession` are stable public incremental APIs.
+> `parseIncremental`, `createIncrementalSession`, and `createIncrementalDirtyRange` are stable public incremental APIs.
 > Runtime heuristics/performance tuning may continue to evolve; check [Version Semantics Notes](en-Version-Semantics) for upgrade-sensitive behavior changes.
 
 | Export | Signature | Description | Details |
 |--------|-----------|-------------|---------|
 | parseIncremental | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument` | Build an incremental structural snapshot | [Incremental Parsing](en-Incremental-Parsing) |
 | createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (...) => IncrementalSessionApplyResult; applyEditWithDiff: (...) => IncrementalSessionApplyWithDiffResult; rebuild: (...) => IncrementalDocument }` | Session-level incremental API with auto fallback, structural diff, and adaptive strategy | [Incremental Parsing](en-Incremental-Parsing) |
+| createIncrementalDirtyRange | `(diff: TokenDiffResult \| null \| undefined) => { getRange: DirtyRangeGetter; touches: DirtyRangeTester }` | Bind one diff and expose source-range helpers for the new-source dirty span | [Incremental Parsing](en-Incremental-Parsing) |
 
 ## Configuration
 
@@ -110,6 +111,9 @@ Complete export reference. For detailed documentation of each export, follow the
 | IncrementalSessionApplyResult | Result returned by `applyEdit(...)` | [Incremental Parsing](en-Incremental-Parsing) |
 | IncrementalSessionApplyWithDiffResult | Result returned by `applyEditWithDiff(...)` | [Incremental Parsing](en-Incremental-Parsing) |
 | TokenDiffResult | Structured diff payload with top-level patches, unchanged ranges, path-aware `ops`, and dirty spans | [Incremental Parsing](en-Incremental-Parsing) |
+| DirtyRangeGetter | `() => SourceOffsetRange \| null` — closure type returned by `createIncrementalDirtyRange(...)` | [Incremental Parsing](en-Incremental-Parsing) |
+| DirtyRangeTester | `(range: SourceOffsetRange) => boolean` — source-range predicate returned by `createIncrementalDirtyRange(...)` | [Incremental Parsing](en-Incremental-Parsing) |
+| SourceOffsetRange | `{ startOffset: number; endOffset: number }` — source-offset range used by incremental diffs and dirty-range helpers | [Incremental Parsing](en-Incremental-Parsing) |
 
 > `TokenDiffPatch`, `TokenDiffUnchangedRange`, `StructuralDiffPath`, `StructuralDiffOp`, and the individual concrete op
 > types are **intentionally not exported from the root entry point**. This is deliberate API-surface control: the stable

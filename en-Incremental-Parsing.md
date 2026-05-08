@@ -6,7 +6,7 @@
 document on every keystroke. This page covers the incremental structural cache API in `yume-dsl-rich-text` — it lets you
 reparse only the part that changed and reuse everything else.
 
-> `createIncrementalSession(...)` and `parseIncremental(...)` are stable public APIs.
+> `createIncrementalSession(...)`, `parseIncremental(...)`, and `createIncrementalDirtyRange(...)` are stable public APIs.
 > Incremental heuristics and performance strategies may continue to evolve, but the session-first contract, result
 > fields, and full-rebuild fallback semantics are part of the stable integration surface.
 > You should still pin versions in production and keep a verified full-rebuild fallback path.
@@ -51,15 +51,23 @@ render(result.doc.tree);
 If you need partial refresh info, switch to `applyEditWithDiff`:
 
 ```ts
+import {createIncrementalDirtyRange} from "yume-dsl-rich-text";
+
 const result = session.applyEditWithDiff(
     {startOffset, oldEndOffset, newText},
     newSource,
     undefined,
     {maxMilliseconds: 4},
 );
-refreshChangedPanels(result.diff);
+
+const {getRange, touches} = createIncrementalDirtyRange(result.diff);
+const dirtyRange = getRange();
+refreshChangedPanels(result.diff, dirtyRange);
 render(result.doc.tree);
 ```
+
+`touches(range)` is useful when your rendered tokens carry source offsets and you only want to mark or rerender the
+tokens that overlap `diff.dirtySpanNew`.
 
 If you don't have `newSource`, build it yourself:
 
@@ -140,6 +148,7 @@ Neither alone is sufficient: without `newSource` the session can't verify the fi
 
 ```ts
 import {
+    createIncrementalDirtyRange,
     createIncrementalSession,
     parseIncremental,
 } from "yume-dsl-rich-text";
@@ -170,12 +179,20 @@ createIncrementalSession(
     ) => IncrementalSessionApplyWithDiffResult;
     rebuild: (newSource: string, options?: IncrementalParseOptions) => IncrementalDocument;
 }
+
+createIncrementalDirtyRange(
+    diff: TokenDiffResult | null | undefined,
+): {
+    getRange: DirtyRangeGetter;
+    touches: DirtyRangeTester;
+}
 ```
 
 | API | Recommended | Purpose |
 |-----|-------------|---------|
 | `createIncrementalSession(source, options?, sessionOptions?)` | **recommended default** | Safe session API (`applyEdit` auto-fallback + adaptive strategy) |
 | `parseIncremental(source, options?)` | optional (low-level) | Build an initial snapshot manually |
+| `createIncrementalDirtyRange(diff)` | optional helper | Convert a `TokenDiffResult` into source-range helpers for `dirtySpanNew` |
 
 ### Result type expansion
 
@@ -235,6 +252,14 @@ interface TokenDiffResult {
     dirtySpanOld: { startOffset: number; endOffset: number };
     dirtySpanNew: { startOffset: number; endOffset: number };
 }
+
+type DirtyRangeGetter = () => SourceOffsetRange | null;
+type DirtyRangeTester = (range: SourceOffsetRange) => boolean;
+
+interface SourceOffsetRange {
+    startOffset: number;
+    endOffset: number;
+}
 ```
 
 `diff` fields:
@@ -244,6 +269,23 @@ interface TokenDiffResult {
 - `unchangedRanges`: top-level unchanged islands.
 - `ops`: path-aware structural operations for nested `children` / `args` edits and scalar updates.
 - `dirtySpanOld` / `dirtySpanNew`: source-coordinate dirty spans in old/new documents.
+
+`createIncrementalDirtyRange(diff)` is a small closure helper around `dirtySpanNew`:
+
+```ts
+const {getRange, touches} = createIncrementalDirtyRange(result.diff);
+
+const dirtyRange = getRange(); // SourceOffsetRange | null
+const shouldMarkToken = token.position
+    ? touches({
+        startOffset: token.position.start.offset,
+        endOffset: token.position.end.offset,
+    })
+    : true;
+```
+
+For no-op diffs, `getRange()` returns `null` and `touches(...)` always returns `false`. Zero-width dirty ranges are
+treated as cursor-like positions: a source range matches when it contains that offset.
 
 If precise diff refinement cannot be completed internally, `applyEditWithDiff(...)` conservatively falls back to a
 whole-tree replacement diff instead of leaving the session in a partially updated state.
@@ -666,11 +708,14 @@ type DiffOp = TokenDiffResult["ops"][number];
 
 ```ts
 import {
+    createIncrementalDirtyRange,
     createIncrementalSession,
     parseIncremental,
 } from "yume-dsl-rich-text";
 
 import type {
+    DirtyRangeGetter,
+    DirtyRangeTester,
     IncrementalDiffRefinementOptions,
     IncrementalDocument,
     IncrementalEdit,
@@ -678,6 +723,7 @@ import type {
     IncrementalSessionApplyResult,
     IncrementalSessionApplyWithDiffResult,
     IncrementalSessionOptions,
+    SourceOffsetRange,
     TokenDiffResult,
 } from "yume-dsl-rich-text";
 ```

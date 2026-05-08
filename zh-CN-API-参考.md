@@ -613,7 +613,7 @@ for (const zone of zones) {
 
 ---
 
-## 增量解析：`parseIncremental` / `createIncrementalSession`
+## 增量解析：`parseIncremental` / `createIncrementalSession` / `createIncrementalDirtyRange`
 
 面向编辑器工作流的 structural 增量缓存 API。它会在多次编辑之间维护更新后的 `StructuralNode[]` + `Zone[]` 快照，
 避免每次都对整篇文档做全量 structural 扫描。
@@ -642,6 +642,20 @@ function createIncrementalSession(
 ```
 
 创建会话级增量控制器（`getDocument` / `applyEdit` / `rebuild`），编辑时会自动处理全量回退。
+
+### `createIncrementalDirtyRange(diff)`
+
+```ts
+function createIncrementalDirtyRange(
+    diff: TokenDiffResult | null | undefined,
+): {
+    getRange: DirtyRangeGetter;
+    touches: DirtyRangeTester;
+};
+```
+
+围绕 `diff.dirtySpanNew` 创建闭包辅助函数。`getRange()` 读取新源码 dirty range，`touches(range)` 用来判断带源码位置的渲染
+token 是否与该范围相交。
 
 ---
 

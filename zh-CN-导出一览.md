@@ -17,13 +17,14 @@
 
 ## 增量解析
 
-> `parseIncremental`、`createIncrementalSession` 是稳定的公开增量 API。
+> `parseIncremental`、`createIncrementalSession`、`createIncrementalDirtyRange` 是稳定的公开增量 API。
 > 运行时启发式/性能调优仍可能继续演进；版本升级时请关注 [版本语义说明](zh-CN-版本语义说明)。
 
 | 导出                       | 签名                                                                                                                                                                                                                                                                                                           | 说明                                 | 详情                 |
 |--------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------|--------------------|
 | parseIncremental         | `(source: string, options?: IncrementalParseOptions) => IncrementalDocument`                                                                                                                                                                                                                                 | 构建增量 structural 快照                 | [增量解析](zh-CN-增量解析) |
 | createIncrementalSession | `(source: string, options?: IncrementalParseOptions, sessionOptions?: IncrementalSessionOptions) => { getDocument: () => IncrementalDocument; applyEdit: (...) => IncrementalSessionApplyResult; applyEditWithDiff: (...) => IncrementalSessionApplyWithDiffResult; rebuild: (...) => IncrementalDocument }` | 会话级增量 API（自动回退 + 结构化 diff + 自适应策略） | [增量解析](zh-CN-增量解析) |
+| createIncrementalDirtyRange | `(diff: TokenDiffResult \| null \| undefined) => { getRange: DirtyRangeGetter; touches: DirtyRangeTester }` | 绑定一份 diff，暴露新源码 dirty span 的源码范围辅助函数 | [增量解析](zh-CN-增量解析) |
 
 ## 配置
 
@@ -111,6 +112,9 @@
 | IncrementalSessionApplyResult         | `applyEdit(...)` 的返回结果                                                  | [增量解析](zh-CN-增量解析) |
 | IncrementalSessionApplyWithDiffResult | `applyEditWithDiff(...)` 的返回结果                                          | [增量解析](zh-CN-增量解析) |
 | TokenDiffResult                       | 顶层 patch / unchangedRanges / 路径感知 `ops` / dirty span 组成的结构化 diff 结果     | [增量解析](zh-CN-增量解析) |
+| DirtyRangeGetter                      | `() => SourceOffsetRange \| null` —— `createIncrementalDirtyRange(...)` 返回的闭包类型 | [增量解析](zh-CN-增量解析) |
+| DirtyRangeTester                      | `(range: SourceOffsetRange) => boolean` —— `createIncrementalDirtyRange(...)` 返回的源码范围判定函数类型 | [增量解析](zh-CN-增量解析) |
+| SourceOffsetRange                     | `{ startOffset: number; endOffset: number }` —— 增量 diff 与 dirty range 辅助函数使用的源码偏移范围 | [增量解析](zh-CN-增量解析) |
 
 > `TokenDiffPatch`、`TokenDiffUnchangedRange`、`StructuralDiffPath`、`StructuralDiffOp` 以及各个具体 op 类型都**不单独从
 root 入口导出**。这是刻意控制公开面：稳定接入面是 `TokenDiffResult` 本身，而不是每个细碎命名类型都单独承诺长期兼容。
