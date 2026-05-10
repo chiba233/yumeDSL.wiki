@@ -68,6 +68,8 @@ render(result.doc.tree);
 
 `touches(range)` is useful when your rendered tokens carry source offsets and you only want to mark or rerender the
 tokens that overlap `diff.dirtySpanNew`.
+No-op diffs never match. Zero-width dirty ranges only match half-open source ranges that actually contain the offset
+(`startOffset <= offset < endOffset`).
 
 If you don't have `newSource`, build it yourself:
 
@@ -285,7 +287,8 @@ const shouldMarkToken = token.position
 ```
 
 For no-op diffs, `getRange()` returns `null` and `touches(...)` always returns `false`. Zero-width dirty ranges are
-treated as cursor-like positions: a source range matches when it contains that offset.
+treated as cursor-like positions, but they still follow half-open source-range semantics: a source range matches only
+when `startOffset <= offset < endOffset`; ranges that merely end at that offset do not match.
 
 If precise diff refinement cannot be completed internally, `applyEditWithDiff(...)` conservatively falls back to a
 whole-tree replacement diff instead of leaving the session in a partially updated state.

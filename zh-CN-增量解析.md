@@ -64,6 +64,7 @@ render(result.doc.tree);
 ```
 
 `touches(range)` 适合用在带源码 offset 的渲染 token 上：只标记或重渲染与 `diff.dirtySpanNew` 相交的 token。
+no-op diff 不会命中；零宽 dirty range 只命中真正包含该 offset 的半开源码范围（`startOffset <= offset < endOffset`）。
 
 如果你手上没有 `newSource`，先拼一下：
 
@@ -288,8 +289,9 @@ const shouldMarkToken = token.position
     : true;
 ```
 
-no-op diff 下，`getRange()` 返回 `null`，`touches(...)` 永远返回 `false`。零宽 dirty range 按光标位置处理：
-只要待测源码范围包含该 offset，就视为命中。
+no-op diff 下，`getRange()` 返回 `null`，`touches(...)` 永远返回 `false`。零宽 dirty range 按光标位置处理，
+但仍遵守半开源码范围语义：只有 `startOffset <= offset < endOffset` 时才视为命中；刚好结束在该 offset 的
+范围不会命中。
 
 如果内部无法完成精确 diff 细化，`applyEditWithDiff(...)` 会保守退回成整树替换型 diff，不会中断 session 更新。
 
