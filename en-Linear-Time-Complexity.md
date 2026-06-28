@@ -2112,18 +2112,31 @@ cost is O(1) (see §Lazy delta shifting cost model below).
 T_shift(Z_right) = O(Z − z_dirty)
 ```
 
-#### 7. Document assembly (incremental.ts:1145–1160)
+#### 7. Document assembly (incremental.ts)
 
 ```js
-const nextRawZones = [...leftZones, ...dirtyZones, ...rightZones];
+// Use the left slice as the result base, then push the dirty zones and the
+// (lazily shifted) right zones into it in a single pass. The §6 deferShiftZone
+// step is fused into this loop, so there is no separate intermediate rightZones array.
+const nextRawZones = prevZones.slice(0, dirty.from);
+for (let k = 0; k < dirtyZones.length; k++) nextRawZones.push(dirtyZones[k]);
+for (let k = 0; k < oldRightZones.length; k++) {
+  nextRawZones.push(deferShiftZone(oldRightZones[k], delta));
+}
 ```
 
-Three array spreads. Total elements = Z_left + z_dirty_new + Z_right ≤ Z + z_dirty_new.
+The assembled array still holds Z_left + z_dirty_new + Z_right ≤ Z + z_dirty_new elements.
 Since z_dirty_new ≤ Z and all zone counts ≤ Z + O(z_dirty_new):
 
 ```text
 T_assemble(Z) = O(Z)
 ```
+
+> Earlier versions wrote this as `const nextRawZones = [...leftZones, ...dirtyZones, ...rightZones];`,
+> which first materialised a separate `rightZones = oldRightZones.map(deferShiftZone)` array and then
+> re-copied every left/right element again through the spread. The single-pass build above removes one
+> full O(Z) copy of the left + right zones. This is a constant-factor improvement only; the asymptotic
+> `T_assemble(Z) = O(Z)` bound is unchanged, so Theorem U is unaffected.
 
 ### Amortized reparse budget
 

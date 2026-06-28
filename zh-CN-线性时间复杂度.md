@@ -1929,9 +1929,12 @@ flowchart LR
    可选拷贝签名缓存 → 每个 zone O(1)。
    `T_shift = O(Z_right) = O(Z - z_dirty)`。
 
-7. **Document assembly**（`incremental.ts:1145`）：
-   `[...leftZones, ...dirtyZones, ...rightZones]` — 数组展开 + `installLazyDocument`。
-   总元素 = 最终 zone 数 ≤ Z + O(z_dirty)，所以 `T_assemble = O(Z)`。
+7. **Document assembly**（`incremental.ts`）：
+   以 `prevZones.slice(0, dirty.from)` 为基底，一趟 push 进 dirty 段与（惰性位移后的）右侧 zone
+   —— §6 的 `deferShiftZone` 已融入此循环，不再单独建 `rightZones` 数组 —— 再 `installLazyDocument`。
+   总元素 = 最终 zone 数 ≤ Z + O(z_dirty)，仍是 `T_assemble = O(Z)`。
+   （旧版写作 `[...leftZones, ...dirtyZones, ...rightZones]`，会先 `oldRightZones.map` 建中间数组再 spread 重拷一遍；
+   一趟拼装省掉一次 O(Z) 整段拷贝，属常数因子优化，不改变 O(Z) 界，Theorem U 不受影响。）
 
 ### 脏窗重解析的摊还预算
 
