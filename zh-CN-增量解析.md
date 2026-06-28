@@ -438,14 +438,12 @@ flowchart TD
     ZL -->|是| TG{"尾部覆盖<br/>安全?"}
     TG -->|否| TG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
     TG -->|是| DZ["定位脏区 zone 范围"]
-    DZ --> RP["重解析脏窗口<br/>+ 右边界稳定扩展"]
+    DZ --> RP["从干净左锚点连续重解析<br/>+ 签名驱动右侧重收敛<br/>（倍增扩窗 / 悬空开标记守卫）"]
     RP --> BG{"扩展字节<br/>超预算?"}
     BG -->|是| BG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
-    BG -->|否| RZ{"有右侧<br/>zone 待复用?"}
-    RZ -->|否| AS
-    RZ -->|是| SP{"右接缝<br/>seam probe<br/>通过?"}
-    SP -->|否| SP1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
-    SP -->|是| AS["拼接：左侧原样 +<br/>重解析结果 +<br/>右侧惰性 delta 平移"]
+    BG -->|否| LG{"左侧 overhang<br/>或骨架变化?"}
+    LG -->|是| LG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
+    LG -->|否| AS["拼接：左侧原样 +<br/>重解析结果 +<br/>右侧惰性 delta 平移"]
     AS --> OK["✓ incremental"]
 ```
 
@@ -501,8 +499,7 @@ if (result.mode === "full-fallback") {
 
 **问题：** 在 1.2.4 之前，`buildZones(...)` 只在 `raw` / `block` 节点处切分。纯 inline 文档只会产出 1 个 zone，等于跟全量一样。
 
-**解决方案：** 1.2.4 的增量路径内部引入了 `softZoneNodeCap`（默认 64）——连续非 breaker 节点超过此数量时自动切分。切分点始终落在节点边界上，不影响
-seam probe 不变量。公开 API `buildZones(...)` 不受影响。
+**解决方案：** 1.2.4 的增量路径内部引入了 `softZoneNodeCap`（默认 64）——连续非 breaker 节点超过此数量时自动切分。切分点始终落在节点边界上，因此仍是复用逻辑合法的重收敛边界。公开 API `buildZones(...)` 不受影响。
 
 ```ts
 const session = createIncrementalSession(source, {handlers}, {
@@ -594,27 +591,27 @@ const doc = parseIncremental(source, options);
 
 增量更新按 `Zone[]` 做边界稳定，不是随便选个窗口重算。理解下面这些规则能帮你弄清楚为什么某些情况下它会回退全量。
 
+**正确性不变量。** 从 1.5.1 起，底层 updater 守着一条硬约束：`updateIncremental(doc, edit, newSource).tree` 与 `parseStructural(newSource, options).tree` 逐一相等（节点结构**和** position），对**任意**输入成立——包括畸形、深嵌套、CRLF 文档。一旦无法廉价保证，就回退全量而非复用。增量复用是为性能服务的尽力而为，绝不以正确性为代价。
+
 1. **初始脏区（zone 级）：**
     - `findDirtyRange` 用单遍线性扫描同时完成 overlap 检测和插入点定位（1.2.5 起合并为一次遍历）。
-    - 如果 edit 和已有 zone 有交集：初始脏区范围是"相交区间 + 左边 1 个 zone + 右边 1 个 zone"。多扩一个 zone
-      是为了确保编辑边界处的上下文不丢失。
-    - 如果 edit 是纯插入且没有和任何 zone 相交：初始范围取插入点两侧的相邻 zone。
-2. **右边界稳定扩展：**
-    - 重解析当前脏区之后，如果重解析末端 offset 和当前脏区右端 offset 不一致，说明结构还没稳定，继续向右扩 1 个
-      zone。一直扩到右边界稳定或到了文档末尾。
-3. **右接缝 seam probe 复用校验：**
-    - 右侧 zone 要复用，必须先过 seam probe：在拼接边界重新解析一小段，比较产出的 zone 签名和旧的右侧 zone 签名。
-    - 签名用有界采样哈希（头尾各 32 字符），O(1) 完成单节点比对。
-    - probe 没过就直接回退全量——宁可慢一次也不要拼出错误的树。
+    - 如果 edit 和已有 zone 有交集：初始脏区是"相交区间 + 左边 1 个 zone + 右边 1 个 zone"；纯插入无交集则取插入点两侧相邻 zone。左锚点 `from` 严格落在编辑左侧。
+2. **右侧签名驱动重收敛（1.5.1）：**
+    - 脏窗从（可证明干净的）左锚点**连续**重解析——不是孤立切片——故从脏区右溢的构造能被正确反映。
+    - 按倍增扩窗，直到某个新解析 zone 与缓存旧 zone 在「同一新坐标 offset 边界 + 同一结构签名 + 非截断 + 跨窗口稳定」上重收敛，才从该点起复用旧右侧 zone。若提交前缀里残留*悬空开标记*（降级成文本的 `$$tag(`，递归扫描）则拒绝——解析器降级是非前缀单调的，这种窗口不可信，继续扩窗（必要时到 EOF，即不复用 = 对尾部做正确的全量重解析）。
+    - zone 签名用有界采样哈希（头尾各 32 字符），O(1) 完成单节点比对。
+3. **左侧复用两道闸（1.5.1）：**
+    - *args overhang 闸：* 任一被复用左侧 zone 的子树读取越过编辑点（退化的 `findTagArgClose` 失败会留下越界的 arg 文本节点）→ 回退全量。
+    - *结构 token 骨架：* 比对脏区的结构 token 骨架（`tagPrefix` / `tagOpen` / `tagClose` / `tagDivider` / `endTag` / `rawOpen` / `blockOpen` / 整行 `rawClose` / `blockClose` / 转义，逐位重叠正确地扫描）。骨架变化恰是"左侧构造前向扫描伸入脏区、或脏区降级构造向左合并"的前提，故一旦变化即回退全量；纯文本编辑骨架不变则安全复用左侧。
 4. **扩展预算保护：**
-    - 右扩过程中有累计重解析字节预算（`2 × newSource.length`）。超过阈值就自动回退全量，防止极端情况下反复扩窗把性能打穿。
-5. **右侧惰性 delta 平移（1.2.4+）：**
-    - 通过 seam probe 的右侧 zone 只记 `pendingDelta`，节点位置到消费时才物化。连续编辑的 delta 自动叠加。
+    - 重收敛过程有累计重解析字节预算（`2 × newSource.length`）。超阈值即回退全量，保证最坏情形不退化成反复扩窗。
+5. **右侧惰性 delta 平移（1.2.4+，1.5.1 修 position）：**
+    - 被复用右侧 zone 只记 `pendingDelta`，节点位置到消费时才物化，且一律对新 position tracker 重新 resolve——即便净 offset delta 为 `0`，因为等长编辑也可能因增删换行而改变行/列。
 6. **快照异常回退：**
-    - 输入快照本身有问题（zones 为空、尾部 coverage 异常），直接回退全量重建。
-7. **全量回退路径的常数优化（1.2.5+）：**
-    - `cloneParseOptions` 延后到增量路径确认后才执行。
-    - 增量路径已构建的 `positionTracker` 在 fallback 全量重建时直接复用。
+    - 输入快照本身有问题（zones 为空、≤1 个 zone、尾部 coverage 异常），直接回退全量重建。
+7. **栈安全：** updater 里所有树遍历都用显式堆栈（非递归），深嵌套不会爆调用栈。
+8. **全量回退路径的常数优化（1.2.5+）：**
+    - `cloneParseOptions` 延后到增量路径确认后才执行；增量路径已构建的 `positionTracker` 在 fallback 全量重建时直接复用。
 
 ---
 

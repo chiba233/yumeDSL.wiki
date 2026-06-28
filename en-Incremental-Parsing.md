@@ -436,14 +436,12 @@ flowchart TD
     ZL -->|yes| TG{"tail coverage<br/>safe?"}
     TG -->|no| TG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
     TG -->|yes| DZ["locate dirty zone range"]
-    DZ --> RP["reparse dirty window<br/>+ right-boundary stabilization"]
+    DZ --> RP["continuous reparse from clean left anchor<br/>+ signature-driven right re-convergence<br/>(doubling window / stray-open guard)"]
     RP --> BG{"expansion bytes<br/>over budget?"}
     BG -->|yes| BG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
-    BG -->|no| RZ{"right-side zones<br/>to reuse?"}
-    RZ -->|no| AS
-    RZ -->|yes| SP{"right-seam<br/>probe passes?"}
-    SP -->|no| SP1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
-    SP -->|yes| AS["assemble: left as-is +<br/>reparsed result +<br/>right lazy delta shift"]
+    BG -->|no| LG{"left overhang<br/>or skeleton change?"}
+    LG -->|yes| LG1["✗ full-fallback · INTERNAL_FULL_REBUILD"]
+    LG -->|no| AS["assemble: left as-is +<br/>reparsed result +<br/>right lazy delta shift"]
     AS --> OK["✓ incremental"]
 ```
 
@@ -501,7 +499,7 @@ Incremental performance depends on zone count — more zones mean a smaller dirt
 
 **Problem:** Before 1.2.4, `buildZones(...)` only split at `raw` / `block` nodes. Pure-inline documents produced just 1 zone, equivalent to a full rebuild.
 
-**Solution:** 1.2.4 introduced `softZoneNodeCap` (default 64) in the internal incremental zone builder — consecutive non-breaker nodes exceeding this count are automatically split. Split points always land on node boundaries, preserving the seam probe invariant. The public `buildZones(...)` API is unaffected.
+**Solution:** 1.2.4 introduced `softZoneNodeCap` (default 64) in the internal incremental zone builder — consecutive non-breaker nodes exceeding this count are automatically split. Split points always land on node boundaries, so they remain valid re-convergence boundaries for the reuse logic. The public `buildZones(...)` API is unaffected.
 
 ```ts
 const session = createIncrementalSession(source, {handlers}, {
@@ -590,25 +588,27 @@ How `options` behaves:
 
 The update is zone-bounded, not an arbitrary window reparse. Understanding these rules helps explain why certain cases fall back to full rebuild.
 
+**Correctness invariant.** Since 1.5.1 the low-level updater is held to a single contract: `updateIncremental(doc, edit, newSource).tree` deep-equals `parseStructural(newSource, options).tree` (node structure **and** positions), for *every* input — including malformed, deeply-nested, and CRLF documents. Whenever that cannot be cheaply guaranteed, the updater falls back to a full rebuild rather than reusing. Incremental reuse is best-effort *for performance*; it never trades away correctness.
+
 1. **Initial dirty range (zone-level):**
     - `findDirtyRange` locates the dirty window in a single linear pass that simultaneously detects overlap and records the insertion index (fused into one traversal since 1.2.5).
-    - If the edit overlaps existing zones: start with "overlap range + one zone left + one zone right". The extra padding accounts for edits that change how adjacent zones parse.
-    - If the edit is a pure insertion with no overlap: start from the insertion neighbors with a one-zone left lookbehind.
-2. **Right-boundary stabilization:**
-    - After reparsing the dirty window, if the reparsed end offset doesn't match the current dirty-window end offset, expand right by one zone and try again. Repeat until stable or EOF.
-3. **Right-seam probe for reuse:**
-    - Before stitching right-side zones back in, re-parse a small window at the stitch boundary and compare the produced zone signatures against the old ones.
-    - Signatures use bounded sampling hash (first/last 32 characters), making per-node comparison O(1).
-    - If the probe mismatches, fall back to a full rebuild.
+    - If the edit overlaps existing zones: start with "overlap range + one zone left + one zone right". If the edit is a pure insertion with no overlap: start from the insertion neighbors with a one-zone left lookbehind. The left anchor `from` is strictly left of the edit.
+2. **Right-side signature-driven re-convergence (1.5.1):**
+    - The dirty window is re-parsed **continuously** from the (provably clean) left anchor — not as an isolated slice — so a construct bleeding rightward out of the dirty region is reflected.
+    - The window is grown by doubling until a freshly parsed zone re-converges with a cached old zone on **same new-coordinate offset boundary + same structural signature + non-truncated + cross-window stability**, and only from that point are old right zones reused. A committed prefix containing a *stray open* (a degraded `$$tag(` left in text, scanned recursively) is rejected — the parser's degradation is non-prefix-monotonic, so such a window is not trustworthy and the window is extended (to EOF if needed, i.e. reuse nothing = correct full re-parse of the tail).
+    - Zone signatures use a bounded sampling hash (first/last 32 chars), making per-node comparison O(1).
+3. **Left-side reuse guards (1.5.1):**
+    - *Args-overhang guard:* if any reused-left zone's subtree reads past the edit offset (a degenerate `findTagArgClose` failure can leave an arg text node spanning past its construct), fall back to a full rebuild.
+    - *Structural-token skeleton:* the dirty region's structural-token skeleton (`tagPrefix` / `tagOpen` / `tagClose` / `tagDivider` / `endTag` / `rawOpen` / `blockOpen` / whole-line `rawClose` / `blockClose` / escape, scanned overlapping-prefix-correctly) is compared old-vs-new. A change is exactly what lets a left construct's forward scan reach into the dirty region (or a degraded dirty construct merge leftward), so on any skeleton change the updater falls back to a full rebuild. An unchanged skeleton on a plain-text edit reuses the left zones safely.
 4. **Expansion budget guard:**
-    - The stabilization loop tracks cumulative reparsed bytes (`2 × newSource.length` budget). Once exceeded, bail out to full rebuild.
-5. **Lazy delta shifting (1.2.4+):**
-    - Right-side zones that pass the seam probe store a `pendingDelta` instead of deep-copying. Node positions are materialized on first consumer access. Consecutive edits stack deltas automatically.
+    - Re-convergence tracks cumulative reparsed bytes (`2 × newSource.length` budget). Once exceeded, bail out to full rebuild — guaranteeing the worst case never degrades into repeated window growth.
+5. **Lazy delta shifting (1.2.4+, position fix in 1.5.1):**
+    - Reused right-side zones store a `pendingDelta` instead of deep-copying; node positions are materialized on first consumer access, and are always re-resolved against the new position tracker — even when the net offset delta is `0`, since a same-length edit can still change line/column by adding or removing a newline.
 6. **Malformed-snapshot fallback:**
-    - If the input snapshot looks unsafe (empty zones, broken tail coverage), fall back to full rebuild immediately.
-7. **Full-rebuild path constant optimization (1.2.5+):**
-    - `cloneParseOptions` deferred until incremental path is confirmed.
-    - The already-built `positionTracker` is reused during fallback rebuild.
+    - If the input snapshot looks unsafe (empty zones, ≤1 zone, broken tail coverage), fall back to full rebuild immediately.
+7. **Stack safety:** every tree traversal in the updater uses an explicit heap stack — no recursion — so deeply nested documents cannot overflow the call stack.
+8. **Full-rebuild path constant optimization (1.2.5+):**
+    - `cloneParseOptions` deferred until incremental path is confirmed; the already-built `positionTracker` is reused during fallback rebuild.
 
 ---
 
